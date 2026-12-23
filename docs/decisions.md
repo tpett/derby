@@ -1,6 +1,6 @@
 # Decisions
 
-**Owner** means Travis decided it. **Rules** means it comes from the 2026–2027 National Worthy Derby Standards for Troops (document 26-27NWD-Troop-1.0). **Default** means the spec author chose it so work can proceed; build it as written, and expect that it may change.
+**Owner** means Travis decided it. **Rules** means it comes from the 2026–2027 National Worthy Derby Standards for Troops (document 26-27NWD-Troop-1.0). **Accepted** means the spec author proposed it and Travis approved it on 2026-12-23.
 
 ## Settled
 
@@ -30,9 +30,11 @@
 
 The national document marks car-build rules as required and race-format rules as suggested. That is why the format rules are settings and not constants.
 
-## Defaults to confirm
+## Accepted defaults
 
-| # | Default | Why |
+The rules leave these open. All are approved; build them as written.
+
+| # | Decision | Why |
 |---|---|---|
 | D1 | Heat grouping starts as "Mix levels, rank by level". | Fills all four lanes when a level has few cars. |
 | D2 | One finalist per level in the champion race, adjustable 1 to 3. | Five finalists make a quick five-heat final. |
@@ -53,7 +55,7 @@ None of these block milestones 1 to 6.
 - Timer make and model, as soon as anyone knows it.
 - The Trail Life USA logo file, white or outlined version.
 - Check-in, racing and awards times.
-- The macOS version on the race-day laptop.
+- A check that the race-day laptop runs macOS 14 or later.
 - Any troop or area height limit below the national 6 inches. The app does not check it.
 
 ## Rejected

@@ -2,7 +2,7 @@
 
 | Read | For |
 |---|---|
-| [decisions.md](decisions.md) | What is settled, who settled it, and which defaults can still change |
+| [decisions.md](decisions.md) | What is settled, who settled it, and what is still needed |
 | [product.md](product.md) | Users, scope, race-day flow, corrections, non-functional requirements |
 | [race-rules.md](race-rules.md) | Classes, check-in, scheduling, scoring, ties, champion race, design awards |
 | [data-model.md](data-model.md) | Entities, states, derived values |
