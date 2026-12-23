@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Timer and Display</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wdth,wght@0,75..100,300..800;1,75..100,300..800&family=PT+Serif:ital,wght@1,700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A84A08}a:hover{color:#7A3505}
+</style>
+</head>
+<body>
+<div style="min-height: 980px; display: flex; flex-wrap: wrap; align-items: stretch; background: #F4EEDF; color: #0B2A3B; font-family: 'Open Sans', system-ui, sans-serif; font-size: 17px">
+
+<nav style="flex: 0 0 248px; box-sizing: border-box; background: #003B59; color: #F3EBD8; padding: 28px 20px; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="width: 44px; height: 44px; box-sizing: border-box; border: 2px dashed #D8CCB7; border-radius: 10px; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: 12px; line-height: 1.1; color: #D8CCB7; flex: 0 0 auto">Logo</div>
+<div style="font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 800; font-size: 28px; line-height: 1; letter-spacing: 0.03em; text-transform: uppercase">Worthy<br>Derby</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<a href="admin-race-control.html" style="display: block; padding: 12px 14px; border-radius: 10px; color: #F3EBD8; font-weight: 600; text-decoration: none">Race Control</a>
+<a href="admin-roster.html" style="display: block; padding: 12px 14px; border-radius: 10px; color: #F3EBD8; font-weight: 600; text-decoration: none">Roster &amp; Check-in</a>
+<a href="admin-schedule.html" style="display: block; padding: 12px 14px; border-radius: 10px; color: #F3EBD8; font-weight: 600; text-decoration: none">Heat Schedule</a>
+<a href="admin-judging.html" style="display: block; padding: 12px 14px; border-radius: 10px; color: #F3EBD8; font-weight: 600; text-decoration: none">Design Judging</a>
+<a href="admin-timer.html" style="display: block; padding: 12px 14px; border-radius: 10px; background: #F49322; color: #00293E; font-weight: 700; text-decoration: none">Timer &amp; Display</a>
+<a href="admin-event-settings.html" style="display: block; padding: 12px 14px; border-radius: 10px; color: #F3EBD8; font-weight: 600; text-decoration: none">Event Settings</a>
+</div>
+<div style="margin-top: auto; font-size: 14px; color: #D8CCB7; line-height: 1.5">Troop TX-2456<br>Mixed levels · 24 racers</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 24px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<h1 style="margin: 0; font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 800; font-size: 48px; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em">Timer &amp; Display</h1>
+<div style="display: flex; align-items: center; gap: 8px; background: #E3EBD0; color: #34441C; font-weight: 600; font-size: 15px; padding: 8px 14px; border-radius: 999px"><span style="width: 10px; height: 10px; border-radius: 999px; background: #5B7A2C"></span>Timer connected</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+<section style="background: #FBF8F0; border: 1px solid #DDD3BC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 700; font-size: 28px; text-transform: uppercase; letter-spacing: 0.03em">Timer connection</h2>
+
+<div style="display: flex; gap: 0">
+<button style="flex: 1; min-height: 48px; border: 2px solid #003B59; border-radius: 10px 0 0 10px; background: #003B59; color: #F3EBD8; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 16px; cursor: pointer">Track timer (USB)</button>
+<button style="flex: 1; min-height: 48px; border: 2px solid #003B59; border-left: none; border-radius: 0 10px 10px 0; background: transparent; color: #003B59; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 16px; cursor: pointer">Simulator</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 14px">
+<label style="flex: 2 1 240px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Serial port
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>/dev/cu.usbserial-[port]</option><option>No port selected</option></select></label>
+<label style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Baud rate
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>9600</option><option>19200</option><option>38400</option><option>115200</option></select></label>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button style="min-height: 48px; padding: 0 22px; border: none; border-radius: 12px; background: #F49322; color: #00293E; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 17px; cursor: pointer">Test connection</button>
+<button style="min-height: 48px; padding: 0 22px; border: 2px solid #003B59; border-radius: 12px; background: transparent; color: #003B59; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 17px; cursor: pointer">Disconnect</button>
+</div>
+<div style="font-size: 14px; color: #736866; line-height: 1.5">Timer model and protocol: [not identified yet]. Use the raw log to capture what the timer sends.</div>
+</section>
+
+<section style="background: #FBF8F0; border: 1px solid #DDD3BC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 700; font-size: 28px; text-transform: uppercase; letter-spacing: 0.03em">Lane mapping</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Lane 1 reads from
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>Sensor 1</option><option>Sensor 2</option><option>Sensor 3</option><option>Sensor 4</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Lane 2 reads from
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>Sensor 2</option><option>Sensor 1</option><option>Sensor 3</option><option>Sensor 4</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Lane 3 reads from
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>Sensor 3</option><option>Sensor 1</option><option>Sensor 2</option><option>Sensor 4</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Lane 4 reads from
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>Sensor 4</option><option>Sensor 1</option><option>Sensor 2</option><option>Sensor 3</option></select></label>
+</div>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500"><input type="checkbox" style="width: 22px; height: 22px; accent-color: #003B59">Reverse lane order on screen</label>
+</section>
+
+</div>
+
+<div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+<section style="background: #00293E; color: #F3EBD8; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+<h2 style="margin: 0; font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 700; font-size: 28px; text-transform: uppercase; letter-spacing: 0.03em">Raw serial log</h2>
+<div style="font-size: 14px; color: #D8CCB7">Sample layout</div>
+</div>
+<div style="background: #001B2B; border-radius: 10px; padding: 16px 18px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; line-height: 1.8; color: #D8CCB7">
+<div>[2:02:09 PM] <span style="color: #F49322">TX</span> &lt;reset / arm gate&gt;</div>
+<div>[2:02:09 PM] <span style="color: #728E38">RX</span> &lt;ready&gt;</div>
+<div>[2:02:11 PM] <span style="color: #728E38">RX</span> &lt;line with four lane times&gt;</div>
+<div>[2:02:11 PM] <span style="color: #4FA7C5">OK</span> parsed 4 lanes · waiting for accept</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button style="min-height: 44px; padding: 0 18px; border: 2px solid #F3EBD8; border-radius: 10px; background: transparent; color: #F3EBD8; font-family: 'Open Sans', sans-serif; font-weight: 600; font-size: 15px; cursor: pointer">Copy log</button>
+<button style="min-height: 44px; padding: 0 18px; border: 2px solid #736866; border-radius: 10px; background: transparent; color: #F3EBD8; font-family: 'Open Sans', sans-serif; font-weight: 600; font-size: 15px; cursor: pointer">Clear</button>
+</div>
+</section>
+
+<section style="background: #FBF8F0; border: 1px solid #DDD3BC; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<h2 style="margin: 0; font-family: 'Open Sans', 'Arial Narrow', sans-serif; font-stretch: 75%; font-weight: 700; font-size: 28px; text-transform: uppercase; letter-spacing: 0.03em">Projector display</h2>
+
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Show public screen on
+<select style="min-height: 48px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; padding: 0 12px; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"><option>Display 2 · projector (extended)</option><option>This display</option></select></label>
+
+<label style="display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500"><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #003B59">Show heat result after each accepted heat</label>
+
+<label style="display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 500"><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #003B59">Show car photos on Now Racing, Results, Up Next and Podium</label>
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px">
+<label style="flex: 1 1 160px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Result on screen (seconds)
+<input type="number" value="20" min="5" style="min-height: 48px; box-sizing: border-box; padding: 0 12px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"></label>
+<label style="flex: 1 1 160px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: #736866">Then standings (seconds)
+<input type="number" value="15" min="0" style="min-height: 48px; box-sizing: border-box; padding: 0 12px; border: 2px solid #C9BE9F; border-radius: 10px; background: #FFFFFF; font-family: 'Open Sans', sans-serif; font-size: 16px; color: #0B2A3B"></label>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button style="min-height: 48px; padding: 0 22px; border: none; border-radius: 12px; background: #F49322; color: #00293E; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 17px; cursor: pointer">Open public screen</button>
+<button style="min-height: 48px; padding: 0 22px; border: 2px solid #003B59; border-radius: 12px; background: transparent; color: #003B59; font-family: 'Open Sans', sans-serif; font-weight: 700; font-size: 17px; cursor: pointer">Show test pattern</button>
+</div>
+</section>
+
+</div>
+
+</div>
+
+</main>
+
+</div>
+</body>
+</html>
