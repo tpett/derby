@@ -61,9 +61,10 @@ struct EngineScheduleBuildTests {
         try await withEngine { h in
             try h.addReadyCars(4)
             let open = try h.addReadyCar(number: 20, class: .open)
-            try h.engine.updateSettings { $0.openClassEnabled = false }
+            try h.forceOpenClass(enabled: false)
             let result = try h.engine.buildSchedule(seed: 1)
-            #expect(result.excluded == [ExcludedEntry(entryID: open, reason: .openClassDisabled)])
+            #expect(result.excluded.map(\.entryID) == [open])
+            #expect(result.excluded.map(\.reason) == [.openClassDisabled])
             #expect(try h.storedHeats().allSatisfy { $0.group == "official" })
         }
     }

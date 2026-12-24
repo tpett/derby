@@ -28,6 +28,7 @@ extension EngineHarness {
                 inspection: .passed)
             return try tx.insert(&entry)
         }
+        try engine.reload()
         return EntryID(id)
     }
 
@@ -62,6 +63,13 @@ extension EngineHarness {
         try store.database.read {
             try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM \(table)")!
         }
+    }
+
+    func forceOpenClass(enabled: Bool) throws {
+        try store.database.write {
+            try $0.execute(sql: "UPDATE settings SET open_class_enabled = ?", arguments: [enabled])
+        }
+        try engine.reload()
     }
 
     func setHeatStatus(_ id: Int64, _ status: HeatStatus) throws {

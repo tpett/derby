@@ -11,6 +11,18 @@ public struct PlannedHeat: Equatable, Sendable {
     public var counts: Bool
     /// `lanes[0]` is lane 1. Empty lanes are nil.
     public var lanes: [EntryID?]
+
+    public init(
+        groupKey: String, stage: HeatStage, kind: HeatKind, sequence: Int, counts: Bool,
+        lanes: [EntryID?]
+    ) {
+        self.groupKey = groupKey
+        self.stage = stage
+        self.kind = kind
+        self.sequence = sequence
+        self.counts = counts
+        self.lanes = lanes
+    }
 }
 
 public struct PlanGroup: Equatable, Sendable {

@@ -37,6 +37,7 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var levelCarCounts: [LevelID: Int]
     public var openClassCarCount: Int
     public var judging: JudgingSnapshot
+    public var schedule: ScheduleSnapshot
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
         let state = try store.loadEngineState()
@@ -70,7 +71,9 @@ public struct EngineSnapshot: Sendable, Equatable {
             openClassCarCount: state.openEntryCount,
             judging: JudgingSnapshot.make(
                 state.judging, levels: state.levels, entries: state.entries,
-                settings: state.settings.settings))
+                settings: state.settings.settings),
+            schedule: ScheduleSnapshot(
+                state: try store.loadScheduleState(), laneCount: state.settings.settings.laneCount))
     }
 }
 

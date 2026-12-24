@@ -115,7 +115,7 @@ struct EngineScheduleMakeUpTests {
             let withdrawn = try h.addReadyCar(number: 71)
             try h.engine.withdraw(withdrawn)
             let open = try h.addReadyCar(number: 72, class: .open)
-            try h.engine.updateSettings { $0.openClassEnabled = false }
+            try h.forceOpenClass(enabled: false)
             let heats = try h.storedHeats()
             for car in [absent, withdrawn, open] {
                 #expect(throws: EngineError.entryNotSchedulable(car)) {

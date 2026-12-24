@@ -49,4 +49,17 @@ public enum EngineError: Error, Equatable, Sendable {
     case photoFileTooLarge(bytes: Int)
     case photoTooManyPixels
     case carNumberCannotBeCleared
+    case scheduleLocked
+    case noSchedulableCars
+    case scheduleNotBuilt
+    case heatNotQueued(heatID: Int, status: HeatStatus)
+    /// A staged, armed or running heat would be lost by rebuilding the schedule.
+    case heatInProgress(heatID: Int)
+    case wrongLaneCount(expected: Int, got: Int)
+    case emptyHeat
+    case duplicateCarInHeat(EntryID)
+    case entryWithdrawn(EntryID)
+    case entryNotSchedulable(EntryID)
+    /// The edit would leave a car without a lane or give it one twice; repeat it as confirmed.
+    case laneEditNeedsConfirmation([LaneEditWarning])
 }
