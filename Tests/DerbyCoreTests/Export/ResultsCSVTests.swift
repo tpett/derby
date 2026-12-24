@@ -41,17 +41,39 @@ private func raced(_ id: Int64, _ times: [Int?]) -> (heats: [Heat], runs: [Run])
     return (heats, runs)
 }
 
+private struct RunOffHeat {
+    var id: Int
+    var cars: [Int64]
+    var times: [Int?]
+    var status: HeatStatus = .done
+}
+
 private struct Event {
     var entries: [Entry]
     var raceTimes: [Int64: [Int?]]
+    var runOffs: [RunOffHeat] = []
     var settings = makeSettings()
     var title = "Spring 2027 Derby"
 
     func rows() -> [[String]] {
         let parts = raceTimes.sorted { $0.key < $1.key }.map { raced($0.key, $0.value) }
+        let runOffHeats = runOffs.map {
+            Heat(id: $0.id, stage: .runoff, sequence: $0.id, counts: false, status: $0.status)
+        }
+        let runOffRuns = runOffs.flatMap { heat in
+            zip(heat.cars, heat.times).enumerated().map { lane, pair in
+                Run(
+                    heatID: heat.id, attempt: 1, lane: lane + 1, entryID: EntryID(pair.0),
+                    timeUs: pair.1, outcome: pair.1 == nil ? .dnf : .finished,
+                    acceptedAt: 5_000 + Int64(heat.id))
+            }
+        }
+        let lineups = Dictionary(
+            uniqueKeysWithValues: runOffs.map { ($0.id, $0.cars.map(EntryID.init)) })
         return ResultsCSV.rows(
-            title: title, levels: levels, entries: entries, runs: parts.flatMap(\.runs),
-            heats: parts.flatMap(\.heats), settings: settings)
+            title: title, levels: levels, entries: entries,
+            runs: parts.flatMap(\.runs) + runOffRuns, heats: parts.flatMap(\.heats) + runOffHeats,
+            runOffLineups: lineups, settings: settings)
     }
 }
 
@@ -194,5 +216,76 @@ struct ExportResultsCSVTests {
 
     @Test func documentIsTheHeaderAndRowsAsCRLFRecords() {
         #expect(ResultsCSV.document(rows: [["a", "b"], ["c,d", "e"]]) == "a,b\r\n\"c,d\",e\r\n")
+    }
+
+    private func tiedPair(runOffs: [RunOffHeat], extra: [Entry] = [], extraTimes: [Int64: [Int?]] = [:])
+        -> Event
+    {
+        Event(
+            entries: [entry(1), entry(2)] + extra,
+            raceTimes: [1: [3_000_000, 3_000_000], 2: [3_000_000, 3_000_000]].merging(extraTimes) { $1 },
+            runOffs: runOffs)
+    }
+
+    private func places(_ event: Event) -> [[String]] {
+        event.rows().dropFirst().map { [$0[2], $0[3]] }
+    }
+
+    @Test func aTieWithoutARunOffSharesAPlace() {
+        #expect(places(tiedPair(runOffs: [])) == [["1", "1"], ["1", "2"]])
+    }
+
+    @Test func anAcceptedRunOffOrdersTheTiedCars() {
+        let event = tiedPair(runOffs: [RunOffHeat(id: 900, cars: [1, 2], times: [3_200_000, 3_100_000])])
+        #expect(places(event) == [["1", "2"], ["2", "1"]])
+    }
+
+    @Test func aRepeatedRunOffSettlesWhatTheFirstLeftTied() {
+        let event = tiedPair(runOffs: [
+            RunOffHeat(id: 900, cars: [1, 2], times: [3_100_000, 3_100_000]),
+            RunOffHeat(id: 901, cars: [1, 2], times: [3_300_000, 3_200_000]),
+        ])
+        #expect(places(event) == [["1", "2"], ["2", "1"]])
+    }
+
+    @Test func aRunOffSplitOverSeveralHeatsOrdersByRunOffTime() {
+        var event = tiedPair(
+            runOffs: [
+                RunOffHeat(id: 900, cars: [1, 2], times: [3_300_000, 3_200_000]),
+                RunOffHeat(id: 901, cars: [3], times: [3_100_000]),
+            ], extra: [entry(3)], extraTimes: [3: [3_000_000, 3_000_000]])
+        event.settings = makeSettings(lanes: 2)
+        #expect(places(event) == [["1", "3"], ["2", "2"], ["3", "1"]])
+    }
+
+    @Test func aRunOffIsIgnoredOnceADifferentSetOfCarsIsTied() {
+        let event = tiedPair(
+            runOffs: [RunOffHeat(id: 900, cars: [1, 2], times: [3_200_000, 3_100_000])],
+            extra: [entry(3)], extraTimes: [3: [3_000_000, 3_000_000]])
+        #expect(places(event) == [["1", "1"], ["1", "2"], ["1", "3"]])
+    }
+
+    @Test func aRunOffIsIgnoredOnceACorrectionBreaksTheTie() {
+        let event = tiedPair(
+            runOffs: [RunOffHeat(id: 900, cars: [1, 2], times: [3_300_000, 3_100_000])],
+            extraTimes: [2: [3_400_000, 3_400_000]])
+        #expect(places(event) == [["1", "1"], ["2", "2"]])
+    }
+
+    @Test func aVoidedOrUnracedRunOffChangesNothing() {
+        let voided = tiedPair(runOffs: [
+            RunOffHeat(id: 900, cars: [1, 2], times: [3_200_000, 3_100_000], status: .voided)
+        ])
+        #expect(places(voided) == [["1", "1"], ["1", "2"]])
+    }
+
+    @Test func aDNFInARunOffLosesToAFinisher() {
+        let event = tiedPair(runOffs: [RunOffHeat(id: 900, cars: [1, 2], times: [nil, 3_100_000])])
+        #expect(places(event) == [["1", "2"], ["2", "1"]])
+    }
+
+    @Test func runOffTimesNeverChangeTheAverageOrBestRun() {
+        let event = tiedPair(runOffs: [RunOffHeat(id: 900, cars: [1, 2], times: [2_000_000, 1_000_000])])
+        #expect(event.rows().dropFirst().allSatisfy { $0[7] == "3.0000" && $0[8] == "3.0000" })
     }
 }

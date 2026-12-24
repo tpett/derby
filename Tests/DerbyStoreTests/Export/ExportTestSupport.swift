@@ -49,3 +49,52 @@ func failingHooks() -> ExportHooks {
     hooks.beforePublish = { _ in throw ExportBoom() }
     return hooks
 }
+
+func addRunOff(_ store: EventStore, cars: [(entry: Int64, time: Int)]) throws {
+    try store.database.write { db in
+        try db.execute(
+            sql: """
+                INSERT INTO heat (stage, group_key, sequence, kind, counts, status)
+                VALUES ('runoff', 'runoff', 9000, 'scheduled', 0, 'done')
+                """)
+        let heat = db.lastInsertedRowID
+        for (index, car) in cars.enumerated() {
+            try db.execute(
+                sql: "INSERT INTO heat_lane (heat_id, lane, entry_id) VALUES (?, ?, ?)",
+                arguments: [heat, index + 1, car.entry])
+            try db.execute(
+                sql: """
+                    INSERT INTO run (heat_id, attempt, lane, entry_id, time_us, outcome, source, accepted_at)
+                    VALUES (?, 1, ?, ?, ?, 'finished', 'timer', 90000)
+                    """,
+                arguments: [heat, index + 1, car.entry, car.time])
+        }
+    }
+}
+
+/// Saves a photo through the production pipeline and returns its stored, event-relative paths.
+@discardableResult
+func savePhotoThroughStore(_ store: EventStore, number: Int) throws -> (original: String, crop: String) {
+    let entry = try store.database.write { db -> Int64 in
+        try db.execute(
+            sql: """
+                INSERT INTO entry (racer_name, car_name, car_number, class, body_type)
+                VALUES ('R', 'C', ?, 'open', 'wood')
+                """,
+            arguments: [number])
+        return db.lastInsertedRowID
+    }
+    let saved = try store.savePhoto(
+        entryID: entry,
+        imageData: makePNG(picture: UprightPicture(width: 1600, height: 996, left: 136, right: 136))
+    ).record
+    return (saved.originalFile, saved.cropFile!)
+}
+
+/// Stores a logo the way the engine does: `branding/logo-<token>.png`, row holding that path.
+func setLogoLikeTheEngine(_ store: EventStore, token: String = "abc") throws -> String {
+    let relative = "\(EventStore.brandingFolderName)/logo-\(token).png"
+    try Data("logo".utf8).write(to: store.folder.appendingPathComponent(relative))
+    try store.database.write { try $0.execute(sql: "UPDATE event SET logo_file = ?", arguments: [relative]) }
+    return relative
+}

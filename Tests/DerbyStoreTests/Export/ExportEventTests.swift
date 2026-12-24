@@ -90,4 +90,21 @@ struct ExportEventTests {
             #expect(try fileNames(store.photosFolder) == ["1-aa-original.png"])
         }
     }
+
+    @Test func photosAndLogoCreatedByTheStoreAreExportedUnderTheirStoredPaths() throws {
+        try withStore { store in
+            let photo = try savePhotoThroughStore(store, number: 1)
+            let logo = try setLogoLikeTheEngine(store)
+            let target = parent(store).appendingPathComponent("Export.derby")
+            try store.exportEvent(to: target)
+            let fm = FileManager.default
+            #expect(fm.fileExists(atPath: target.appendingPathComponent(photo.original).path))
+            #expect(fm.fileExists(atPath: target.appendingPathComponent(photo.crop).path))
+            #expect(fm.fileExists(atPath: target.appendingPathComponent(logo).path))
+            let copy = try EventStore.open(at: target)
+            defer { try? copy.close() }
+            let stored = try copy.database.read { try PhotoRecord.fetchOne($0)?.originalFile }
+            #expect(stored == photo.original)
+        }
+    }
 }
