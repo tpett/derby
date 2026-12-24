@@ -33,6 +33,13 @@ struct EngineRaceLoopRecoveryTests {
         }
     }
 
+    private func reopenFolder(_ store: EventStore) throws -> (RaceEngine, EventStore) {
+        let folder = store.folder
+        try store.close()
+        let reopened = try EventStore.open(at: folder)
+        return (try RaceEngine(store: reopened, clock: { at(10_000) }), reopened)
+    }
+
     @Test(arguments: [HeatStatus.armed, .running], [true, false])
     func reopeningReportsWhichHeatWasRestagedAndWhetherItKeptTimes(
         status: HeatStatus, withPending: Bool
@@ -58,13 +65,44 @@ struct EngineRaceLoopRecoveryTests {
         }
     }
 
-    @Test func acknowledgingTheRecoveryClearsIt() async throws {
+    @Test func anUnacknowledgedRecoveryStillShowsAfterAnotherQuitAndReopen() async throws {
+        try await withEngine { h in
+            let heat = try h.raceHeat(.running)
+            try h.seedPending(heat, standardTimes)
+            let (_, first) = try reopen(h)
+            let (engine, second) = try reopenFolder(first)
+            defer { try? second.close() }
+            #expect(
+                engine.interruptedHeatRecovery
+                    == InterruptedHeatRecovery(heatID: Int64(heat.id), hadPendingResult: true))
+        }
+    }
+
+    @Test func anAcknowledgedRecoveryIsGoneAfterReopening() async throws {
         try await withEngine { h in
             try h.raceHeat(.armed)
-            let (engine, store) = try reopen(h)
-            defer { try? store.close() }
-            engine.acknowledgeInterruptedHeatRecovery()
+            let (engine, first) = try reopen(h)
+            try engine.acknowledgeInterruptedHeatRecovery()
             #expect(engine.interruptedHeatRecovery == nil)
+            let (reopened, second) = try reopenFolder(first)
+            defer { try? second.close() }
+            #expect(reopened.interruptedHeatRecovery == nil)
+        }
+    }
+
+    @Test func aNewInterruptionReplacesAnUnacknowledgedNotice() async throws {
+        try await withEngine { h in
+            let old = try h.raceHeat(.armed, sequence: 1)
+            let (_, first) = try reopen(h)
+            try first.perform("seed-heat", at: at(2)) { tx in
+                var heat = HeatRecord(
+                    stage: .main, groupKey: "level-1", sequence: 2, kind: .scheduled, counts: true,
+                    status: .running, scheduleID: nil)
+                _ = try tx.insert(&heat)
+            }
+            let (engine, second) = try reopenFolder(first)
+            defer { try? second.close() }
+            #expect(engine.interruptedHeatRecovery?.heatID != Int64(old.id))
         }
     }
 
@@ -73,7 +111,9 @@ struct EngineRaceLoopRecoveryTests {
             try h.raceHeat(.armed, sequence: 1)
             let (_, store) = try reopen(h)
             let rows = try store.database.read {
-                try AuditEntryRecord.filter(Column("command") == "restore-interrupted-heat").fetchAll($0)
+                try AuditEntryRecord.filter(
+                    Column("command") == "restore-interrupted-heat" && Column("entity") == "heat"
+                ).fetchAll($0)
             }
             #expect(rows.map(\.new) == ["staged"] && rows.map(\.old) == ["armed"])
             let count = try store.database.read { try AuditEntryRecord.fetchCount($0) }

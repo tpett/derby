@@ -1,3 +1,5 @@
+import DerbyStore
+import GRDB
 import XCTest
 
 @testable import DerbyApp
@@ -85,6 +87,66 @@ final class EventSessionErrorCopyTests: XCTestCase {
         XCTAssertFalse(session.attemptOpen(root.appending(path: "Nope.derby")))
         XCTAssertNotNil(session.lastError)
         XCTAssertNil(session.createError)
+    }
+}
+
+@MainActor
+final class EventSessionDatabaseErrorTests: XCTestCase {
+    private func failingSession(_ error: Error) -> EventSession {
+        EventSession(
+            recents: RecentEvents(storage: NoStorage()),
+            storeFactory: EventStoreFactory(create: { _ in throw error }, open: { _ in throw error }))
+    }
+
+    private let folder = URL(filePath: "/tmp/derby-never-created/E.derby", directoryHint: .isDirectory)
+
+    private func createMessage(_ code: ResultCode) -> String {
+        let session = failingSession(DatabaseError(resultCode: code))
+        let form = CreateEventForm(title: "E", parent: folder.deletingLastPathComponent(), home: folder)
+        _ = session.attemptCreate(form)
+        return session.createError?.message ?? ""
+    }
+
+    private func openMessage(_ code: ResultCode) -> String {
+        let session = failingSession(DatabaseError(resultCode: code))
+        _ = session.attemptOpen(folder)
+        return session.lastError?.message ?? ""
+    }
+
+    func testDiskFullDuringCreateAndOpenSaysToFreeSpace() {
+        XCTAssertTrue(createMessage(.SQLITE_FULL).contains("Free up space"))
+        XCTAssertTrue(openMessage(.SQLITE_FULL).contains("Free up space"))
+    }
+
+    func testReadOnlyDatabasesSayTheLocationIsReadOnly() {
+        XCTAssertTrue(createMessage(.SQLITE_READONLY).contains("read-only"))
+        XCTAssertTrue(openMessage(.SQLITE_READONLY).contains("read-only"))
+    }
+
+    func testCannotOpenSaysToCheckTheDriveAndAccess() {
+        XCTAssertTrue(createMessage(.SQLITE_CANTOPEN).contains("writable"))
+        XCTAssertTrue(openMessage(.SQLITE_CANTOPEN).contains("drive"))
+    }
+
+    func testCorruptDatabasesPointToRestoreFromBackup() {
+        XCTAssertTrue(openMessage(.SQLITE_CORRUPT).contains("Restore From Backup"))
+        XCTAssertTrue(openMessage(.SQLITE_NOTADB).contains("Restore From Backup"))
+    }
+
+    func testBusyDatabasesSayAnotherProgramHasTheEvent() {
+        XCTAssertTrue(openMessage(.SQLITE_BUSY).contains("in use"))
+        XCTAssertTrue(openMessage(.SQLITE_LOCKED).contains("in use"))
+    }
+
+    func testDatabaseErrorsNeverShowRawText() {
+        for code in [ResultCode.SQLITE_FULL, .SQLITE_CORRUPT, .SQLITE_IOERR] {
+            XCTAssertFalse(openMessage(code).contains("SQLite"))
+        }
+    }
+
+    func testAReadOnlyVolumeIsReportedAsReadOnly() {
+        let error = CocoaError(.fileWriteVolumeReadOnly)
+        XCTAssertTrue(EventSessionError.classify(error, during: .create).message.contains("read-only"))
     }
 }
 

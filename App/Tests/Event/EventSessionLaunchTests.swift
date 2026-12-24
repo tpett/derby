@@ -83,16 +83,55 @@ final class EventSessionLaunchTests: XCTestCase {
         XCTAssertNil(second.engine)
     }
 
-    func testASecondRelaunchAfterRecoveryHasNoNotice() throws {
+    func testAnUnacknowledgedRecoveryStillShowsOnTheNextRelaunch() throws {
         let folder = root.appending(path: "Race Day.derby")
         try makeEvent(at: folder, title: "Race Day")
         try seedHeat(in: folder, status: .running)
+        remembered.path = folder.path
+        let first = launch()
+        first.restoreLastEvent()
+        let second = launch()
+        second.restoreLastEvent()
+        XCTAssertNotNil(second.engine?.interruptedHeatRecovery)
+    }
+
+    func testAnAcknowledgedRecoveryDoesNotReturnOnRelaunch() throws {
+        let folder = root.appending(path: "Race Day.derby")
+        try makeEvent(at: folder, title: "Race Day")
+        try seedHeat(in: folder, status: .running)
+        remembered.path = folder.path
+        let first = launch()
+        first.restoreLastEvent()
+        try first.engine?.acknowledgeInterruptedHeatRecovery()
+        let second = launch()
+        second.restoreLastEvent()
+        XCTAssertNotNil(second.engine)
+        XCTAssertNil(second.engine?.interruptedHeatRecovery)
+    }
+
+    func testAnUnreadablePackageKeepsTheRememberedLocation() throws {
+        let folder = root.appending(path: "Locked.derby", directoryHint: .isDirectory)
+        try makeEvent(at: folder, title: "Locked")
+        remembered.path = folder.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        }
         let session = launch()
-        _ = session.attemptOpen(folder)
-        let relaunched = launch()
-        relaunched.restoreLastEvent()
-        XCTAssertEqual(relaunched.engine?.snapshot.schedule.heats.map(\.status), [.staged])
-        XCTAssertNil(relaunched.engine?.interruptedHeatRecovery)
+        session.restoreLastEvent()
+        XCTAssertNil(session.engine)
+        XCTAssertEqual(session.lastError, .failed(.open, .permissionDenied))
+        XCTAssertEqual(remembered.path, folder.path)
+    }
+
+    func testAFolderThatIsNotAnEventIsForgottenOnRelaunch() throws {
+        let folder = root.appending(path: "Empty.derby", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        remembered.path = folder.path
+        let session = launch()
+        session.restoreLastEvent()
+        XCTAssertEqual(session.lastError, .notAnEvent(folder))
+        XCTAssertNil(remembered.path)
     }
 
     func testRelaunchRestagesAnInterruptedHeatAndReportsIt() throws {

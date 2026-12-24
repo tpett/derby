@@ -50,3 +50,19 @@ struct EngineTimerArmBoundaryLimitTests {
         }
     }
 }
+
+@MainActor
+@Suite("EngineTimerArmingInFlight")
+struct EngineTimerArmingInFlightTests {
+    @Test func theEngineReportsTheHeatItIsArmingOnlyWhileArmingRuns() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged)
+            #expect(rig.engine.armingHeat == nil)
+            var during: Int64?
+            try await rig.engine.armTimer(
+                heat: seeded.heat, beforeArming: { during = rig.engine.armingHeat }, afterArmed: {})
+            #expect(during == seeded.heat)
+            #expect(rig.engine.armingHeat == nil)
+        }
+    }
+}
