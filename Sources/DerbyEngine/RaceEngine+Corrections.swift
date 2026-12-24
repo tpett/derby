@@ -62,7 +62,7 @@ extension RaceEngine {
             let plan = try Self.planned {
                 try Corrections.rerunHeat(source, sequence: baseline.nextSequence)
             }
-            return try Self.perform(plan, in: tx)
+            return try Self.perform(plan, from: id, in: tx)
         }
     }
 
@@ -78,7 +78,9 @@ extension RaceEngine {
             let record = try Self.entry(entry, in: tx)
             if record.removedAt != nil { throw EngineError.entryRemoved(entry) }
             if record.withdrawnAt != nil { throw EngineError.entryWithdrawn(entry) }
-            return try Self.insertNextHeat(planned, in: tx)
+            let new = try Self.insertNextHeat(planned, in: tx)
+            try Self.joinRunOffRound(of: id, heat: new, in: tx)
+            return new
         }
     }
 
@@ -170,8 +172,8 @@ extension RaceEngine {
         }
     }
 
-    nonisolated static func perform(_ plan: RerunPlan, in tx: AuditTransaction) throws
-        -> RerunOutcome
+    nonisolated static func perform(_ plan: RerunPlan, from source: Int, in tx: AuditTransaction)
+        throws -> RerunOutcome
     {
         switch plan {
         case .abort(let id):
@@ -181,7 +183,9 @@ extension RaceEngine {
             try clearAndStage(.discardPending(heat: id), heat: id, in: tx)
             return .discardedPending
         case .oneOff(let planned):
-            return .newHeat(try insertNextHeat(planned, in: tx))
+            let id = try insertNextHeat(planned, in: tx)
+            try joinRunOffRound(of: source, heat: id, in: tx)
+            return .newHeat(id)
         }
     }
 

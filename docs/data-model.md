@@ -37,6 +37,7 @@ The default location is Application Support. Warn when a synced location (iCloud
 | **Photo** | entry_id, original_file, crop_file, taken_at |
 | **Heat** | stage (`main`, `runoff`, `champion`, `champion_runoff`), group_key, round (reserved, always 1), sequence, kind (`scheduled`, `one_off`), counts, status (`queued`, `staged`, `armed`, `running`, `done`, `voided`), schedule_id |
 | **HeatLane** | heat_id, lane, entry_id. An empty lane is derived: the entry is withdrawn or removed, or the lane was never filled. The entry is kept so a reinstated car returns. |
+| **RunOffRound** | method (`randomDraw`, `judgeChoice`), seed (set for a random draw, so the draw can be reproduced), created_at. Its tied cars are rows of `run_off_round_entry` and its run-off heats rows of `run_off_round_heat`; a heat is in at most one round. |
 | **Run** | heat_id, attempt, lane, entry_id, time_us (null unless finished), outcome, source (`timer`, `manual`), accepted_at (null for a pending result) |
 | **Schedule** | seed, offsets, grouping, created_at |
 | **Judge** | name, sort_order |
@@ -47,6 +48,8 @@ The default location is Application Support. Warn when a synced location (iCloud
 | **TimerLog** | at, direction (`tx`, `rx`), bytes. A diagnostic byte log: not audited, and retained for the life of the event. |
 
 A run-off heat has `counts` set to false. Its finish order is read only to settle the tie.
+
+A run-off round is the stored link between a tie and its heats, and the only place a run-off's cars and heats are read from. A re-run of a run-off heat, or of one car in it, joins the same round. A round applies only while exactly its cars are still tied; otherwise it is stale and ignored, and its heats and runs stay stored. A round whose heats were all voided is abandoned, and a round whose cars all finished level leaves the tie open for another round.
 
 A pending result is a set of Run rows with `accepted_at` null. A crash before accept does not lose it.
 

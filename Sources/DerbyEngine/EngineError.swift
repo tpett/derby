@@ -71,6 +71,11 @@ public enum EngineError: Error, Equatable, Sendable {
     case runNotFound(heat: Int, lane: Int)
     /// The lane already holds a run or a car in that heat.
     case laneOccupied(heat: Int, lane: Int)
+    /// The tie changed, or no longer needs a run-off, since it was listed.
+    case runOffTieNotCurrent
+    /// A run-off for these cars is still waiting on its heats.
+    case runOffAlreadyBuilt(heatIDs: [Int])
+    case runOffPlanRefused(RunOffPlanError)
 }
 
 public enum LaneResultFault: Equatable, Sendable {

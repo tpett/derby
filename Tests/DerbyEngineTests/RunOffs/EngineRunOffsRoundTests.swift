@@ -233,7 +233,8 @@ struct EngineRunOffsRoundTests {
         try await withEngine { h in
             try noChampion(h)
             let cars = try h.seedRaced(cars: 2)
-            let build = try h.engine.buildRunOff(for: try h.onlyTie(), lanes: .judgeChoice([runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue])]))
+            let build = try h.engine.buildRunOff(
+                for: try h.onlyTie(), lanes: .judgeChoice([runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue])]))
             let id = build.heatIDs[0]
             _ = try await h.engine.stageHeat(id)
             try h.engine.accept(

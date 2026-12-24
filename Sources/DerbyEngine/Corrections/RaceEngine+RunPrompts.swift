@@ -26,7 +26,7 @@ extension RaceEngine {
             switch proposal.prompt.action {
             case .rerunHeat(let plan):
                 return RunPromptOutcome(
-                    removed: nil, rerun: try Self.perform(plan, in: tx))
+                    removed: nil, rerun: try Self.perform(plan, from: heat, in: tx))
             case .removeCar:
                 try Self.removeCar(proposal.prompt.entry, because: "Disabled in heat \(heat)", in: tx)
                 return RunPromptOutcome(removed: proposal.prompt.entry, rerun: nil)

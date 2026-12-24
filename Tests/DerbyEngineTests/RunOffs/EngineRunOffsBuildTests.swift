@@ -10,7 +10,10 @@ import Testing
 struct EngineRunOffsBuildTests {
     private func settle(_ h: EngineHarness, lanes: Int = 4) throws {
         try h.setLaneCount(lanes)
-        try h.engine.updateSettings { $0.championEnabled = false }
+        try h.engine.updateSettings {
+            $0.championEnabled = false
+            $0.grouping = .separate
+        }
     }
 
     @Test func aDrawBuildsOneRunOffHeatThatIsTheLoggedPlan() async throws {
@@ -208,9 +211,15 @@ struct EngineRunOffsBuildTests {
             let before = try h.auditRows().count
             let cases: [([[RunOffLaneSlot]], RunOffPlanError)] = [
                 ([runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue])], .carsDoNotMatchTie),
-                ([runOffSlots([1: cars[0].rawValue, 3: cars[1].rawValue]), runOffSlots([1: cars[2].rawValue])], .laneOutOfRange(3)),
+                (
+                    [runOffSlots([1: cars[0].rawValue, 3: cars[1].rawValue]), runOffSlots([1: cars[2].rawValue])],
+                    .laneOutOfRange(3)
+                ),
                 ([runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue, 3: cars[2].rawValue])], .laneOutOfRange(3)),
-                ([runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue]), runOffSlots([1: cars[1].rawValue])], .duplicateCar(cars[1])),
+                (
+                    [runOffSlots([1: cars[0].rawValue, 2: cars[1].rawValue]), runOffSlots([1: cars[1].rawValue])],
+                    .duplicateCar(cars[1])
+                ),
             ]
             for (choice, error) in cases {
                 #expect(throws: EngineError.runOffPlanRefused(error)) {

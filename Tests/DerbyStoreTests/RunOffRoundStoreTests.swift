@@ -106,7 +106,10 @@ struct RunOffRoundStoreTests {
             let id = try insertRound(store, seed: 42, cars: [1, 2], heats: [1])
             let rows = try store.database.read { try AuditEntryRecord.order(Column("id")).fetchAll($0) }
             #expect(Set(rows.map(\.groupID)).count == 1)
-            #expect(rows.map(\.entity) == ["run_off_round", "run_off_round_entry", "run_off_round_entry", "run_off_round_heat"])
+            #expect(
+                rows.map(\.entity) == [
+                    "run_off_round", "run_off_round_entry", "run_off_round_entry", "run_off_round_heat",
+                ])
             #expect(rows[0].entityID == id && rows[0].reason == "draw")
             #expect(rows[1...2].map(\.new) == ["1", "2"])
             #expect(rows[1...2].allSatisfy { $0.field == "entry" && $0.entityID == id })
