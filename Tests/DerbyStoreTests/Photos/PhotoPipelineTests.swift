@@ -124,10 +124,10 @@ struct PhotoPipelineTests {
         let jpeg = makeJPEG(picture: Self.landscape, orientation: 6, withLocation: true)
         let original = try #require(DecodedImage(jpeg))
         #expect(original.hasLocation)
-        #expect(original.hasExif)
+        #expect(original.exifUserComment == "synthetic")
         let out = try #require(DecodedImage(try PhotoCrop.croppedJPEG(from: jpeg)))
         #expect(!out.hasLocation)
-        #expect(!out.hasExif)
+        #expect(out.exifUserComment == nil)
         #expect(out.orientation == nil)
     }
 

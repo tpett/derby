@@ -156,7 +156,7 @@ struct PhotoStoreTests {
         }
     }
 
-    @Test(arguments: ["-4x3.jpg", "-original.jpg"])
+    @Test(arguments: ["-4x3.jpg", "-original.png"])
     func failedFileWriteLeavesThePreviousPhotoIntact(failingSuffix: String) throws {
         try withStore { store in
             let entry = try addEntry(store)

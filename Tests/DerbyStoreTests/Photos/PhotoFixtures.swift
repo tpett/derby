@@ -125,7 +125,7 @@ struct DecodedImage {
     var typeIdentifier: String?
     var orientation: Int?
     var hasLocation: Bool
-    var hasExif: Bool
+    var exifUserComment: String?
     private var pixels: [UInt8]
 
     init?(_ data: Data) {
@@ -138,7 +138,8 @@ struct DecodedImage {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         orientation = properties?[kCGImagePropertyOrientation] as? Int
         hasLocation = properties?[kCGImagePropertyGPSDictionary] != nil
-        hasExif = properties?[kCGImagePropertyExifDictionary] != nil
+        let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        exifUserComment = exif?[kCGImagePropertyExifUserComment] as? String
         pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard

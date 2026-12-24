@@ -5,10 +5,12 @@ One event is one folder, holding a SQLite database, photos and the logo.
 ```
 Spring 2027.derby/
   event.sqlite
-  photos/<entry-id>-original.jpg
-  photos/<entry-id>-4x3.jpg
+  photos/<entry-id>-<token>-original.<ext>
+  photos/<entry-id>-<token>-4x3.jpg
   branding/logo.<ext>
 ```
+
+Photo files are immutable. Each save writes both files under a fresh random `<token>` and never overwrites one. The original keeps its source bytes and extension. The crop is the upright (EXIF rotation applied), center-cropped 4:3 JPEG at 1200×900, with no EXIF or location metadata. An entry has one Photo row: a retake updates it to the new files and removes the old ones after the row commits. Images under 4×3 pixels are rejected, smaller ones than 1200×900 are upscaled, and sources over 64 million pixels are rejected.
 
 Register `.derby` as a package type so Finder shows it as one file.
 
