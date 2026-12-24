@@ -26,6 +26,9 @@ script/check-boundaries
 echo "==> fonts"
 script/check-fonts
 
+echo "==> controls"
+script/check-controls
+
 echo "==> privacy"
 script/check-privacy
 

@@ -184,24 +184,20 @@ private struct LaneMappingCard: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 ForEach(model.mappingRows) { row in
                     RosterFieldLabel(label: "Lane \(row.lane) reads from") {
-                        Picker(
-                            "Lane \(row.lane) reads from",
+                        TargetPicker(
+                            title: "Lane \(row.lane) reads from",
                             selection: Binding(
-                                get: { row.sensor }, set: { model.assign(sensor: $0, toLane: row.lane) })
-                        ) {
-                            ForEach(model.sensorChoices, id: \.self) { Text("Sensor \($0)").tag($0) }
-                        }
-                        .labelsHidden()
-                        .frame(minHeight: RosterLayout.fieldHeight)
+                                get: { row.sensor }, set: { model.assign(sensor: $0, toLane: row.lane) }),
+                            options: model.sensorChoices.map { TargetOption($0, "Sensor \($0)") }
+                        )
                         .help("Choosing a sensor another lane uses swaps the two lanes")
                     }
                 }
             }
-            Toggle(
+            TargetToggle(
                 "Reverse lane order on screen",
                 isOn: Binding(get: { model.reverseLaneOrder }, set: { model.setReverseLaneOrder($0) })
             )
-            .frame(minHeight: RosterLayout.minControlHeight)
             .help("Changes only the order of rows on Now Racing")
             Text(model.laneOrderPreview).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
         }

@@ -48,18 +48,20 @@ struct RosterListView: View {
                 }
             }
             HStack(spacing: 12) {
-                Picker("Level", selection: $model.filter.level) {
-                    Text("All levels").tag(RosterLevelFilter.all)
-                    ForEach(model.levels, id: \.id) { level in
-                        if let id = level.id { Text(level.name).tag(RosterLevelFilter.level(id)) }
-                    }
-                }
-                .frame(maxWidth: 240, minHeight: RosterLayout.minControlHeight)
+                TargetPicker(
+                    title: "Level", selection: $model.filter.level,
+                    options: [TargetOption(RosterLevelFilter.all, "All levels")]
+                        + model.levels.compactMap { level in
+                            level.id.map { TargetOption(RosterLevelFilter.level($0), level.name) }
+                        }
+                )
+                .frame(maxWidth: 240)
                 .help("Show one program level")
-                Picker("Class", selection: $model.filter.racerClass) {
-                    ForEach(RosterClassFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .frame(maxWidth: 220, minHeight: RosterLayout.minControlHeight)
+                TargetPicker(
+                    title: "Class", selection: $model.filter.racerClass,
+                    options: RosterClassFilter.allCases.map { TargetOption($0, $0.title) }
+                )
+                .frame(maxWidth: 220)
                 .help("Show Official or Open cars")
             }
         }
@@ -119,8 +121,7 @@ struct RosterRowView: View {
             .frame(width: 160, alignment: .leading)
             Spacer()
             Button(row.action.title, action: act)
-                .buttonStyle(.link)
-                .frame(minWidth: RosterLayout.minControlHeight, minHeight: RosterLayout.minControlHeight)
+                .buttonStyle(TargetLinkButtonStyle())
                 .help("\(row.action.title): \(row.racerName)")
         }
         .font(Theme.font(size: 17))

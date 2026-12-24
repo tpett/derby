@@ -61,23 +61,21 @@ struct TiesCard: View {
             Text(label).font(Theme.font(size: 14))
             Spacer()
             if model.judgeHeatCount(tie) > 1 {
-                Picker("Heat", selection: heat(tie, car)) {
-                    Text("Heat").tag(0)
-                    ForEach(1...model.judgeHeatCount(tie), id: \.self) { Text("Heat \($0)").tag($0) }
-                }
+                TargetPicker(
+                    title: "Heat for \(label)", selection: heat(tie, car),
+                    options: [TargetOption(0, "Heat")]
+                        + (1...model.judgeHeatCount(tie)).map { TargetOption($0, "Heat \($0)") }
+                )
                 .frame(width: 130)
-                .frame(minHeight: 44)
                 .help("Heat for \(label)")
-                .accessibilityLabel("Heat for \(label)")
             }
-            Picker("Lane", selection: lane(tie, car)) {
-                Text("Lane").tag(0)
-                ForEach(1...model.laneCount, id: \.self) { Text("Lane \($0)").tag($0) }
-            }
+            TargetPicker(
+                title: "Lane for \(label)", selection: lane(tie, car),
+                options: [TargetOption(0, "Lane")]
+                    + (1...model.laneCount).map { TargetOption($0, "Lane \($0)") }
+            )
             .frame(width: 130)
-            .frame(minHeight: 44)
             .help("Lane for \(label)")
-            .accessibilityLabel("Lane for \(label)")
         }
     }
 

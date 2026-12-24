@@ -15,8 +15,9 @@ struct CreateEventView: View {
             Text("New Event")
                 .font(CondensedFont.font(size: 28))
             TextField("Event name", text: $form.title)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
+                .font(Theme.font(size: 17))
+                .rosterField()
+                .accessibilityLabel("Event name")
             VStack(alignment: .leading, spacing: 4) {
                 Text("Location").font(.headline)
                 HStack {
@@ -29,6 +30,7 @@ struct CreateEventView: View {
                             form.parent = chosen
                         }
                     }
+                    .buttonStyle(RosterButtonStyle())
                     .help("Choose a different folder for the event")
                 }
                 if let folder = form.folderURL {
@@ -40,7 +42,7 @@ struct CreateEventView: View {
             if let warning = form.warning {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(warning.message)
-                    Toggle("Use this location anyway", isOn: $form.acknowledgedWarning)
+                    TargetToggle("Use this location anyway", isOn: $form.acknowledgedWarning)
                 }
                 .padding(12)
                 .background(Theme.color(.chipAttentionBackground))
@@ -49,16 +51,17 @@ struct CreateEventView: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(RosterButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button("Create") {
                     if session.attemptCreate(form) { dismiss() }
                 }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!form.canCreate)
                 .help(form.disabledReason ?? "Create the event")
             }
         }
-        .controlSize(.large)
         .padding(24)
         .frame(width: 520)
     }

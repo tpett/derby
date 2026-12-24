@@ -111,19 +111,14 @@ private struct CompletedRow: View {
                 .onSubmit { focus.wrappedValue = nil }
                 .disabled(model.editDraft(lane: cell.lane).outcome != .finished)
                 .accessibilityLabel("Lane \(cell.lane) time in seconds")
-                Picker(
-                    "Outcome",
+                TargetPicker(
+                    title: "Lane \(cell.lane) outcome",
                     selection: Binding(
                         get: { model.editDraft(lane: cell.lane).outcome },
-                        set: { model.setEditOutcome(lane: cell.lane, $0) })
-                ) {
-                    ForEach([LaneOutcome.finished, .dnf, .jumpedRail, .disabled], id: \.self) {
-                        Text(CompletedHeats.label($0)).tag($0)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 130, height: RosterLayout.minControlHeight)
-                .accessibilityLabel("Lane \(cell.lane) outcome")
+                        set: { model.setEditOutcome(lane: cell.lane, $0) }),
+                    options: CompletedHeats.outcomeOptions
+                )
+                .frame(width: 150)
             } else {
                 Text(cell.time).font(Theme.font(size: 15).monospacedDigit())
             }
@@ -133,8 +128,7 @@ private struct CompletedRow: View {
             Spacer(minLength: 0)
             if !editing, row.canRerun, let entry = cell.entry, cell.hasRun {
                 Button("Re-run car") { model.rerunCar(entry, in: row.id) }
-                    .buttonStyle(.link)
-                    .frame(minHeight: RosterLayout.minControlHeight)
+                    .buttonStyle(TargetLinkButtonStyle())
                     .help("Add a one-off heat with only this car, in the same lane")
             }
         }

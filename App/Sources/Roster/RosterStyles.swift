@@ -2,7 +2,7 @@ import DerbyCore
 import SwiftUI
 
 enum RosterLayout {
-    static let minControlHeight: CGFloat = 44
+    static let minControlHeight = TargetControl.minHeight
     static let fieldHeight: CGFloat = 48
 }
 
@@ -63,6 +63,7 @@ extension View {
         textFieldStyle(.plain)
             .padding(.horizontal, 12)
             .frame(minHeight: RosterLayout.fieldHeight)
+            .targetTextFieldArea()
             .background(Theme.color(.inputWhite), in: RoundedRectangle(cornerRadius: 10))
             .overlay(
                 RoundedRectangle(cornerRadius: 10)

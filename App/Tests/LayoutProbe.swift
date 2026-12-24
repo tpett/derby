@@ -20,4 +20,10 @@ enum LayoutProbe {
         _ = try await SnapshotRenderer.render(probed, size: CGSize(width: width, height: 1200))
         return box.width
     }
+
+    /// The height the view asks for at the given width, as laid out by AppKit.
+    static func fittingHeight<V: View>(of view: V, width: CGFloat) -> CGFloat {
+        let host = NSHostingView(rootView: view.frame(width: width))
+        return host.fittingSize.height
+    }
 }

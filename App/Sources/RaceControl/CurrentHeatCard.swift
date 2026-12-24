@@ -138,18 +138,13 @@ private struct LaneRow: View {
                 .onSubmit { focus.wrappedValue = nil }
                 .disabled(lane.outcome != .finished)
                 .accessibilityLabel("Lane \(lane.lane) time in seconds")
-                Picker(
-                    "Outcome",
+                TargetPicker(
+                    title: "Lane \(lane.lane) outcome",
                     selection: Binding(
-                        get: { lane.outcome }, set: { model.setOutcome(lane: lane.lane, $0) })
-                ) {
-                    ForEach([LaneOutcome.finished, .dnf, .jumpedRail, .disabled], id: \.self) {
-                        Text(CompletedHeats.label($0)).tag($0)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 112, height: RosterLayout.minControlHeight)
-                .accessibilityLabel("Lane \(lane.lane) outcome")
+                        get: { lane.outcome }, set: { model.setOutcome(lane: lane.lane, $0) }),
+                    options: CompletedHeats.outcomeOptions
+                )
+                .frame(width: 150)
             }
         }
         .frame(minHeight: RosterLayout.fieldHeight)
@@ -181,14 +176,13 @@ struct SwapPicker: View {
             Text("Pick two lanes to swap").font(Theme.font(size: 14, weight: .semibold))
             HStack {
                 ForEach(lanes, id: \.self) { lane in
-                    Toggle(
+                    TargetToggle(
                         "Lane \(lane)",
                         isOn: Binding(
                             get: { model.swapSelection.contains(lane) },
-                            set: { _ in model.toggleSwapLane(lane) })
+                            set: { _ in model.toggleSwapLane(lane) }),
+                        appearance: .chip
                     )
-                    .toggleStyle(.button)
-                    .frame(minHeight: RosterLayout.minControlHeight)
                 }
             }
             if !model.swapWarningLines.isEmpty {

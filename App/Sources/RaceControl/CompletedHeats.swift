@@ -99,6 +99,10 @@ enum CompletedHeats {
         return label(run.outcome)
     }
 
+    static var outcomeOptions: [TargetOption<LaneOutcome>] {
+        [LaneOutcome.finished, .dnf, .jumpedRail, .disabled].map { TargetOption($0, label($0)) }
+    }
+
     static func label(_ outcome: LaneOutcome) -> String {
         switch outcome {
         case .finished: "Finished"

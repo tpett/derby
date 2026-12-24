@@ -188,16 +188,15 @@ struct VoteMenu: View {
 
     var body: some View {
         let chosen = row.eligible.first { $0.id == cell.entry }
-        Menu {
+        TargetMenu {
             Button("No vote") { model.vote(judge: judge.id, key: row.key, entry: nil) }
             ForEach(row.eligible) { car in
                 Button(car.label) { model.vote(judge: judge.id, key: row.key, entry: car.id) }
             }
         } label: {
             Text(chosen?.label ?? "No vote")
-                .frame(minWidth: 130, minHeight: RosterLayout.minControlHeight, alignment: .leading)
+                .frame(minWidth: 130, alignment: .leading)
         }
-        .menuStyle(.button)
         .help("\(judge.name)'s vote for \(row.title)")
         .accessibilityLabel("\(judge.name) vote for \(row.title)")
         .accessibilityValue(chosen?.label ?? "No vote")
@@ -212,22 +211,22 @@ struct RulingControls: View {
         let rulesLabel =
             row.rulingChoices.count < row.eligible.count ? "Race Judge picks" : "Race Judge rules"
         HStack(spacing: 8) {
-            Menu {
+            TargetMenu {
                 ForEach(row.rulingChoices) { car in
                     Button(car.label) { model.rule(key: row.key, entry: car.id) }
                 }
             } label: {
-                Text(rulesLabel).frame(minHeight: RosterLayout.minControlHeight)
+                Text(rulesLabel)
             }
             .disabled(!row.canRule)
             .help(row.ruleBlocker ?? "Record the Race Judge's decision for \(row.title)")
             .accessibilityLabel("\(rulesLabel) for \(row.title)")
-            Menu {
+            TargetMenu {
                 ForEach(row.eligible) { car in
                     Button(car.label) { model.recordWinner(key: row.key, entry: car.id) }
                 }
             } label: {
-                Text("Record winner directly").frame(minHeight: RosterLayout.minControlHeight)
+                Text("Record winner directly")
             }
             .disabled(!row.canRule)
             .help(row.ruleBlocker ?? "Set the winner of \(row.title) without entering ballots")
@@ -239,7 +238,6 @@ struct RulingControls: View {
                     .accessibilityLabel("Clear ruling for \(row.title)")
             }
         }
-        .menuStyle(.button)
     }
 }
 

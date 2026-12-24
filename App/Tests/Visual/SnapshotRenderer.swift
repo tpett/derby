@@ -148,13 +148,27 @@ struct NativeControl: CustomStringConvertible {
     @MainActor
     static func collect(in root: NSView) -> [NativeControl] {
         var found: [NativeControl] = []
+        var areas: [TextFieldHitArea.HitView] = []
+        func areasIn(_ view: NSView) {
+            if let area = view as? TextFieldHitArea.HitView { areas.append(area) }
+            view.subviews.forEach(areasIn)
+        }
+        areasIn(root)
+        func targetHeight(_ control: NSControl) -> CGFloat {
+            guard let field = control as? NSTextField else { return control.frame.height }
+            let covering = areas.filter { $0.contains(field) }.map(\.bounds.height)
+            return max(control.frame.height, covering.max() ?? 0)
+        }
         func visit(_ view: NSView) {
             guard !view.isHidden else { return }
             if let control = view as? NSControl, isInteractive(control) {
                 let label = control.accessibilityLabel() ?? (control as? NSButton)?.title ?? control.stringValue
                 found.append(
                     NativeControl(
-                        kind: String(describing: type(of: control)), label: label, frame: control.frame))
+                        kind: String(describing: type(of: control)), label: label,
+                        frame: CGRect(
+                            origin: control.frame.origin,
+                            size: CGSize(width: control.frame.width, height: targetHeight(control)))))
             }
             view.subviews.forEach(visit)
         }

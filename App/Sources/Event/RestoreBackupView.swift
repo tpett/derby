@@ -36,17 +36,18 @@ struct RestoreBackupView: View {
                         dismiss()
                     }
                 }
+                .buttonStyle(RosterButtonStyle())
                 .keyboardShortcut(.cancelAction)
                 .help(isBusy ? "Stop restoring; nothing is published" : "Close without restoring")
                 Button("Restore") {
                     Task { if await model.restore() { dismiss() } }
                 }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canRestore)
                 .help(model.disabledReason ?? "Restore this backup as a new event and open it")
             }
         }
-        .controlSize(.large)
         .padding(24)
         .frame(width: 640)
         .interactiveDismissDisabled(isBusy)
@@ -66,6 +67,7 @@ struct RestoreBackupView: View {
                     Task { await model.use(folder: folder) }
                 }
             }
+            .buttonStyle(RosterButtonStyle())
             .disabled(isBusy)
             .help("Restore from a backup folder other than the configured one")
         }
@@ -96,7 +98,8 @@ struct RestoreBackupView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Restore as").font(.headline)
             TextField("Event name", text: $model.name)
-                .textFieldStyle(.roundedBorder)
+                .font(Theme.font(size: 17))
+                .rosterField()
                 .accessibilityLabel("Name of the restored event")
                 .disabled(isBusy)
             HStack {
@@ -109,13 +112,14 @@ struct RestoreBackupView: View {
                         model.chooseParent(chosen)
                     }
                 }
+                .buttonStyle(RosterButtonStyle())
                 .disabled(isBusy)
                 .help("Choose a different folder for the restored event")
             }
             if let warning = model.warning {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(warning.message)
-                    Toggle("Use this location anyway", isOn: $model.acknowledgedWarning)
+                    TargetToggle("Use this location anyway", isOn: $model.acknowledgedWarning)
                         .disabled(isBusy)
                 }
                 .padding(12)

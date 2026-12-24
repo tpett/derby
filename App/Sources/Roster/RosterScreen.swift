@@ -38,7 +38,7 @@ struct RosterScreen: View {
                 .font(CondensedFont.font(size: 48, weight: 800))
                 .fixedSize()
             Spacer()
-            Menu {
+            TargetMenu {
                 Button("Print check-in sheet") {
                     CheckInSheetPrinter.printSheet(model.checkInSheetPages)
                 }
@@ -48,9 +48,8 @@ struct RosterScreen: View {
                 }
                 .help("Save the check-in sheet as a PDF file")
             } label: {
-                Text("Check-in sheet").frame(minHeight: RosterLayout.minControlHeight)
+                Text("Check-in sheet")
             }
-            .menuStyle(.button)
             Button("Assign numbers") { model.assignNumbers() }
                 .buttonStyle(RosterButtonStyle())
                 .disabled(model.assignNumbersBlocker != nil || model.busyReason != nil)

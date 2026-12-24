@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Controls: management controls are the shared 44 pt Target* ones; raw Menu, Picker, Toggle and the
+# native link/menu/picker/toggle styles stay inside App/Sources/Controls (and the menu-bar commands).
+# Run from the repo root (or pass a root dir as $1).
+set -euo pipefail
+cd "${1:-$(dirname "$0")/..}"
+[ -d App/Sources ] || exit 0
+hits=$(grep -rnE --include='*.swift' \
+    '\b(Menu|Picker|DatePicker|Toggle|Stepper|Slider)[[:space:]]*[({]|\.(toggleStyle|menuStyle|pickerStyle)\(|\.buttonStyle\(\.(link|borderless)' \
+    App/Sources | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Controls/|^App/Sources/DerbyApp\.swift:' || true)
+if [ -n "$hits" ]; then
+    echo "raw control (use TargetMenu, TargetPicker, TargetToggle or TargetLinkButtonStyle from App/Sources/Controls):" >&2
+    echo "$hits" >&2
+    exit 1
+fi

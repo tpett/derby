@@ -172,15 +172,14 @@ struct ScheduleRowView: View {
                 .fixedSize()
                 .disabled(!row.isQueued)
                 .help(row.isQueued ? "Change which cars run in this heat" : reason)
-            Menu {
+            TargetMenu {
                 Button("Skip") { model.skip(row.id) }
                     .help("Leave this heat out of the run order")
                 Button("Delete", role: .destructive, action: requestDelete)
                     .help("Void this heat if it was a mistake")
             } label: {
-                Text("More").frame(minHeight: RosterLayout.minControlHeight)
+                Text("More")
             }
-            .menuStyle(.button)
             .disabled(!row.isQueued)
             .help(row.isQueued ? "Skip or delete this heat" : reason)
         }

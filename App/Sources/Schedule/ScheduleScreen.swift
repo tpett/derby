@@ -62,27 +62,23 @@ struct ScheduleSetupCard: View {
         RosterCard {
             Text("SCHEDULE SETUP").font(CondensedFont.font(size: 28, weight: 800))
             RosterFieldLabel(label: "Heat grouping") {
-                Picker(
-                    "Heat grouping",
-                    selection: Binding(get: { model.grouping }, set: { model.setGrouping($0) })
-                ) {
-                    Text("Mix levels, rank by level").tag(Grouping.mixed)
-                    Text("Separate levels").tag(Grouping.separate)
-                }
-                .labelsHidden()
-                .frame(minHeight: RosterLayout.minControlHeight)
+                TargetPicker(
+                    title: "Heat grouping",
+                    selection: Binding(get: { model.grouping }, set: { model.setGrouping($0) }),
+                    options: [
+                        TargetOption(Grouping.mixed, "Mix levels, rank by level"),
+                        TargetOption(Grouping.separate, "Separate levels"),
+                    ]
+                )
                 .disabled(model.settingsBlocker != nil)
                 .help(model.settingsBlocker ?? "How cars are grouped into heats")
             }
             RosterFieldLabel(label: "Lanes on track") {
-                Picker(
-                    "Lanes on track",
-                    selection: Binding(get: { model.laneCount }, set: { model.setLaneCount($0) })
-                ) {
-                    ForEach(2...4, id: \.self) { Text("\($0) lanes").tag($0) }
-                }
-                .labelsHidden()
-                .frame(minHeight: RosterLayout.minControlHeight)
+                TargetPicker(
+                    title: "Lanes on track",
+                    selection: Binding(get: { model.laneCount }, set: { model.setLaneCount($0) }),
+                    options: (2...4).map { TargetOption($0, "\($0) lanes") }
+                )
                 .disabled(model.settingsBlocker != nil)
                 .help(model.settingsBlocker ?? "How many lanes the track has")
             }
@@ -138,8 +134,7 @@ struct OneOffCard: View {
                         get: { model.oneOffText(lane) }, set: { model.setOneOff(lane: lane, text: $0) }),
                     submit: model.addOneOff)
             }
-            Toggle("Count toward standings", isOn: $model.oneOffCounts)
-                .frame(minHeight: RosterLayout.minControlHeight)
+            TargetToggle("Count toward standings", isOn: $model.oneOffCounts)
                 .help("Off by default: a one-off heat is for fun unless you turn this on")
             Button("Insert as next heat") { model.addOneOff() }
                 .buttonStyle(RosterButtonStyle())
