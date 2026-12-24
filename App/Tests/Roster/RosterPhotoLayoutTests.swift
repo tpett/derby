@@ -87,7 +87,7 @@ final class RosterPhotoLayoutTests: XCTestCase {
             if saved { model.edit(id) }
             let size = CGSize(width: width, height: 900)
             let form = RosterFormView(model: model)
-            try await HostedWindow.with(form, size: size, styleMask: [.titled], lightAppearance: true, isKey: true) {
+            try await HostedWindow.with(form, size: size, styleMask: [.titled], isKey: true) {
                 hosted in
                 await waitPolling("the photo panel") { self.frame("Car photo", in: hosted.host) != nil }
                 await hosted.settle()
