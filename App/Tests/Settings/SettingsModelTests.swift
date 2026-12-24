@@ -641,6 +641,10 @@ final class SettingsMessagesTests: XCTestCase {
             .invalidTimerSettings, .heatNotFound(1), .heatNotArmable(.armed), .testRunBlocked(heat: 1),
             .noRunningHeat, .forceEndUnavailable, .heatRefused(.noPendingResult),
             .pendingResultExists(heat: 1), .invalidLaneResult(lane: 2, .invalidTime), .armingSuperseded(heat: 1),
+            .correctionRefused(.notRerunnable(.queued)), .correctionRefused(.noResultToReview(.voided)),
+            .correctionRefused(.emptyLineup), .correctionRefused(.swapNotAllowed(.armed)),
+            .correctionRefused(.carNotInHeat(EntryID(1))), .correctionRefused(.noCarInLane(2)),
+            .correctionRefused(.invalidLanes(1, 1)), .runNotFound(heat: 1, lane: 2),
         ]
         for error in errors {
             XCTAssertFalse(SettingsMessages.message(for: error, levelName: "Hawks").isEmpty, "\(error)")

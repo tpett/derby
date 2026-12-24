@@ -329,7 +329,8 @@ extension RaceEngine {
         }
         return Heat(
             id: Int(record.id!), stage: record.stage, kind: record.kind, sequence: record.sequence,
-            counts: record.counts, status: record.status, pending: pending)
+            counts: record.counts, status: record.status, pending: pending,
+            hasAcceptedRuns: try tx.hasAcceptedRuns(heat: record.id!))
     }
 
     private func scheduleResultTimeout(_ session: TimerSession, heat: Int64, seconds: Int) {

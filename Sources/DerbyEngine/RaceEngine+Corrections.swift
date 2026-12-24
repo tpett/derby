@@ -1,0 +1,203 @@
+import DerbyCore
+import DerbyStore
+
+extension RaceEngine {
+    /// Corrects one accepted run in place. The run keeps its row and its `accepted_at`; the audit
+    /// rows hold the values before and after.
+    public func editRun(heat id: Int, lane: Int, time: String, outcome: LaneOutcome) throws {
+        try execute("edit-run") { tx in
+            guard try tx.heatRecord(id: Int64(id)) != nil else {
+                throw EngineError.heatNotFound(Int64(id))
+            }
+            let accepted = try tx.runRecords().filter {
+                $0.heatID == Int64(id) && $0.lane == lane && $0.acceptedAt != nil
+            }
+            guard let run = accepted.max(by: { $0.attempt < $1.attempt }) else {
+                throw EngineError.runNotFound(heat: id, lane: lane)
+            }
+            let corrected = try TypedResultValidator.validate(
+                [TypedLaneResult(lane: lane, time: time, outcome: outcome)],
+                occupied: [lane: run.entryID], laneCount: try tx.settingsRecord().settings.laneCount)[0]
+            var changes: [FieldChange] = []
+            if run.timeUs != corrected.timeUs {
+                changes.append(
+                    FieldChange(
+                        field: "time_us", old: run.timeUs.map(String.init),
+                        new: corrected.timeUs.map(String.init)))
+            }
+            if run.outcome != corrected.outcome {
+                changes.append(
+                    FieldChange(
+                        field: "outcome", old: run.outcome.rawValue, new: corrected.outcome.rawValue))
+            }
+            guard !changes.isEmpty else { return }
+            var edited = run
+            edited.timeUs = corrected.timeUs
+            edited.outcome = corrected.outcome
+            try tx.update(edited, changes: changes, reason: nil)
+        }
+    }
+
+    /// A Queued or Done heat. Its runs stay stored and stop counting.
+    public func voidHeat(_ id: Int) throws {
+        try execute("void-heat") { tx in
+            try HeatTransition.reduce(.void(heat: id), heat: id, in: tx).commitStatuses(in: tx)
+        }
+    }
+
+    /// Back to Done when the heat has accepted runs, otherwise to Queued.
+    public func restoreHeat(_ id: Int) throws {
+        try execute("restore-heat") { tx in
+            try HeatTransition.reduce(.restore(heat: id), heat: id, in: tx).commitStatuses(in: tx)
+        }
+    }
+
+    /// An Armed or Running heat goes back to Staged and a Staged heat's pending result is cleared;
+    /// a Done heat gets a new one-off heat with the same cars in the same lanes.
+    @discardableResult
+    public func rerunHeat(_ id: Int) throws -> RerunOutcome {
+        try execute("rerun-heat") { tx in
+            let baseline = try CorrectionBaseline.load(heat: id, in: tx)
+            guard let source = baseline.lineup else { throw EngineError.heatNotFound(Int64(id)) }
+            let plan = try Self.planned {
+                try Corrections.rerunHeat(source, sequence: baseline.nextSequence)
+            }
+            return try Self.perform(plan, in: tx, note: nil)
+        }
+    }
+
+    /// A new one-off heat with only that car, in the lane it raced in.
+    @discardableResult
+    public func rerunCar(_ entry: EntryID, in id: Int) throws -> Int {
+        try execute("rerun-car") { tx in
+            let baseline = try CorrectionBaseline.load(heat: id, in: tx)
+            guard let source = baseline.lineup else { throw EngineError.heatNotFound(Int64(id)) }
+            let planned = try Self.planned {
+                try Corrections.rerunCar(entry, in: source, sequence: baseline.nextSequence)
+            }
+            let record = try Self.entry(entry, in: tx)
+            if record.removedAt != nil { throw EngineError.entryRemoved(entry) }
+            if record.withdrawnAt != nil { throw EngineError.entryWithdrawn(entry) }
+            return try Self.insertNextHeat(planned, in: tx)
+        }
+    }
+
+    /// Before a run it corrects the lineup; after a run each time moves to the car that was really
+    /// in that lane. With `scheduleMakeUps` the counting heats for cars left short of a lane are
+    /// made in the same transaction.
+    @discardableResult
+    public func swapLanes(
+        heat id: Int, _ a: Int, _ b: Int, scheduleMakeUps: Bool = false
+    ) throws -> LaneSwapResult {
+        try execute("swap-lanes") { tx in
+            let baseline = try CorrectionBaseline.load(heat: id, in: tx)
+            guard let source = baseline.lineup else { throw EngineError.heatNotFound(Int64(id)) }
+            if source.heat.status == .done {
+                return .applied(
+                    try Self.swapAfterRun(
+                        source, a, b, baseline: baseline, scheduleMakeUps: scheduleMakeUps, in: tx))
+            }
+            let lanes = try Self.planned { try Corrections.swapBeforeRun(source, a, b) }
+            if try !tx.unacceptedRuns(heat: Int64(id)).isEmpty {
+                throw EngineError.pendingResultExists(heat: id)
+            }
+            let laneEdit = try Self.laneEditBaseline(in: tx)
+            let allowed: Set<HeatStatus> = [.queued, .staged]
+            let check = try Self.checkedLaneEdit(
+                heat: id, lanes: lanes, baseline: laneEdit,
+                entries: try tx.entryRecords().map(Entry.init(record:)), allowing: allowed)
+            if !check.warnings.isEmpty {
+                return .needsConfirmation(
+                    LaneEditProposal(
+                        heatID: id, lanes: lanes, warnings: check.warnings, baseline: laneEdit,
+                        allowedStatuses: allowed))
+            }
+            try Self.applyLanes(lanes, to: id, current: check.current, in: tx)
+            return .applied(LaneSwapOutcome(needsMakeUp: [], makeUpHeats: []))
+        }
+    }
+
+    nonisolated static func perform(
+        _ plan: RerunPlan, in tx: AuditTransaction, note: String?
+    ) throws -> RerunOutcome {
+        switch plan {
+        case .abort(let id):
+            try clearAndStage(.abort(heat: id), heat: id, note: note, in: tx)
+            return .aborted
+        case .discardPending(let id):
+            try clearAndStage(.discardPending(heat: id), heat: id, note: note, in: tx)
+            return .discardedPending
+        case .oneOff(let planned):
+            return .newHeat(try insertNextHeat(planned, in: tx))
+        }
+    }
+
+    nonisolated static func insertNextHeat(_ planned: PlannedHeat, in tx: AuditTransaction) throws
+        -> Int
+    {
+        let present = Set(
+            try tx.entryRecords().filter { $0.withdrawnAt == nil && $0.removedAt == nil }.map {
+                EntryID($0.id!)
+            })
+        guard planned.lanes.contains(where: { $0.map(present.contains) == true }) else {
+            throw EngineError.emptyHeat
+        }
+        let sequence = try makeRoomForNextHeat(in: tx)
+        return Int(try insert(planned, sequence: sequence, scheduleID: nil, in: tx))
+    }
+
+    nonisolated static func planned<Plan>(_ plan: () throws -> Plan) throws -> Plan {
+        do {
+            return try plan()
+        } catch let error as CorrectionError {
+            throw EngineError.correctionRefused(error)
+        }
+    }
+
+    private nonisolated static func clearAndStage(
+        _ input: HeatInput, heat id: Int, note: String?, in tx: AuditTransaction
+    ) throws {
+        let step = try HeatTransition.reduce(input, heat: id, in: tx)
+        for run in try tx.unacceptedRuns(heat: Int64(id)) { try deleteRun(run, note: note, in: tx) }
+        try step.commitStatuses(in: tx)
+    }
+
+    private nonisolated static func swapAfterRun(
+        _ source: HeatLineup, _ a: Int, _ b: Int, baseline: CorrectionBaseline,
+        scheduleMakeUps: Bool, in tx: AuditTransaction
+    ) throws -> LaneSwapOutcome {
+        let plan = try planned {
+            try Corrections.swapAfterRun(
+                source, a, b, runs: baseline.runs.map(Run.init(record:)),
+                heats: ScheduleDomain.lineups(
+                    heats: baseline.heats, lanes: baseline.lanes, runs: baseline.runs,
+                    laneCount: baseline.laneCount
+                ).map(\.heat))
+        }
+        try applyLanes(plan.lanes, to: source.heat.id, current: source.lanes, in: tx)
+        for move in plan.reassignments {
+            guard
+                var run = baseline.runs.first(where: {
+                    $0.heatID == Int64(move.heatID) && $0.attempt == move.attempt
+                        && $0.lane == move.lane && $0.entryID == move.from.rawValue
+                })
+            else { continue }
+            run.entryID = move.to.rawValue
+            try tx.update(
+                run,
+                changes: [
+                    FieldChange(
+                        field: "entry_id", old: String(move.from.rawValue),
+                        new: String(move.to.rawValue))
+                ], reason: nil)
+        }
+        var made: [Int] = []
+        if scheduleMakeUps {
+            for need in plan.needsMakeUp {
+                guard let record = try tx.entryRecord(id: need.entry.rawValue) else { continue }
+                made += try Self.scheduleMakeUps(for: record, in: tx)
+            }
+        }
+        return LaneSwapOutcome(needsMakeUp: plan.needsMakeUp, makeUpHeats: made)
+    }
+}

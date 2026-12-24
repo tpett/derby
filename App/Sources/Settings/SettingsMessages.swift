@@ -81,6 +81,20 @@ enum SettingsMessages {
         case .pendingResultExists: "Accept or discard the saved result before arming."
         case .invalidLaneResult(let lane, let fault): laneMessage(lane, fault)
         case .armingSuperseded: "The lineup changed while arming. Arm the heat again."
+        case .correctionRefused(let error): correctionMessage(error)
+        case .runNotFound(_, let lane): "Lane \(lane) has no accepted result in this heat."
+        }
+    }
+
+    static func correctionMessage(_ error: CorrectionError) -> String {
+        switch error {
+        case .notRerunnable: "Only a heat that has raced, or is in play, can be re-run."
+        case .noResultToReview: "This heat has no result to review."
+        case .emptyLineup: "The heat has no cars to re-run."
+        case .swapNotAllowed: "Lanes can only be swapped before a heat is armed or after it is done."
+        case .carNotInHeat: "That car did not race in this heat."
+        case .noCarInLane(let lane): "Lane \(lane) has no car."
+        case .invalidLanes: "Choose two different lanes of the track."
         }
     }
 

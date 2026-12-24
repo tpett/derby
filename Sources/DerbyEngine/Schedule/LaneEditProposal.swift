@@ -8,6 +8,7 @@ public struct LaneEditProposal: Sendable, Equatable {
     public let lanes: [EntryID?]
     public let warnings: [LaneEditWarning]
     let baseline: LaneEditBaseline
+    let allowedStatuses: Set<HeatStatus>
 }
 
 public enum LaneEditResult: Sendable, Equatable {

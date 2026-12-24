@@ -150,13 +150,7 @@ extension RaceEngine {
             let entries = try tx.entryRecords().map(Entry.init(record:))
             try Self.validate(lanes, replacing: [], laneCount: settings.laneCount, entries: entries)
             let first = entries.first { $0.id == lanes.compactMap({ $0 }).first }!
-            let heats = try tx.heatRecords()
-            let sequence =
-                heats.filter { $0.status == .queued }.map(\.sequence).min()
-                ?? (heats.map(\.sequence).max() ?? 0) + 1
-            for heat in heats.reversed() where heat.sequence >= sequence {
-                try Self.resequence(heat, to: heat.sequence + 1, in: tx)
-            }
+            let sequence = try Self.makeRoomForNextHeat(in: tx)
             let planned = PlannedHeat(
                 groupKey: Corrections.groupKey(for: first, grouping: settings.grouping)
                     ?? "official",
@@ -189,7 +183,8 @@ extension RaceEngine {
             if !check.warnings.isEmpty {
                 return .needsConfirmation(
                     LaneEditProposal(
-                        heatID: id, lanes: lanes, warnings: check.warnings, baseline: baseline))
+                        heatID: id, lanes: lanes, warnings: check.warnings, baseline: baseline,
+                        allowedStatuses: [.queued]))
             }
             try Self.applyLanes(lanes, to: id, current: check.current, in: tx)
             return .applied
@@ -202,7 +197,8 @@ extension RaceEngine {
             guard baseline == proposal.baseline else { throw EngineError.staleProposal }
             let check = try Self.checkedLaneEdit(
                 heat: proposal.heatID, lanes: proposal.lanes, baseline: baseline,
-                entries: try tx.entryRecords().map(Entry.init(record:)))
+                entries: try tx.entryRecords().map(Entry.init(record:)),
+                allowing: proposal.allowedStatuses)
             try Self.applyLanes(proposal.lanes, to: proposal.heatID, current: check.current, in: tx)
         }
     }
@@ -214,30 +210,8 @@ extension RaceEngine {
                 throw EngineError.entryNotFound(id)
             }
             if record.removedAt != nil { throw EngineError.entryRemoved(id) }
-            let settings = try tx.settingsRecord().settings
-            let entry = Entry(record: record)
-            let racingLevels = Set(
-                try tx.levelRecords().filter(\.enabled).compactMap { $0.id.map(LevelID.init) })
-            let placed =
-                entry.class == .open
-                ? settings.openClassEnabled : entry.levelID.map(racingLevels.contains) == true
-            guard placed, entry.isSchedulable(weightLimit: settings.weightLimit),
-                let groupKey = Corrections.groupKey(for: entry, grouping: settings.grouping)
-            else { throw EngineError.entryNotSchedulable(id) }
-            guard !(try tx.scheduleRecords().isEmpty) else { throw EngineError.scheduleNotBuilt }
-
-            let heats = try tx.heatRecords()
-            let runs = try tx.runRecords()
-            let planned = try Corrections.makeUps(
-                for: id, groupKey: groupKey, laneCount: settings.laneCount,
-                runs: runs.map(Run.init(record:)),
-                lineups: ScheduleDomain.lineups(
-                    heats: heats, lanes: try tx.heatLaneRecords(), runs: runs,
-                    laneCount: settings.laneCount),
-                firstSequence: (heats.map(\.sequence).max() ?? 0) + 1)
-            return try planned.map {
-                Int(try Self.insert($0, sequence: $0.sequence, scheduleID: nil, in: tx))
-            }
+            let planned = try MakeUpFacts.load(in: tx).makeUps(for: Entry(record: record))
+            return try Self.insert(planned, in: tx)
         }
     }
 
@@ -281,7 +255,7 @@ extension RaceEngine {
     }
 
     @discardableResult
-    private nonisolated static func insert(
+    nonisolated static func insert(
         _ planned: PlannedHeat, sequence: Int, scheduleID: Int64?, in tx: AuditTransaction
     ) throws -> Int64 {
         var heat = HeatRecord(
@@ -296,7 +270,7 @@ extension RaceEngine {
         return heatID
     }
 
-    private nonisolated static func resequence(
+    nonisolated static func resequence(
         _ heat: HeatRecord, to sequence: Int, in tx: AuditTransaction
     ) throws {
         var moved = heat
@@ -309,7 +283,7 @@ extension RaceEngine {
     }
 
     /// Cars that were already in the heat are not checked again: a withdrawn car keeps its lane.
-    private nonisolated static func validate(
+    nonisolated static func validate(
         _ lanes: [EntryID?], replacing current: [EntryID?], laneCount: Int, entries: [Entry]
     ) throws {
         guard lanes.count == laneCount else {
@@ -329,7 +303,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func laneEditBaseline(in tx: AuditTransaction) throws
+    nonisolated static func laneEditBaseline(in tx: AuditTransaction) throws
         -> LaneEditBaseline
     {
         LaneEditBaseline(
@@ -337,7 +311,7 @@ extension RaceEngine {
             runs: try tx.runRecords(), laneCount: try tx.settingsRecord().settings.laneCount)
     }
 
-    private nonisolated static func applyLanes(
+    nonisolated static func applyLanes(
         _ lanes: [EntryID?], to heatID: Int, current: [EntryID?], in tx: AuditTransaction
     ) throws {
         let changed = lanes.indices.filter { current[$0] != lanes[$0] }
@@ -355,13 +329,14 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func checkedLaneEdit(
-        heat id: Int, lanes: [EntryID?], baseline: LaneEditBaseline, entries: [Entry]
+    nonisolated static func checkedLaneEdit(
+        heat id: Int, lanes: [EntryID?], baseline: LaneEditBaseline, entries: [Entry],
+        allowing statuses: Set<HeatStatus> = [.queued]
     ) throws -> (current: [EntryID?], warnings: [LaneEditWarning]) {
         guard let record = baseline.heats.first(where: { $0.id == Int64(id) }) else {
             throw EngineError.heatNotFound(Int64(id))
         }
-        guard record.status == .queued else {
+        guard statuses.contains(record.status) else {
             throw EngineError.heatNotQueued(heatID: id, status: record.status)
         }
         let lineups = ScheduleDomain.lineups(

@@ -69,6 +69,11 @@ public struct LaneRef: Equatable, Sendable {
 public struct ReinstatePlan: Equatable, Sendable {
     public var refilledLanes: [LaneRef]
     public var makeUps: [PlannedHeat]
+
+    public init(refilledLanes: [LaneRef], makeUps: [PlannedHeat]) {
+        self.refilledLanes = refilledLanes
+        self.makeUps = makeUps
+    }
 }
 
 public enum Corrections {

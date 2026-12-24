@@ -66,6 +66,9 @@ public enum EngineError: Error, Equatable, Sendable {
     case invalidLaneResult(lane: Int, LaneResultFault)
     /// The lineup or sensor mapping changed while the timer was arming, so the arming no longer matches.
     case armingSuperseded(heat: Int64)
+    case correctionRefused(CorrectionError)
+    /// The heat has no accepted run in that lane.
+    case runNotFound(heat: Int, lane: Int)
 }
 
 public enum LaneResultFault: Equatable, Sendable {
