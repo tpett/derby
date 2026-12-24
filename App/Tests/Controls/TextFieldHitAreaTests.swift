@@ -6,13 +6,13 @@ import XCTest
 
 @MainActor
 final class TextFieldHitAreaTests: XCTestCase {
-    private func hosted() async -> (NSWindow, NSTextField, TextFieldHitArea.HitView) {
+    private func hosted() async -> (QuietWindow, NSTextField, TextFieldHitArea.HitView) {
         let view = TextField("", text: .constant("hello world")).rosterField().frame(width: 300, height: 80)
         let host = NSHostingView(rootView: view)
         host.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
-        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = QuietWindow(size: host.frame.size)
         window.contentView = host
-        window.orderFront(nil)
+        window.show()
         for _ in 0..<4 {
             host.layoutSubtreeIfNeeded()
             await Task.yield()

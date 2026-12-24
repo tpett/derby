@@ -1,6 +1,24 @@
 import SwiftUI
 
+/// The test host is launched with `-derbyBackgroundHost YES` so it exposes no window of its own; hosted tests
+/// bring their own off-screen windows.
 @main
+enum DerbyLaunch {
+    static func main() {
+        if UserDefaults.standard.bool(forKey: "derbyBackgroundHost") {
+            BackgroundHostApp.main()
+        } else {
+            DerbyApp.main()
+        }
+    }
+}
+
+struct BackgroundHostApp: App {
+    var body: some Scene {
+        Settings { EmptyView() }
+    }
+}
+
 struct DerbyApp: App {
     @State private var navigation = AppNavigation()
     @State private var session = EventSession.live

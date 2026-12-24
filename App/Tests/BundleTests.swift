@@ -3,7 +3,11 @@ import UniformTypeIdentifiers
 import XCTest
 
 final class BundleTests: XCTestCase {
-    private var info: [String: Any] { Bundle(identifier: "app.derby.Derby")?.infoDictionary ?? [:] }
+    private var info: [String: Any] { Bundle.main.infoDictionary ?? [:] }
+
+    func testTheTestBuildHasItsOwnBundleIdentifierSoItsWindowsCanBeToldApart() {
+        XCTAssertEqual(Bundle.main.bundleIdentifier, "app.derby.Derby.test")
+    }
 
     func testCameraKeysArePresent() {
         XCTAssertFalse((info["NSCameraUsageDescription"] as? String ?? "").isEmpty)
@@ -25,7 +29,7 @@ final class BundleTests: XCTestCase {
     }
 
     func testOpenSansIsBundled() throws {
-        let app = try XCTUnwrap(Bundle(identifier: "app.derby.Derby"))
+        let app = Bundle.main
         XCTAssertNotNil(app.url(forResource: "OpenSans[wdth,wght]", withExtension: "ttf", subdirectory: "Fonts"))
         XCTAssertNotNil(app.url(forResource: "OFL", withExtension: "txt", subdirectory: "Fonts"))
         XCTAssertEqual(info["ATSApplicationFontsPath"] as? String, "Fonts")

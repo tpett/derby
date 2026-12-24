@@ -42,6 +42,7 @@ Derby is a native macOS SwiftUI app for running a Trail Life USA Worthy Derby (p
 - `script/test [filter]`: `swift test`, optionally `--filter`.
 - `script/gate`: the full gate, same script locally and in CI. `script/gate-selftest` proves the import-boundary and privacy checks fail on violations.
 - `script/visual-qa`: renders every screen to PNGs in a run folder of its own and prints it (see `docs/visual-qa.md`); the gate renders only a few screens.
+- `script/check-quiet-tests`: runs hosted app tests while polling the window server; fails if a DerbyApp window reaches a display or another app loses frontmost. The test host launches with `-derbyBackgroundHost YES` (no windows of its own), tests host views only in `QuietWindow`, and the Debug build's bundle id is `app.derby.Derby.test` (Release keeps `app.derby.Derby`), so a window manager can match it.
 - `xcodegen generate`: from S2 on, builds the app project from `project.yml`.
 - `xcode-select` may point at the Command Line Tools, which lack `Testing`. The scripts set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` themselves; set it yourself for bare `swift` commands.
 

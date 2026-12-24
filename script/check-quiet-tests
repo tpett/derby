@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Proves the app tests never show a DerbyApp window on a display: polls the window server while a hosted
+# test subset runs and fails if any window ordered in over a display is seen. Pass -only-testing
+# selectors to change the subset; the default hosts real screens (key window, sheets, key events).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+watcher=$(mktemp -d)/window-watch
+trap 'rm -rf "$(dirname "$watcher")"' EXIT
+swiftc -O -o "$watcher" script/lib/window-watch.swift
+only=("$@")
+[ ${#only[@]} -gt 0 ] || only=(
+    -only-testing:DerbyAppTests/RaceControlScreenHostTests
+    -only-testing:DerbyAppTests/RosterFormHostTests
+    -only-testing:DerbyAppTests/RosterScreenHostTests
+    -only-testing:DerbyAppTests/TimerLabViewHostTests
+    -only-testing:DerbyAppTests/VisualQASmokeTests
+)
+xcodegen generate --quiet
+log=$(mktemp)
+xcodebuild -project Derby.xcodeproj -scheme DerbyApp -destination 'platform=macOS' \
+    -derivedDataPath .build/xcode test "${only[@]}" >"$log" 2>&1 &
+build=$!
+# The watcher starts once the test host exists, so the build phase is not polled.
+until pgrep -x DerbyApp >/dev/null || ! kill -0 "$build" 2>/dev/null; do sleep 0.2; done
+"$watcher" "$PWD/.build/xcode/Build/Products/Debug/DerbyApp.app/Contents/MacOS/DerbyApp" "$build" || status=$?
+wait "$build" || { tail -30 "$log" >&2; exit 1; }
+rm -f "$log"
+exit "${status:-0}"
