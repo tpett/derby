@@ -234,7 +234,10 @@ final class RosterDraftSwitchTests: XCTestCase {
         let navigation = AppNavigation()
         navigation.selection = .roster
         var asked: [SidebarScreen] = []
-        navigation.departureGuard = { asked.append($0); return false }
+        navigation.departureGuard = {
+            asked.append($0)
+            return false
+        }
         navigation.selection = .schedule
         XCTAssertEqual(navigation.selection, .roster)
         XCTAssertEqual(asked, [.schedule])

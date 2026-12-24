@@ -15,7 +15,10 @@ final class ExitGuard {
     private let finishTermination: (Bool) -> Void
     private let finishClose: (Bool) -> Void
 
-    init(model: any ExitGuardedModel, finishTermination: @escaping (Bool) -> Void, finishClose: @escaping (Bool) -> Void) {
+    init(
+        model: any ExitGuardedModel, finishTermination: @escaping (Bool) -> Void,
+        finishClose: @escaping (Bool) -> Void
+    ) {
         self.model = model
         self.finishTermination = finishTermination
         self.finishClose = finishClose
