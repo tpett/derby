@@ -121,7 +121,9 @@ final class RaceControlJudgeLaneTests: XCTestCase {
             let row = try XCTUnwrap(m.ties.first)
             let picks = Dictionary(uniqueKeysWithValues: zip(row.tie.entries.dropLast(), [1, 2, 3]))
             m.buildRunOff(row, judgeLanes: picks)
-            XCTAssertEqual(m.message, RaceControlModel.Message(text: "Choose a lane for every tied car.", isError: true))
+            XCTAssertEqual(
+                m.message,
+                RaceControlModel.Message(text: "Choose a lane for every tied car.", isError: true))
             XCTAssertNil(f.heats.first { $0.stage == .runoff })
         }
     }
