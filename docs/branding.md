@@ -85,6 +85,8 @@ Open Sans, the guide's official typeface. Bundle the variable font with its lice
 | Labels and body | Open Sans at normal width, weight 400 to 700 |
 | Times | Tabular figures, so columns line up |
 
+The raw timer log is the one exception and stays monospaced (`Theme.monoFont`), so hex and ASCII dumps keep their columns.
+
 Titles and labels are in capitals. Racer and car names are shown as typed.
 
 Public screens: shrunk racer names stay at or above 56 px and no label is below 24 px.

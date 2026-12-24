@@ -216,7 +216,7 @@ private struct RawLogCard: View {
             Text("RAW SERIAL LOG").font(CondensedFont.font(size: 28, weight: 700))
             ScrollView {
                 Text(model.logLines.isEmpty ? "No timer traffic yet." : model.logLines.joined(separator: "\n"))
-                    .font(Theme.font(size: 13))
+                    .font(Theme.monoFont(size: 13))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
