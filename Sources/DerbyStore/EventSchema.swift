@@ -21,8 +21,33 @@ enum EventSchema {
             try db.execute(
                 sql: "ALTER TABLE entry ADD COLUMN discarded_jumped_rails INTEGER NOT NULL DEFAULT 0")
         }
+        migrator.registerMigration("run-off-rounds") { db in
+            try db.execute(sql: runOffRounds)
+        }
         return migrator
     }
+
+    private static let runOffRounds = """
+        CREATE TABLE run_off_round (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            method TEXT NOT NULL CHECK (method IN ('randomDraw', 'judgeChoice')),
+            seed INTEGER,
+            created_at INTEGER NOT NULL,
+            CHECK (method <> 'randomDraw' OR seed IS NOT NULL)
+        );
+
+        CREATE TABLE run_off_round_entry (
+            round_id INTEGER NOT NULL REFERENCES run_off_round (id),
+            entry_id INTEGER NOT NULL REFERENCES entry (id),
+            PRIMARY KEY (round_id, entry_id)
+        );
+
+        CREATE TABLE run_off_round_heat (
+            round_id INTEGER NOT NULL REFERENCES run_off_round (id),
+            heat_id INTEGER NOT NULL UNIQUE REFERENCES heat (id),
+            PRIMARY KEY (round_id, heat_id)
+        );
+        """
 
     private static let v1 = """
         CREATE TABLE event (

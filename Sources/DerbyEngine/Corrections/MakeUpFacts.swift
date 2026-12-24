@@ -87,11 +87,13 @@ extension RaceEngine {
         try planned.map { Int(try insert($0, sequence: $0.sequence, scheduleID: nil, in: tx)) }
     }
 
-    nonisolated static func makeRoomForNextHeat(in tx: AuditTransaction) throws -> Int {
+    nonisolated static func makeRoomForNextHeat(in tx: AuditTransaction, count: Int = 1) throws
+        -> Int
+    {
         let heats = try tx.heatRecords()
         let sequence = nextSequence(in: heats)
         for heat in heats.reversed() where heat.sequence >= sequence {
-            try resequence(heat, to: heat.sequence + 1, in: tx)
+            try resequence(heat, to: heat.sequence + count, in: tx)
         }
         return sequence
     }

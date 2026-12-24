@@ -40,11 +40,12 @@ public enum RunOffPlanError: Error, Sendable, Hashable {
 }
 
 public enum RunOffPlanner {
-    public static func draw(
-        tied: [EntryID], laneCount: Int, using generator: inout some RandomNumberGenerator
-    ) throws -> RunOffPlan {
+    /// The same seed always draws the same lanes on every release, so the stored seed alone
+    /// reproduces the draw.
+    public static func draw(tied: [EntryID], laneCount: Int, seed: UInt64) throws -> RunOffPlan {
+        var generator = SplitMix64(seed: seed)
         let cars = try validated(tied, laneCount: laneCount)
-        let order = cars.shuffled(using: &generator)
+        let order = StableShuffle.shuffled(cars, using: &generator)
         let heatCount = (order.count + laneCount - 1) / laneCount
         let base = order.count / heatCount
         let larger = order.count % heatCount
@@ -52,7 +53,7 @@ public enum RunOffPlanner {
         var index = 0
         for heat in 0..<heatCount {
             let size = base + (heat < larger ? 1 : 0)
-            let lanes = (1...laneCount).shuffled(using: &generator).prefix(size).sorted()
+            let lanes = StableShuffle.shuffled(Array(1...laneCount), using: &generator).prefix(size).sorted()
             let members = order[index..<index + size]
             heats.append(
                 RunOffHeatPlan(

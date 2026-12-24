@@ -84,6 +84,10 @@ enum SettingsMessages {
         case .correctionRefused(let error): correctionMessage(error)
         case .laneOccupied(_, let lane): "Lane \(lane) is already taken in this heat."
         case .runNotFound(_, let lane): "Lane \(lane) has no accepted result in this heat."
+        case .runOffTieNotCurrent: "That tie changed. Check the standings and build the run-off again."
+        case .runOffAlreadyBuilt: "A run-off for these cars is already waiting to be raced."
+        case .runOffPlanRefused:
+            "Those lanes do not fit this run-off. Put every tied car in a lane of the track, once."
         }
     }
 

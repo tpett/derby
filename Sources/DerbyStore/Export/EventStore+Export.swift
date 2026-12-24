@@ -31,17 +31,13 @@ extension EventStore {
 
     func exportResultsCSV(to url: URL, hooks: ExportHooks) throws {
         let rows = try database.read { db -> [[String]] in
-            let lineups = Dictionary(
-                grouping: try HeatLaneRecord.fetchAll(
-                    db, sql: "SELECT * FROM heat_lane WHERE heat_id IN (SELECT id FROM heat WHERE stage = 'runoff')"),
-                by: { Int($0.heatID) }
-            ).mapValues { $0.sorted { $0.lane < $1.lane }.map { EntryID($0.entryID) } }
             return try ResultsCSV.rows(
                 title: EventRecord.fetchOne(db)?.title ?? "",
                 levels: LevelRecord.fetchAll(db).map(\.level),
                 entries: EntryRecord.fetchAll(db).map(\.entry),
                 runs: RunRecord.fetchAll(db).map(\.run),
-                heats: HeatRecord.fetchAll(db).map(\.heat), runOffLineups: lineups,
+                heats: HeatRecord.fetchAll(db).map(\.heat),
+                runOffs: try runOffRounds(in: db).map(\.round),
                 settings: SettingsRecord.fetchOne(db)?.settings ?? Settings())
         }
         try hooks.afterRead()

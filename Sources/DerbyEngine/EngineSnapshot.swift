@@ -38,11 +38,15 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var openClassCarCount: Int
     public var judging: JudgingSnapshot
     public var schedule: ScheduleSnapshot
+    public var runOffs: RunOffSnapshot
     /// Now Racing lists lanes from the highest to the lowest.
     public var reverseLaneOrder = false
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
         let state = try store.loadEngineState()
+        let schedule = try store.loadScheduleState()
+        let levels = state.levels.map(Level.init(record:))
+        let roster = state.entries.map(Entry.init(record:))
         return EngineSnapshot(
             event: EventSnapshot(
                 title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
@@ -55,12 +59,8 @@ public struct EngineSnapshot: Sendable, Equatable {
                 scene: state.display.scene, sceneParameters: state.display.sceneParameters,
                 manualHold: state.display.manualHold),
             settings: state.settings.settings,
-            levels: state.levels.map {
-                Level(
-                    id: $0.id.map(LevelID.init), name: $0.name, sortOrder: $0.sortOrder,
-                    enabled: $0.enabled)
-            },
-            roster: state.entries.map(Entry.init(record:)),
+            levels: levels,
+            roster: roster,
             photoURLs: Dictionary(
                 state.photos.compactMap { photo in
                     photo.cropFile.flatMap { store.photoAssetURL($0) }.map {
@@ -75,7 +75,12 @@ public struct EngineSnapshot: Sendable, Equatable {
                 state.judging, levels: state.levels, entries: state.entries,
                 settings: state.settings.settings),
             schedule: ScheduleSnapshot(
-                state: try store.loadScheduleState(), laneCount: state.settings.settings.laneCount),
+                state: schedule, laneCount: state.settings.settings.laneCount),
+            runOffs: RunOffSnapshot.make(
+                levels: levels, entries: roster,
+                runs: try store.loadRunRecords().map(Run.init(record:)),
+                heats: schedule.heats.map(Heat.init(record:)),
+                stored: try store.loadRunOffRounds(), settings: state.settings.settings),
             reverseLaneOrder: (try? TimerSettings.decode(state.settings.timerSettings))?.reverseLaneOrder
                 ?? false)
     }

@@ -15,11 +15,8 @@ public struct RotationSchedule: Equatable, Sendable {
         let heatCount = max(carCount, laneCount)
         let choice = chooseOffsets(carCount: carCount, laneCount: laneCount)
 
-        var order = Array(0..<carCount)
         var rng = SplitMix64(seed: seed)
-        for i in stride(from: carCount - 1, to: 0, by: -1) {
-            order.swapAt(i, Int(rng.next() % UInt64(i + 1)))
-        }
+        let order = StableShuffle.shuffled(Array(0..<carCount), using: &rng)
 
         let heats: [[Int?]] = (0..<heatCount).map { h in
             choice.offsets.map { offset in
@@ -110,6 +107,27 @@ private struct OffsetSearch {
             bestMeetings = meetings
             bestBackToBack = backToBack
         }
+    }
+}
+
+/// A shuffle fixed by its algorithm rather than by the standard library, so a stored seed
+/// reproduces the same order on every release.
+enum StableShuffle {
+    /// Uniform in `0..<bound`, rejecting the draws that would bias the remainder.
+    static func below(_ bound: UInt64, using generator: inout SplitMix64) -> UInt64 {
+        let floor = (0 &- bound) % bound
+        while true {
+            let value = generator.next()
+            if value >= floor { return value % bound }
+        }
+    }
+
+    static func shuffled<Element>(_ items: [Element], using generator: inout SplitMix64) -> [Element] {
+        var result = items
+        for i in stride(from: result.count - 1, to: 0, by: -1) {
+            result.swapAt(i, Int(below(UInt64(i + 1), using: &generator)))
+        }
+        return result
     }
 }
 
