@@ -50,7 +50,6 @@ enum CheckInSheetPrinter {
         operation.run()
     }
 
-    /// Returns the error text when the file could not be written.
     static func savePDF(_ pages: [CheckInSheetPage]) -> String? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]

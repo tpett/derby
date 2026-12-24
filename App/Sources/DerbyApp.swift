@@ -26,6 +26,17 @@ struct DerbyApp: App {
                 }
                 .disabled(session.recents.urls.isEmpty)
             }
+            CommandGroup(replacing: .printItem) {
+                let command = PrintCommand.resolve(
+                    screen: navigation.selection, hasEvent: session.engine != nil)
+                Button(PrintCommand.menuTitle(for: command)) {
+                    if let engine = session.engine {
+                        CheckInSheetPrinter.printSheet(CheckInSheetPaginator.pages(engine: engine))
+                    }
+                }
+                .keyboardShortcut("p")
+                .disabled(command != .checkInSheet)
+            }
             CommandMenu("Go") {
                 ForEach(SidebarScreen.allCases) { screen in
                     Button(screen.title) { navigation.selection = screen }

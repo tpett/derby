@@ -41,8 +41,7 @@ struct RosterScreen: View {
                 CheckInSheetPrinter.printSheet(model.checkInSheetPages)
             }
             .buttonStyle(RosterButtonStyle())
-            .keyboardShortcut("p")
-            .help("Print the check-in sheet (Command-P)")
+            .help("Print the check-in sheet (also in the File menu, Command-P)")
             Button("Save sheet as PDF…") {
                 saveError = CheckInSheetPrinter.savePDF(model.checkInSheetPages)
             }

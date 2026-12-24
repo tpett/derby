@@ -163,7 +163,8 @@ The operator spends the day here.
 - Program level is optional when class is Open.
 - **Build schedule** lists cars that are not Ready and will be left out, then asks to continue.
 - Add filters for level and class to the ones drawn.
-- Also needed: "Print check-in sheet" and "Assign numbers", which fills in unused numbers from 1.
+- Also needed: "Print check-in sheet" (Command-P from any screen, also "Save sheet as PDF") and "Assign numbers", which fills in unused numbers from 1.
+- The check-in sheet is black and white on US Letter: event title (no logo), then one row per car by car number, unnumbered last, with columns No., Racer, Car, Level, a Here box and a Weight line to fill in by hand, and "Page x of y" on every page. Withdrawn and removed cars are left off, because the sheet lists cars expected to check in. An empty roster prints one page saying so.
 
 ### Heat Schedule
 

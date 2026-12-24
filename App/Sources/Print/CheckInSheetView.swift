@@ -19,17 +19,16 @@ struct CheckInSheetPageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(page.title.uppercased())
-                .font(.system(size: 22, weight: .bold))
+                .font(CondensedFont.font(size: 24, weight: 800))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-            Text("Check-in sheet")
-                .font(.system(size: 12))
+            Text("CHECK-IN SHEET")
+                .font(Self.label(12, .bold))
                 .padding(.bottom, 12)
             columns(
-                number: "No.", racer: "Racer", car: "Car", level: "Level", here: "Here",
-                weight: "Weight"
+                number: "NO.", racer: "RACER", car: "CAR", level: "LEVEL", here: "HERE",
+                weight: "WEIGHT", names: Self.label(11, .bold), labels: Self.label(11, .bold)
             )
-            .font(.system(size: 12, weight: .semibold))
             .frame(height: 20)
             rule
             if let message = page.emptyMessage {
@@ -42,12 +41,11 @@ struct CheckInSheetPageView: View {
                     number: row.number, racer: row.racerName, car: row.carName,
                     level: row.level, here: nil, weight: nil
                 )
-                .font(.system(size: 12))
                 .frame(height: CheckInSheetLayout.rowHeight)
             }
             Spacer(minLength: 0)
             Text("Page \(page.number) of \(page.count)")
-                .font(.system(size: 10))
+                .font(Self.label(10, .regular))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .foregroundStyle(Color.black)
@@ -60,28 +58,33 @@ struct CheckInSheetPageView: View {
         .environment(\.colorScheme, .light)
     }
 
+    private static func label(_ size: CGFloat, _ weight: Font.Weight) -> Font {
+        .custom(Theme.fontFamily, size: size).weight(weight)
+    }
+
     private var rule: some View {
         Rectangle().fill(Color.black).frame(height: 1).padding(.bottom, 2)
     }
 
     private func columns(
         number: String, racer: String, car: String, level: String, here: String?,
-        weight: String?
+        weight: String?, names: Font = CondensedFont.font(size: 14, weight: 700),
+        labels: Font = Self.label(12, .regular)
     ) -> some View {
         HStack(spacing: CheckInSheetLayout.columnSpacing) {
-            cell(number, width: CheckInSheetLayout.numberWidth)
-            cell(racer, width: CheckInSheetLayout.racerWidth)
-            cell(car, width: CheckInSheetLayout.carWidth)
-            cell(level, width: CheckInSheetLayout.levelWidth)
+            cell(number, width: CheckInSheetLayout.numberWidth, font: names)
+            cell(racer, width: CheckInSheetLayout.racerWidth, font: names)
+            cell(car, width: CheckInSheetLayout.carWidth, font: names)
+            cell(level, width: CheckInSheetLayout.levelWidth, font: labels)
             if let here {
-                cell(here, width: CheckInSheetLayout.hereWidth)
+                cell(here, width: CheckInSheetLayout.hereWidth, font: labels)
             } else {
                 Rectangle().stroke(Color.black, lineWidth: 1)
                     .frame(width: 14, height: 14)
                     .frame(width: CheckInSheetLayout.hereWidth, alignment: .leading)
             }
             if let weight {
-                cell(weight, width: CheckInSheetLayout.weightWidth)
+                cell(weight, width: CheckInSheetLayout.weightWidth, font: labels)
             } else {
                 Rectangle().fill(Color.black).frame(height: 1)
                     .frame(width: CheckInSheetLayout.weightWidth, alignment: .leading)
@@ -90,8 +93,9 @@ struct CheckInSheetPageView: View {
         }
     }
 
-    private func cell(_ text: String, width: CGFloat) -> some View {
+    private func cell(_ text: String, width: CGFloat, font: Font) -> some View {
         Text(text)
+            .font(font)
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(width: width, alignment: .leading)
