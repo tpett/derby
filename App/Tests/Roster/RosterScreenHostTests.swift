@@ -42,8 +42,10 @@ final class RosterScreenHostTests: XCTestCase {
     private func settle(until condition: () -> Bool = { false }) async {
         for _ in 0..<60 {
             if condition() { return }
-            NSApp.windows.forEach { $0.contentView?.layoutSubtreeIfNeeded() }
-            NSApp.windows.forEach { $0.contentView?.displayIfNeeded() }
+            for window in NSApp.windows {
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.contentView?.displayIfNeeded()
+            }
             await turn()
         }
     }
