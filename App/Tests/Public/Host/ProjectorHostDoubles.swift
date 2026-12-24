@@ -56,7 +56,7 @@ final class FakeSettleScheduler: SettleScheduling {
 
     func fire() {
         let due = live
-        scheduled = scheduled.map { var p = $0; p.cancelled = true; return p }
-        due.forEach { $0.action() }
+        for index in scheduled.indices { scheduled[index].cancelled = true }
+        for pending in due { pending.action() }
     }
 }

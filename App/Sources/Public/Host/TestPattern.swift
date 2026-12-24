@@ -18,7 +18,8 @@ enum TestPatternLayout {
     static func displayLines(for screen: ProjectorScreen) -> (name: String, detail: String) {
         let size = ProjectorPlanner.frame(for: screen).size
         let scale = Double(screen.scale).formatted(.number.precision(.fractionLength(0...1)))
-        let pixels = CGSize(width: (size.width * screen.scale).rounded(), height: (size.height * screen.scale).rounded())
+        let pixels = CGSize(
+            width: (size.width * screen.scale).rounded(), height: (size.height * screen.scale).rounded())
         let drawn = Int((PublicCanvas.fit(in: size).scale * 100).rounded())
         return (
             screen.name,

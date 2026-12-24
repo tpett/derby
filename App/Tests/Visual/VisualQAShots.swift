@@ -112,7 +112,9 @@ extension VisualQAScenario {
             Shot("public-podium", width: 1920, height: 1080, end.podium(level: 0)),
             Shot("public-podium-champion", width: 1920, height: 1080, end.championPodium()),
             Shot("public-design-awards", width: 1920, height: 1080, mid.designAwards()),
-            Shot("public-test-pattern", width: 1920, height: 1080, TestPatternView(laneCount: 4, screen: Self.airPlayScreen)),
+            Shot(
+                "public-test-pattern", width: 1920, height: 1080,
+                TestPatternView(laneCount: 4, screen: Self.airPlayScreen)),
             Shot("public-window-letterbox", width: 1280, height: 1024, publicWindow(testPattern: false)),
             Shot("public-window-test-pattern-wide", width: 2560, height: 1080, publicWindow(testPattern: true)),
         ]
