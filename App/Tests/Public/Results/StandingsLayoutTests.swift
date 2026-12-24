@@ -4,11 +4,14 @@ import XCTest
 
 final class StandingsLayoutTests: XCTestCase {
     func testTenRowsFitBelowTheTitleStrip() {
-        XCTAssertLessThanOrEqual(StandingsLayout.titleHeight + StandingsLayout.contentHeight(rows: 10), 1080)
+        XCTAssertLessThanOrEqual(
+            StandingsLayout.titleHeight + StandingsLayout.contentHeight(rows: 10, showsFooter: false), 1080)
     }
 
     func testFewerRowsAreShorter() {
-        XCTAssertLessThan(StandingsLayout.contentHeight(rows: 3), StandingsLayout.contentHeight(rows: 10))
+        XCTAssertLessThan(
+            StandingsLayout.contentHeight(rows: 3, showsFooter: false),
+            StandingsLayout.contentHeight(rows: 10, showsFooter: false))
     }
 
     func testRowHeightHoldsA56PixelName() {
@@ -39,5 +42,30 @@ final class StandingsLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(StandingsLayout.levelLabelSize, 24)
         XCTAssertGreaterThanOrEqual(StandingsLayout.panelLabelSize, 24)
         XCTAssertGreaterThanOrEqual(StandingsLayout.panelDetailSize, 24)
+    }
+
+    func testTenRowsWithThePageFooterFitBelowTheTitleStrip() {
+        XCTAssertLessThanOrEqual(
+            StandingsLayout.titleHeight + StandingsLayout.contentHeight(rows: 10, showsFooter: true), 1080)
+        XCTAssertGreaterThan(
+            StandingsLayout.contentHeight(rows: 10, showsFooter: true),
+            StandingsLayout.contentHeight(rows: 10, showsFooter: false))
+    }
+
+    func testFooterHoldsAPageLabelOfAtLeast24Pixels() {
+        XCTAssertGreaterThanOrEqual(StandingsLayout.footerHeight, StandingsLayout.headerLabelSize)
+    }
+
+    func testSidePanelsFitBesideTheRows() {
+        XCTAssertLessThanOrEqual(
+            StandingsLayout.titleHeight + StandingsLayout.verticalPadding * 2 + StandingsLayout.panelsHeight, 1080)
+    }
+
+    func testALongFastestRunNameStaysAtOrAbove56PixelsAndTruncatesInThePanel() {
+        let box = StandingsLayout.fastestNameBoxWidth
+        XCTAssertLessThanOrEqual(box, StandingsLayout.panelWidth)
+        let long = StandingsLayout.fastestNameFit(naturalWidth: box * 3)
+        XCTAssertEqual(long, TextFit(size: 56, truncates: true))
+        XCTAssertEqual(StandingsLayout.fastestNameFit(naturalWidth: box / 2), TextFit(size: 56, truncates: false))
     }
 }

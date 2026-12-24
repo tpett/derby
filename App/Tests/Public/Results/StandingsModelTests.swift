@@ -276,11 +276,41 @@ final class StandingsModelTests: XCTestCase {
     func testPageCountAgreesWithTheSequencer() {
         for rows in [0, 1, 10, 11, 20, 21, 35] {
             for topN in [nil, 5, 10, 15, 50] as [Int?] {
-                let expected = DisplayPaging.pageCount(rows: rows, topN: topN)
-                let result = model(rows == 0 ? Race(entries: []) : manyCars(rows), topN: topN)
-                XCTAssertEqual(result.pageCount, expected, "\(rows) rows, top \(String(describing: topN))")
+                let built = rows == 0 ? Race(entries: []) : manyCars(rows)
+                let view = model(built, topN: topN)
+                let places = Array(1...max(1, rows)).prefix(rows).map { $0 }
+                XCTAssertEqual(
+                    view.pageCount, DisplayPaging.pageCount(places: places, topN: topN),
+                    "\(rows) rows, top \(String(describing: topN))")
             }
         }
+    }
+
+    private func tiedAtSecond() -> Race {
+        race(
+            (1...4).map { car(Int64($0)) },
+            [
+                1: [3_000_000, 3_000_000], 2: [3_100_000, 3_100_000], 3: [3_100_000, 3_100_000],
+                4: [3_300_000, 3_300_000],
+            ])
+    }
+
+    func testTopNKeepsEveryCarTiedWithinTheFirstNPlaces() {
+        let built = tiedAtSecond()
+        XCTAssertEqual(model(built, topN: 2).rows.map(\.placeText), ["1", "2", "2"])
+        XCTAssertEqual(model(built, topN: 1).rows.map(\.placeText), ["1"])
+        XCTAssertEqual(model(built, topN: 3).rows.map(\.placeText), ["1", "2", "2"])
+        XCTAssertEqual(model(built, topN: 4).rows.map(\.placeText), ["1", "2", "2", "4"])
+    }
+
+    func testTiesAtTheCutCanAddAPageThatTheRowCountWouldMiss() {
+        let cars = (1...12).map { car(Int64($0)) }
+        var times: [Int64: [Int?]] = [:]
+        for id in 1...12 { times[Int64(id)] = [3_000_000, 3_000_000] }
+        let built = race(cars, times)
+        let view = model(built, topN: 1, page: 1)
+        XCTAssertEqual(view.pageCount, 2)
+        XCTAssertEqual(view.rows.count, 2)
     }
 
     func testEmptyStandingsHaveNoRowsOrFastestRun() {

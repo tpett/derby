@@ -47,10 +47,21 @@ final class HeatResultModelTests: XCTestCase {
         XCTAssertEqual(result.rows.map(\.isWinner), [true, true, false])
     }
 
-    func testTimesThatShowTheSameFourDecimalsTie() {
-        let result = model([lane(1, 3_000_010), lane(2, 3_000_040)])
-        XCTAssertEqual(result.rows.map(\.place), [1, 1])
+    func testPlacesMatchTheEngineEvenWhenTimesShowTheSameFourDecimals() {
+        let lanes = [lane(1, 3_000_010), lane(2, 3_000_040)]
+        let result = model(lanes)
+        XCTAssertEqual(result.rows.map(\.place), [1, 2])
         XCTAssertEqual(result.rows.map(\.timeText), ["3.0000", "3.0000"])
+        let engine = Scoring.places(
+            in: lanes.map { LaneResult(lane: $0.lane, timeUs: $0.timeUs, outcome: $0.outcome) })
+        XCTAssertEqual(result.rows.map { engine[$0.lane] }, [1, 2])
+    }
+
+    func testPlacesAgreeWithTheEngineAcrossTiesAndUnfinishedCars() {
+        let lanes = [lane(1, 3_000_000), lane(2, 3_000_000), lane(3, 3_000_001), lane(4, nil, .dnf)]
+        let engine = Scoring.places(
+            in: lanes.map { LaneResult(lane: $0.lane, timeUs: $0.timeUs, outcome: $0.outcome) })
+        for row in model(lanes).rows { XCTAssertEqual(row.place, engine[row.lane], "lane \(row.lane)") }
     }
 
     func testTimesThatShowDifferentFourDecimalsDoNotTie() {
