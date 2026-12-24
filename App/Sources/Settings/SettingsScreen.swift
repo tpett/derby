@@ -11,7 +11,11 @@ struct SettingsScreen: View {
 
     init(engine: RaceEngine) {
         self.engine = engine
-        _model = State(initialValue: SettingsModel(engine: engine))
+        _model = State(initialValue: Self.makeModel(engine: engine))
+    }
+
+    static func makeModel(engine: RaceEngine) -> SettingsModel {
+        SettingsModel(engine: engine, timerTimeout: EngineTimerTimeout(engine: engine))
     }
 
     var body: some View {

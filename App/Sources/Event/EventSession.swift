@@ -45,6 +45,7 @@ struct PendingOpen: Equatable {
 @MainActor @Observable
 final class EventSession {
     private(set) var engine: RaceEngine?
+    private(set) var timerHub: TimerHub?
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
     var lastError: EventSessionError?
@@ -112,6 +113,7 @@ final class EventSession {
     }
 
     func close() {
+        retireTimerHub()
         try? engine?.store.close()
         engine = nil
     }
@@ -140,9 +142,17 @@ final class EventSession {
     }
 
     private func install(_ newEngine: RaceEngine, at folder: URL) {
+        retireTimerHub()
         try? engine?.store.close()
         engine = newEngine
+        timerHub = TimerHub(engine: newEngine)
         recents.record(folder)
+    }
+
+    private func retireTimerHub() {
+        guard let hub = timerHub else { return }
+        timerHub = nil
+        Task { await hub.detach() }
     }
 
     private static func translating<T>(_ folder: URL, _ body: () throws -> T) throws -> T {

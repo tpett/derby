@@ -60,6 +60,8 @@ final class TimerCommandGate {
     private var waiters: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
     private var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
+    var isBusy: Bool { busy }
+
     func waitForWaiters(_ count: Int) async {
         if waiters.count >= count { return }
         await withCheckedContinuation { watchers.append((count, $0)) }

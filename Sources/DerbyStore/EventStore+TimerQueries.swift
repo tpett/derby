@@ -39,6 +39,27 @@ extension EventStore {
         }
     }
 
+    /// The newest `limit` rows, oldest first; nil reads them all.
+    public func timerLog(newest limit: Int?) throws -> [TimerLogRecord] {
+        try database.read { db in
+            let newestFirst = TimerLogRecord.order(Column("id").desc)
+            let rows =
+                try limit.map { try newestFirst.limit(max($0, 0)).fetchAll(db) }
+                ?? newestFirst.fetchAll(db)
+            return rows.reversed()
+        }
+    }
+
+    /// Inbound bytes logged after row `id`, summed by the database.
+    public func timerBytesReceived(after id: Int64) throws -> Int {
+        try database.read {
+            try Int.fetchOne(
+                $0,
+                sql: "SELECT COALESCE(SUM(LENGTH(bytes)), 0) FROM timer_log WHERE id > ? AND direction = 'rx'",
+                arguments: [id]) ?? 0
+        }
+    }
+
     private static func presentEntryIDs(_ ids: [Int64], in db: Database) throws -> Set<Int64> {
         let entries = try EntryRecord.filter(
             ids.contains(Column("id")) && Column("withdrawn_at") == nil

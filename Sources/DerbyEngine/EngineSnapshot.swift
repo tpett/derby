@@ -38,6 +38,8 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var openClassCarCount: Int
     public var judging: JudgingSnapshot
     public var schedule: ScheduleSnapshot
+    /// Now Racing lists lanes from the highest to the lowest.
+    public var reverseLaneOrder = false
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
         let state = try store.loadEngineState()
@@ -73,7 +75,9 @@ public struct EngineSnapshot: Sendable, Equatable {
                 state.judging, levels: state.levels, entries: state.entries,
                 settings: state.settings.settings),
             schedule: ScheduleSnapshot(
-                state: try store.loadScheduleState(), laneCount: state.settings.settings.laneCount))
+                state: try store.loadScheduleState(), laneCount: state.settings.settings.laneCount),
+            reverseLaneOrder: (try? TimerSettings.decode(state.settings.timerSettings))?.reverseLaneOrder
+                ?? false)
     }
 }
 

@@ -58,4 +58,32 @@ struct EngineTimerCommandGateTests {
             #expect(throws: EngineError.heatNotArmable(.armed)) { try outcome.get() }
         }
     }
+
+    @Test func aCommandInFlightIsReportedUntilItFinishes() async throws {
+        try await withControlledRig { rig in
+            #expect(!rig.engine.timerCommandInFlight)
+            let latch = Latch()
+            rig.timer.resetLatch = latch
+            let starting = Task { try await rig.engine.startTestRun() }
+            await rig.timer.waitForCall(.reset)
+            #expect(rig.engine.timerCommandInFlight)
+            latch.open()
+            try await starting.value
+            #expect(!rig.engine.timerCommandInFlight)
+        }
+    }
+
+    @Test func aFailedCommandStopsBeingInFlight() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .done)
+            await #expect(throws: EngineError.self) { try await rig.engine.armTimer(heat: seeded.heat) }
+            #expect(!rig.engine.timerCommandInFlight)
+        }
+    }
+
+    @Test func withNoTimerAttachedNothingIsInFlight() async throws {
+        try await withControlledRig(attach: false) { rig in
+            #expect(!rig.engine.timerCommandInFlight)
+        }
+    }
 }

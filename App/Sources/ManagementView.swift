@@ -43,16 +43,27 @@ struct ManagementView: View {
             .safeAreaInset(edge: .top) { EventSidebarHeader(branding: session.branding) }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
-            if navigation.selection == .settings {
-                SettingsHost(engine: session.engine)
-            } else if navigation.selection == .roster {
-                RosterHost(engine: session.engine)
-            } else if navigation.selection == .judging {
-                JudgingHost(engine: session.engine)
-            } else if navigation.selection == .schedule {
-                ScheduleHost(engine: session.engine)
-            } else {
-                PlaceholderScreen(screen: navigation.selection)
+            Group {
+                if navigation.selection == .settings {
+                    SettingsHost(engine: session.engine)
+                } else if navigation.selection == .roster {
+                    RosterHost(engine: session.engine)
+                } else if navigation.selection == .judging {
+                    JudgingHost(engine: session.engine)
+                } else if navigation.selection == .schedule {
+                    ScheduleHost(engine: session.engine)
+                } else if navigation.selection == .timerDisplay {
+                    TimerHost(hub: session.timerHub)
+                } else {
+                    PlaceholderScreen(screen: navigation.selection)
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if SimulatorLabel.isShown(
+                    on: navigation.selection, simulatorActive: session.timerHub?.isSimulatorActive == true)
+                {
+                    SimulatorBanner()
+                }
             }
         }
     }
