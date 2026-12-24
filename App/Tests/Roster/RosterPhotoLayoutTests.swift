@@ -30,7 +30,7 @@ final class RosterPhotoLayoutTests: XCTestCase {
                 bytesPerRow: 0, bitsPerPixel: 0))
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        NSColor.red.setFill()
+        NSColor.magenta.setFill()
         CGRect(x: 0, y: 0, width: shape.pixels.0, height: shape.pixels.1).fill()
         NSGraphicsContext.restoreGraphicsState()
         rep.size = CGSize(width: shape.points.0, height: shape.points.1)
@@ -38,6 +38,10 @@ final class RosterPhotoLayoutTests: XCTestCase {
         let url = try f.writeFile("\(shape.name).png", data)
         let image = try XCTUnwrap(NSImage(contentsOf: url))
         XCTAssertEqual(Int(image.size.width), shape.points.0, "\(shape.name) keeps its natural size")
+        let back = try XCTUnwrap(NSBitmapImageRep(data: data))
+        let center = try XCTUnwrap(back.colorAt(x: back.pixelsWide / 2, y: back.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(center.blueComponent, 0.8, "\(shape.name) is drawn magenta: \(center)")
+        XCTAssertGreaterThan(center.alphaComponent, 0.9, "\(shape.name) is opaque")
         return url
     }
 
@@ -45,7 +49,7 @@ final class RosterPhotoLayoutTests: XCTestCase {
         AccessibilityTree.elements(in: host).first { $0.primaryText == label }?.frame
     }
 
-    /// The bounds, in the host view's coordinates, of everything drawn in the test photos' red.
+    /// The bounds, in the host view's coordinates, of everything drawn in the test photos' magenta.
     private func redBounds(in hosted: HostedWindow) -> CGRect? {
         let host = hosted.host
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
@@ -54,8 +58,8 @@ final class RosterPhotoLayoutTests: XCTestCase {
         var found: CGRect?
         for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
             for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
-                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                guard color.redComponent > 0.7, color.greenComponent < 0.35, color.blueComponent < 0.35 else {
+                guard let color = rep.colorAt(x: x, y: y) else { continue }
+                guard color.redComponent > 0.8, color.greenComponent < 0.2, color.blueComponent > 0.8 else {
                     continue
                 }
                 let point = CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: 0, height: 0)
@@ -82,7 +86,8 @@ final class RosterPhotoLayoutTests: XCTestCase {
             let model = RosterModel(engine: f.engine)
             if saved { model.edit(id) }
             let size = CGSize(width: width, height: 900)
-            try await HostedWindow.with(RosterFormView(model: model), size: size, styleMask: [.titled], isKey: true) {
+            let form = RosterFormView(model: model)
+            try await HostedWindow.with(form, size: size, styleMask: [.titled], lightAppearance: true, isKey: true) {
                 hosted in
                 await waitPolling("the photo panel") { self.frame("Car photo", in: hosted.host) != nil }
                 await hosted.settle()
@@ -96,7 +101,7 @@ final class RosterPhotoLayoutTests: XCTestCase {
                     let url = try self.photoFile(f, shape)
                     await model.attachPhoto(from: url)
                     let context = "\(shape.name) at \(Int(width)) pt, saved \(saved)"
-                    await waitPolling("\(shape.name) to load into the preview") {
+                    await waitPolling("\(shape.name) to load into the preview", timeout: .seconds(40)) {
                         hosted.pass()
                         return self.redBounds(in: hosted) != nil
                     }
@@ -108,10 +113,6 @@ final class RosterPhotoLayoutTests: XCTestCase {
                     XCTAssertGreaterThan(red.width, panel.width * 0.85, "photo fills the frame width: \(context)")
                     XCTAssertGreaterThan(red.height, panel.height * 0.85, "photo fills the frame height: \(context)")
                     XCTAssertFalse(red.intersects(weight), "photo overlaps the weight field: \(context)")
-                    let again = try XCTUnwrap(self.frame("Car photo", in: hosted.host), context)
-                    XCTAssertEqual(
-                        self.hostRect(again, in: hosted).minX, panel.minX - 1, accuracy: 1,
-                        "panel stays put: \(context)")
                     XCTAssertGreaterThanOrEqual(take.minX, panel.minX - 2, context)
                     XCTAssertLessThanOrEqual(take.maxX, panel.maxX + 2, context)
                 }

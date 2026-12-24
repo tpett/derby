@@ -73,7 +73,7 @@ struct RosterFormView: View {
             }
             HStack(alignment: .top, spacing: 24) {
                 RosterPhotoView(model: model)
-                    .frame(width: 220)
+                    .frame(width: RosterPhotoView.previewWidth)
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 14) {
                         weightField.frame(width: 130)
@@ -254,6 +254,8 @@ struct RosterFormView: View {
 }
 
 struct RosterPhotoView: View {
+    static let previewWidth: CGFloat = 220
+
     let model: RosterModel
     @State private var isTargeted = false
     @State private var showsCamera = false
@@ -261,8 +263,10 @@ struct RosterPhotoView: View {
     var body: some View {
         VStack(spacing: 12) {
             Color.clear
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .overlay { preview }
+                .frame(width: Self.previewWidth, height: Self.previewWidth * 3 / 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Car photo")
+                .overlay { preview.accessibilityHidden(true) }
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14).stroke(
@@ -276,8 +280,6 @@ struct RosterPhotoView: View {
                 } isTargeted: {
                     isTargeted = $0
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Car photo")
             Button("Take photo…") { showsCamera = true }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
                 .frame(maxWidth: .infinity)
@@ -297,11 +299,7 @@ struct RosterPhotoView: View {
 
     @ViewBuilder private var preview: some View {
         if let url = model.photoURL {
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color.clear
-            }
+            RosterPhotoPreview(url: url)
         } else {
             Text("Car photo preview\nDrop an image here")
                 .multilineTextAlignment(.center)
