@@ -44,7 +44,7 @@ The default location is Application Support. Warn when a synced location (iCloud
 | **AwardRuling** | award, level_id, body_type, entry_id (the Race Judge's decision for any undecided award, or a recorded direct winner) |
 | **DisplayState** | scene, scene parameters, manual_hold |
 | **AuditEntry** | at, command, group_id, entity, entity_id, field, old, new, reason. One command is one transaction and shares one group_id across all its rows. |
-| **TimerLog** | at, direction (`tx`, `rx`), bytes |
+| **TimerLog** | at, direction (`tx`, `rx`), bytes. A diagnostic byte log: not audited, and retained for the life of the event. |
 
 A run-off heat has `counts` set to false. Its finish order is read only to settle the tie.
 

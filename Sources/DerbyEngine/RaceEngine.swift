@@ -11,6 +11,9 @@ public final class RaceEngine {
     /// Hand this value, not the engine, to the public window.
     public private(set) var snapshot: EngineSnapshot
 
+    public internal(set) var timerState = TimerState()
+
+    @ObservationIgnored var timerSession: TimerSession?
     @ObservationIgnored let clock: @Sendable () -> Timestamp
     @ObservationIgnored var logoFiles = LogoFileOperations.live
 
