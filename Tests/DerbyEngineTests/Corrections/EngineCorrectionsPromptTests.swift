@@ -46,11 +46,15 @@ struct EngineCorrectionsPromptTests {
             let runs = try h.runs(heat)
             let proposal = try #require(try h.engine.runPrompts(heat: heat.id).first)
             guard case .rerunHeat(.oneOff(let planned)) = proposal.prompt.action else {
-                return Issue.record("\(proposal.prompt.action)")
+                Issue.record("\(proposal.prompt.action)")
+                return
             }
             #expect(planned.counts && planned.kind == .oneOff)
             let outcome = try h.engine.confirm(proposal)
-            guard case .newHeat(let id) = outcome.rerun else { return Issue.record("\(outcome)") }
+            guard case .newHeat(let id) = outcome.rerun else {
+                Issue.record("\(outcome)")
+                return
+            }
             #expect(try h.laneRow(id) == [1, 2, 3, 4].map { heat.entries[$0] })
             #expect(try h.runs(heat) == runs)
             #expect(try h.status(heat) == .done)
@@ -62,7 +66,8 @@ struct EngineCorrectionsPromptTests {
             let heat = try h.seedHeat(stage: .runoff, counts: false, results: [1: .jumped])
             let proposal = try #require(try h.engine.runPrompts(heat: heat.id).first)
             guard case .newHeat(let id) = try h.engine.confirm(proposal).rerun else {
-                return Issue.record("no new heat")
+                Issue.record("no new heat")
+                return
             }
             let record = try h.heatRecord(id)
             #expect(record.stage == .runoff && !record.counts)
@@ -87,13 +92,17 @@ struct EngineCorrectionsPromptTests {
             let car = EntryID(first.entries[2]!)
             let proposal = try #require(try h.engine.runPrompts(heat: second.id).first)
             guard case .removeCarAndRerunOthers(let removed, let planned?) = proposal.prompt.action else {
-                return Issue.record("\(proposal.prompt.action)")
+                Issue.record("\(proposal.prompt.action)")
+                return
             }
             #expect(removed == car)
             #expect(planned.lanes.map { $0?.rawValue } == [cars[1], nil, cars[3], cars[4]])
             let outcome = try h.engine.confirm(proposal)
             #expect(outcome.removed == car)
-            guard case .newHeat(let id) = outcome.rerun else { return Issue.record("\(outcome)") }
+            guard case .newHeat(let id) = outcome.rerun else {
+                Issue.record("\(outcome)")
+                return
+            }
             #expect(try h.laneRow(id) == [cars[1], nil, cars[3], cars[4]])
             let record = try h.entryRecord(car.rawValue)
             #expect(record.removedAt != nil)
@@ -130,7 +139,8 @@ struct EngineCorrectionsPromptTests {
             let proposal = try #require(try h.engine.runPrompts(heat: heat.id).first)
             #expect(proposal.prompt.entry == EntryID(heat.entries[2]!))
             guard case .removeCarAndRerunOthers(let removed, _) = proposal.prompt.action else {
-                return Issue.record("\(proposal.prompt.action)")
+                Issue.record("\(proposal.prompt.action)")
+                return
             }
             #expect(removed == EntryID(heat.entries[2]!))
         }

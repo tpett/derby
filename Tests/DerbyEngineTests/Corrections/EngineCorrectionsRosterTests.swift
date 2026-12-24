@@ -30,10 +30,10 @@ struct EngineCorrectionsRosterTests {
             let outcome = try h.engine.reinstate(car)
             let expected = heats.flatMap { heat in
                 heat.lanes.indices.filter { heat.lanes[$0] == car.rawValue }.map {
-                    LaneRef(heatID: Int(heat.id), lane: $0 + 1)
+                    [Int(heat.id), $0 + 1]
                 }
             }
-            #expect(outcome.refilledLanes == expected)
+            #expect(outcome.refilledLanes.map { [$0.heatID, $0.lane] } == expected)
             #expect(outcome.makeUpHeats.isEmpty)
             #expect(try h.storedHeats() == heats)
         }

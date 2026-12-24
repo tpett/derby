@@ -22,7 +22,7 @@ extension EngineHarness {
         _ status: HeatStatus = .done, sequence: Int = 1, cars: [Int: Int64]? = nil,
         lanes: [Int] = [1, 2, 3, 4], group: String = "level-1", stage: HeatStage = .main,
         kind: HeatKind = .scheduled, counts: Bool = true, results: [Int: LaneSeed] = [:],
-        acceptedAt: Int64? = 10, attempt: Int = 1
+        acceptedAt: Int64? = 10, attempt: Int = 1, withRuns: Bool = true
     ) throws -> SeededHeat {
         var placed: [Int: Int64] = cars ?? [:]
         if cars == nil {
@@ -37,7 +37,7 @@ extension EngineHarness {
             for (lane, entry) in fixed {
                 try tx.insertLane(HeatLaneRecord(heatID: id, lane: lane, entryID: entry))
             }
-            for lane in fixed.keys.sorted() {
+            for lane in fixed.keys.sorted() where withRuns {
                 let seed = results[lane] ?? .finished(3_000_000 + lane * 100_000)
                 var run = RunRecord(
                     heatID: id, attempt: attempt, lane: lane, entryID: fixed[lane]!,

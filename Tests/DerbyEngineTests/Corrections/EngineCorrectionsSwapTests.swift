@@ -9,7 +9,7 @@ import Testing
 struct EngineCorrectionsSwapTests {
     @Test func aQueuedHeatsLanesAreSwappedWhenNothingIsLost() async throws {
         try await withEngine { h in
-            let heat = try h.raceHeat(.queued)
+            let heat = try h.seedHeat(.queued, counts: false, withRuns: false)
             let result = try h.engine.swapLanes(heat: heat.id, 1, 2)
             #expect(result == .applied(LaneSwapOutcome(needsMakeUp: [], makeUpHeats: [])))
             let e = heat.entries
@@ -19,7 +19,7 @@ struct EngineCorrectionsSwapTests {
 
     @Test func aStagedHeatsLanesAreSwapped() async throws {
         try await withEngine { h in
-            let heat = try h.raceHeat(.staged)
+            let heat = try h.seedHeat(.staged, counts: false, withRuns: false)
             try h.engine.swapLanes(heat: heat.id, 3, 4)
             let e = heat.entries
             #expect(try h.laneRow(heat.id) == [e[1], e[2], e[4], e[3]])
@@ -27,9 +27,17 @@ struct EngineCorrectionsSwapTests {
         }
     }
 
-    @Test func swappingWithAnEmptyLaneIsRefused() async throws {
+    @Test func beforeARunACarCanMoveToAnEmptyLane() async throws {
         try await withEngine { h in
-            let heat = try h.raceHeat(.queued, lanes: [1, 2])
+            let heat = try h.seedHeat(.queued, lanes: [1, 2], counts: false, withRuns: false)
+            try h.engine.swapLanes(heat: heat.id, 1, 3)
+            #expect(try h.laneRow(heat.id) == [nil, heat.entries[2], heat.entries[1], nil])
+        }
+    }
+
+    @Test func afterARunAnEmptyLaneCannotBeSwapped() async throws {
+        try await withEngine { h in
+            let heat = try h.seedHeat(lanes: [1, 2])
             let audit = try h.auditRows().count
             #expect(throws: EngineError.correctionRefused(.noCarInLane(3))) {
                 try h.engine.swapLanes(heat: heat.id, 1, 3)
@@ -76,7 +84,8 @@ struct EngineCorrectionsSwapTests {
             let first = try #require(try h.storedHeats().first)
             let result = try h.engine.swapLanes(heat: Int(first.id), 1, 2)
             guard case .needsConfirmation(let proposal) = result else {
-                return Issue.record("\(result)")
+                Issue.record("\(result)")
+                return
             }
             #expect(!proposal.warnings.isEmpty)
             #expect(try h.storedHeats().first == first)
@@ -93,7 +102,10 @@ struct EngineCorrectionsSwapTests {
             try h.engine.buildSchedule(seed: 1)
             let heats = try h.storedHeats()
             guard case .needsConfirmation(let proposal) = try h.engine.swapLanes(heat: Int(heats[0].id), 1, 2)
-            else { return Issue.record("no proposal") }
+            else {
+                Issue.record("no proposal")
+                return
+            }
             try h.engine.skipHeat(Int(heats[1].id))
             let audit = try h.auditRows().count
             #expect(throws: EngineError.staleProposal) { try h.engine.confirm(proposal) }
@@ -107,9 +119,12 @@ struct EngineCorrectionsSwapTests {
             try h.addReadyCars(4)
             try h.engine.buildSchedule(seed: 1)
             let first = try #require(try h.storedHeats().first)
-            try h.engine.stageHeat(Int(first.id))
+            try await h.engine.stageHeat(Int(first.id))
             guard case .needsConfirmation(let proposal) = try h.engine.swapLanes(heat: Int(first.id), 1, 2)
-            else { return Issue.record("no proposal") }
+            else {
+                Issue.record("no proposal")
+                return
+            }
             try h.engine.confirm(proposal)
             var swapped = first.lanes
             swapped.swapAt(0, 1)
@@ -166,7 +181,10 @@ struct EngineCorrectionsSwapTests {
             let swapped = try builtAndRaced(h)
             let heats = try h.storedHeats()
             let result = try h.engine.swapLanes(heat: Int(swapped.id), 1, 2)
-            guard case .applied(let outcome) = result else { return Issue.record("\(result)") }
+            guard case .applied(let outcome) = result else {
+                Issue.record("\(result)")
+                return
+            }
             #expect(outcome.needsMakeUp.count == 2)
             #expect(outcome.makeUpHeats.isEmpty)
             #expect(try h.storedHeats().count == heats.count)
@@ -179,7 +197,10 @@ struct EngineCorrectionsSwapTests {
             let before = try h.storedHeats().count
             let start = try h.auditRows().count
             let result = try h.engine.swapLanes(heat: Int(swapped.id), 1, 2, scheduleMakeUps: true)
-            guard case .applied(let outcome) = result else { return Issue.record("\(result)") }
+            guard case .applied(let outcome) = result else {
+                Issue.record("\(result)")
+                return
+            }
             #expect(outcome.makeUpHeats.count == 2)
             let made = try h.storedHeats().suffix(2)
             #expect(try h.storedHeats().count == before + 2)

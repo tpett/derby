@@ -14,7 +14,10 @@ struct EngineCorrectionsRerunTests {
             try h.setLaneCount(laneCount)
             let heat = try h.seedHeat(lanes: Array(1...laneCount))
             let outcome = try h.engine.rerunHeat(heat.id)
-            guard case .newHeat(let id) = outcome else { return Issue.record("\(outcome)") }
+            guard case .newHeat(let id) = outcome else {
+                Issue.record("\(outcome)")
+                return
+            }
             let made = try #require(try h.storedHeats(laneCount: laneCount).first { $0.id == Int64(id) })
             #expect(made.lanes == (1...laneCount).map { heat.entries[$0] })
             #expect(made.kind == .oneOff && made.status == .queued && made.counts)
@@ -37,7 +40,8 @@ struct EngineCorrectionsRerunTests {
         try await withEngine { h in
             let heat = try h.seedHeat(group: "champion", stage: stage, counts: counts)
             guard case .newHeat(let id) = try h.engine.rerunHeat(heat.id) else {
-                return Issue.record("no new heat")
+                Issue.record("no new heat")
+                return
             }
             let record = try h.heatRecord(id)
             #expect(record.stage == stage)
@@ -51,7 +55,8 @@ struct EngineCorrectionsRerunTests {
             let done = try h.seedHeat(sequence: 1)
             let later = try h.raceHeat(.queued, sequence: 2)
             guard case .newHeat(let id) = try h.engine.rerunHeat(done.id) else {
-                return Issue.record("no new heat")
+                Issue.record("no new heat")
+                return
             }
             let order = try h.storedHeats().map(\.id)
             #expect(order == [Int64(done.id), Int64(id), Int64(later.id)])
@@ -63,7 +68,8 @@ struct EngineCorrectionsRerunTests {
         try await withEngine { h in
             let done = try h.seedHeat(sequence: 4)
             guard case .newHeat(let id) = try h.engine.rerunHeat(done.id) else {
-                return Issue.record("no new heat")
+                Issue.record("no new heat")
+                return
             }
             #expect(try h.heatRecord(id).sequence == 5)
         }
@@ -149,7 +155,8 @@ struct EngineCorrectionsRerunTests {
             let gone = heat.entries[3]!
             try h.engine.withdraw(EntryID(gone))
             guard case .newHeat(let id) = try h.engine.rerunHeat(heat.id) else {
-                return Issue.record("no new heat")
+                Issue.record("no new heat")
+                return
             }
             #expect(try h.laneRow(id)[2] == gone)
             #expect(try h.store.occupiedHeatLanes(heat: Int64(id)).map(\.lane) == [1, 2, 4])
