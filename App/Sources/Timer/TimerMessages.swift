@@ -1,5 +1,6 @@
 import DerbyCore
 import DerbyEngine
+import DerbyTimer
 
 enum TimerMessages {
     static func text(for warning: TimerWarning) -> String {
@@ -38,7 +39,13 @@ enum TimerMessages {
             case .busy: "A timer change is already in progress."
             case .noTimerChosen: "Choose a timer first."
             case .unavailable: "That timer is not available yet."
+            case .noSimulator: "The simulator is not the active timer."
             case .engine(let inner): SettingsMessages.message(for: inner, levelName: nil)
+            }
+        case let error as SimulatorError:
+            switch error {
+            case .notArmed: "Start a test run before simulating a run."
+            case .notConnected: "The simulator is not connected."
             }
         case let error as EngineError: SettingsMessages.message(for: error, levelName: nil)
         default: "The timer could not be changed."

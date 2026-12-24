@@ -32,9 +32,12 @@ final class TimerScreenModel {
     @ObservationIgnored private let logWriter: any TimerLogWriting
     @ObservationIgnored private let logLimit: Int
     private var timerSettings: TimerSettings
+    private(set) var isStartingTestRun = false
     private var hasStoredRows = false
     @ObservationIgnored private var clearedThrough: Int64 = 0
     @ObservationIgnored private var connectionTestGeneration = 0
+    @ObservationIgnored private var testRunTask: Task<Void, Never>?
+    @ObservationIgnored private var testRunGeneration = 0
     @ObservationIgnored private var window: TimerScheduledTask?
 
     init(
@@ -74,6 +77,7 @@ final class TimerScreenModel {
         if choice == .manual { return TimerMessages.text(for: TimerSwitchError.noTimerChosen) }
         if hub.isSwitching { return TimerMessages.text(for: TimerSwitchError.busy) }
         if let reason = hub.switchBlockedReason { return reason }
+        if isStartingTestRun { return "The timer is arming." }
         if connectionTest == .running { return "A connection test is already running." }
         return nil
     }
@@ -81,11 +85,18 @@ final class TimerScreenModel {
     var testRunDisabledReason: String? {
         if choice == .manual { return TimerMessages.text(for: TimerSwitchError.noTimerChosen) }
         if let reason = hub.switchBlockedReason { return reason }
+        if isStartingTestRun { return "The timer is arming." }
         if connectionTest == .running { return "A connection test is running." }
         return nil
     }
 
     var isTestRunActive: Bool { timerState.testRunActive }
+    var canStopTestRun: Bool { isTestRunActive || isStartingTestRun }
+    var canSimulateRun: Bool { hub.simulator != nil }
+
+    var simulateRunDisabledReason: String? {
+        isTestRunActive ? nil : "Start a test run first."
+    }
 
     var mapping: TimerLaneMapping { timerSettings.laneMapping(laneCount: laneCount) }
 
@@ -165,9 +176,7 @@ final class TimerScreenModel {
         case .disconnected(let reason): link = .disconnected(reason: reason)
         }
         do {
-            let received = try engine.store.timerLog(newest: nil)
-                .filter { ($0.id ?? 0) > baseline && $0.direction == .rx }
-                .reduce(0) { $0 + $1.bytes.count }
+            let received = try engine.store.timerBytesReceived(after: baseline)
             connectionTest = .finished(ConnectionTestReport(link: link, bytesReceived: received))
         } catch {
             connectionTest = .finished(
@@ -175,16 +184,59 @@ final class TimerScreenModel {
         }
     }
 
-    func startTestRun() async {
-        guard testRunDisabledReason == nil else { return }
+    @discardableResult
+    func beginTestRun() -> Task<Void, Never>? {
+        guard testRunDisabledReason == nil else { return nil }
         error = nil
-        do { try await engine.startTestRun() } catch is CancellationError {} catch {
-            self.error = TimerMessages.text(for: error)
+        testRunGeneration += 1
+        let mine = testRunGeneration
+        isStartingTestRun = true
+        let task = Task { [weak self] in
+            guard let self else { return }
+            var failure: String?
+            do { try await engine.startTestRun() } catch is CancellationError {} catch {
+                failure = TimerMessages.text(for: error)
+            }
+            finishTestRunStart(generation: mine, failure: failure)
         }
+        testRunTask = task
+        return task
+    }
+
+    func startTestRun() async {
+        await beginTestRun()?.value
+    }
+
+    private func finishTestRunStart(generation: Int, failure: String?) {
+        guard generation == testRunGeneration else {
+            if !isStartingTestRun { engine.stopTestRun() }
+            return
+        }
+        isStartingTestRun = false
+        testRunTask = nil
+        error = failure
     }
 
     func stopTestRun() {
+        testRunGeneration += 1
+        testRunTask?.cancel()
+        testRunTask = nil
+        isStartingTestRun = false
         engine.stopTestRun()
+    }
+
+    func leave() {
+        cancelConnectionTest()
+        stopTestRun()
+    }
+
+    func simulateRun() async {
+        error = nil
+        if let reason = simulateRunDisabledReason {
+            error = reason
+            return
+        }
+        do { try await hub.simulateRun() } catch { self.error = TimerMessages.text(for: error) }
     }
 
     func assign(sensor: Int, toLane lane: Int) {

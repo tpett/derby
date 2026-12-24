@@ -49,8 +49,7 @@ struct TimerScreen: View {
             }
         }
         .onDisappear {
-            model.cancelConnectionTest()
-            model.stopTestRun()
+            model.leave()
         }
     }
 
@@ -139,15 +138,24 @@ private struct TestRunCard: View {
             Text("Arms the timer with no heat. Nothing is saved.")
                 .font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             HStack(spacing: 12) {
-                Button("Test run") { Task { await model.startTestRun() } }
+                Button("Test run") { model.beginTestRun() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .disabled(model.testRunDisabledReason != nil)
                     .help(model.testRunDisabledReason ?? "Arm the timer and show raw lane times (Shift-Command-R)")
                 Button("Stop") { model.stopTestRun() }
                     .buttonStyle(RosterButtonStyle())
-                    .disabled(!model.isTestRunActive)
-                    .help(model.isTestRunActive ? "End the test run" : "No test run is active")
+                    .disabled(!model.canStopTestRun)
+                    .help(model.canStopTestRun ? "End the test run" : "No test run is active")
+                if model.canSimulateRun {
+                    Button("Simulate run") { Task { await model.simulateRun() } }
+                        .buttonStyle(RosterButtonStyle())
+                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                        .disabled(model.simulateRunDisabledReason != nil)
+                        .help(
+                            model.simulateRunDisabledReason
+                                ?? "Have the simulator race the armed lanes (Shift-Command-G)")
+                }
             }
             if model.isTestRunActive {
                 ForEach(model.testRunRows) { row in

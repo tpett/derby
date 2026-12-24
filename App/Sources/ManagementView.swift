@@ -59,7 +59,11 @@ struct ManagementView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if session.timerHub?.isSimulatorActive == true { SimulatorBanner() }
+                if SimulatorLabel.isShown(
+                    on: navigation.selection, simulatorActive: session.timerHub?.isSimulatorActive == true)
+                {
+                    SimulatorBanner()
+                }
             }
         }
     }

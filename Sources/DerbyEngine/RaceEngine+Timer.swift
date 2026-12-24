@@ -189,6 +189,9 @@ extension RaceEngine {
         }
     }
 
+    /// True from when an arm, test run or force end takes the timer until it finishes.
+    public var timerCommandInFlight: Bool { timerSession?.gate.isBusy ?? false }
+
     /// Best effort: waits for the pump to handle events already delivered to it, not ones the adapter has yet to deliver.
     var handledTimerEvents: Int { timerSession?.handledEvents ?? 0 }
 

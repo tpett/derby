@@ -2,6 +2,10 @@ import SwiftUI
 
 enum SimulatorLabel {
     static let text = "SIMULATOR"
+    static func isShown(on screen: SidebarScreen, simulatorActive: Bool) -> Bool {
+        simulatorActive
+    }
+
     static let accessibilityText = "Simulator timer active. Results are not from the real track."
 }
 

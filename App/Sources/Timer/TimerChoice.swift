@@ -9,5 +9,6 @@ enum TimerSwitchError: Error, Equatable {
     case busy
     case noTimerChosen
     case unavailable
+    case noSimulator
     case engine(EngineError)
 }
