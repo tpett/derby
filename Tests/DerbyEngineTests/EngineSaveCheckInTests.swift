@@ -69,7 +69,7 @@ struct EngineSaveCheckInTests {
         try await withEngine { h in
             let id = try h.engine.saveCheckIn(nil, form(number: 7))
             let before = try h.auditRows().count
-            await #expect(throws: EngineError.carNumberCannotBeCleared) {
+            #expect(throws: EngineError.carNumberCannotBeCleared) {
                 try h.engine.saveCheckIn(id, form(details(racer: "Changed"), number: nil))
             }
             #expect(try h.auditRows().count == before)
@@ -91,7 +91,7 @@ struct EngineSaveCheckInTests {
             _ = taken
             let before = try h.auditRows().count
             let count = try h.entryCount()
-            await #expect(throws: EngineError.duplicateCarNumber(7)) {
+            #expect(throws: EngineError.duplicateCarNumber(7)) {
                 try h.engine.saveCheckIn(nil, form(number: 7, weight: 490, inspection: .passed))
             }
             #expect(try h.entryCount() == count)
@@ -104,7 +104,7 @@ struct EngineSaveCheckInTests {
             let a = try h.engine.saveCheckIn(nil, form(number: 7))
             _ = try h.engine.saveCheckIn(nil, form(number: 8))
             let before = try h.auditRows().count
-            await #expect(throws: EngineError.duplicateCarNumber(8)) {
+            #expect(throws: EngineError.duplicateCarNumber(8)) {
                 try h.engine.saveCheckIn(
                     a, form(details(racer: "Changed"), number: 8, weight: 490, inspection: .passed))
             }
@@ -170,7 +170,7 @@ struct EngineSaveCheckInTests {
         try await withEngine { h in
             try h.setUpOpenClass(enabled: false)
             let count = try h.entryCount()
-            await #expect(throws: EngineError.openClassDisabled) {
+            #expect(throws: EngineError.openClassDisabled) {
                 try h.engine.saveCheckIn(nil, form(number: 7, inspection: .failed, moveToOpen: true))
             }
             #expect(try h.entryCount() == count)
@@ -181,7 +181,7 @@ struct EngineSaveCheckInTests {
         try await withEngine { h in
             let id = try h.engine.addEntry(details(), carNumber: 7)
             try h.engine.remove(id, reason: nil)
-            await #expect(throws: EngineError.entryRemoved(id)) {
+            #expect(throws: EngineError.entryRemoved(id)) {
                 try h.engine.saveCheckIn(id, form(number: 7))
             }
         }
@@ -189,7 +189,7 @@ struct EngineSaveCheckInTests {
 
     @Test func anUnknownCarIsRefused() async throws {
         try await withEngine { h in
-            await #expect(throws: EngineError.entryNotFound(EntryID(99))) {
+            #expect(throws: EngineError.entryNotFound(EntryID(99))) {
                 try h.engine.saveCheckIn(EntryID(99), form(number: 7))
             }
         }
