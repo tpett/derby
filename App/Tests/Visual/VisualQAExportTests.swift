@@ -11,7 +11,10 @@ final class VisualQAExportTests: XCTestCase {
             ProcessInfo.processInfo.environment["DERBY_VISUAL_QA_EXPORT"] == "1",
             "manual visual-QA export; run script/visual-qa")
         let run = VisualQARun()
-        try await VisualQAScenario.with { scenario in try await export(scenario, to: run) }
+        let dark = ProcessInfo.processInfo.environment["DERBY_VISUAL_QA_SYSTEM_APPEARANCE"] == "dark"
+        try await SystemAppearance.with(dark ? .darkAqua : .aqua, launched: true) {
+            try await VisualQAScenario.with { scenario in try await export(scenario, to: run) }
+        }
     }
 
     private func export(_ scenario: VisualQAScenario, to run: VisualQARun) async throws {
