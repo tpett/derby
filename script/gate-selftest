@@ -56,6 +56,10 @@ fresh; mkdir -p "$tmp/r/App/Sources"; echo 'Image(systemName: "gear").font(.syst
 expect "system font on SF Symbol passes fonts" 0 check-fonts
 fresh; mkdir -p "$tmp/r/App/Sources"; echo '// .system(size: 14)' > "$tmp/r/App/Sources/V.swift"; track
 expect "commented system font is ignored" 0 check-fonts
+fresh; mkdir -p "$tmp/r/App/Sources"; echo 'static func monoFont(size: CGFloat) -> Font { .system(size: size, design: .monospaced) }' > "$tmp/r/App/Sources/Theme.swift"; track
+expect "Theme.monoFont passes fonts" 0 check-fonts
+fresh; mkdir -p "$tmp/r/App/Sources"; echo 'Text("a").font(.system(size: 13, design: .monospaced))' > "$tmp/r/App/Sources/V.swift"; track
+expect "monospaced system font outside Theme fails fonts" 1 check-fonts
 
 out=$(SWIFT=/nonexistent/swift "$root/script/check-format" 2>&1); rc=$?
 if [ $rc -eq 1 ] && grep -q 'swift format' <<<"$out"; then echo "ok   missing swift format fails"; else echo "FAIL missing swift format (rc=$rc)"; echo "$out"; failures=$((failures + 1)); fi
