@@ -33,8 +33,14 @@ let package = Package(
             name: "DerbyEngine",
             dependencies: ["DerbyCore", "DerbyStore", "DerbyTimer"]
         ),
+        .executableTarget(
+            name: "DerbyAuditWriter",
+            dependencies: ["DerbyStore"],
+            path: "Tests/DerbyAuditWriter"
+        ),
         .testTarget(name: "DerbyCoreTests", dependencies: ["DerbyCore"]),
-        .testTarget(name: "DerbyStoreTests", dependencies: ["DerbyStore"]),
+        .testTarget(
+            name: "DerbyStoreTests", dependencies: ["DerbyStore", "DerbyAuditWriter"]),
         .testTarget(name: "DerbyTimerTests", dependencies: ["DerbyTimer"]),
         .testTarget(name: "DerbyEngineTests", dependencies: ["DerbyEngine"]),
     ],
