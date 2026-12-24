@@ -11,6 +11,7 @@ public struct EngineState: Sendable {
     /// Active cars per level id; withdrawn cars count, removed ones do not. Absent means none.
     public var levelEntryCounts: [Int64: Int]
     public var openEntryCount: Int
+    public var judging: JudgingState
 }
 
 extension EventStore {
@@ -36,7 +37,8 @@ extension EventStore {
                     ).map { (($0["level_id"] as Int64), ($0["cars"] as Int)) }),
                 openEntryCount: try EntryRecord.filter(
                     Column("class") == RacerClass.open.rawValue && Column("removed_at") == nil
-                ).fetchCount(db))
+                ).fetchCount(db),
+                judging: try loadJudgingState(db))
         }
     }
 }
