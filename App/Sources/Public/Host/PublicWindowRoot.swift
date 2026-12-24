@@ -21,8 +21,8 @@ struct PublicWindowRoot: View {
 
     @ViewBuilder
     private var content: some View {
-        if host.showsTestPattern {
-            TestPatternView(laneCount: session.engine?.snapshot.settings.laneCount ?? 4)
+        if host.showsTestPattern, let screen = host.shownScreen {
+            TestPatternView(laneCount: session.engine?.snapshot.settings.laneCount ?? 4, screen: screen)
         } else if let display = session.display {
             PublicSceneStack(display: display, reduceMotion: reduceMotion)
         } else {

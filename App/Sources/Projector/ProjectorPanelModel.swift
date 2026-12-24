@@ -10,6 +10,11 @@ struct ProjectorStatus: Equatable {
     var tone: Tone
 }
 
+struct ProjectorWarningAction {
+    var title: String
+    var perform: @MainActor () -> Void
+}
+
 struct ProjectorDisplayChoice: Identifiable, Equatable {
     var uuid: String
     var title: String
@@ -94,6 +99,11 @@ final class ProjectorPanelModel {
     }
 
     var warning: ProjectorWarning? { host?.warning }
+
+    var warningAction: ProjectorWarningAction? {
+        guard let host, case .displayIdentityChanged(let screen) = host.warning else { return nil }
+        return ProjectorWarningAction(title: "Use \u{201C}\(screen.name)\u{201D}") { host.choose(screen.uuid) }
+    }
 
     var windowToggleTitle: String { host?.isOpen == true ? "Close public screen" : "Open public screen" }
 
@@ -191,6 +201,7 @@ final class ProjectorPanelModel {
         case .noDisplay: "no projector display was found"
         case .displayLost: "the display is disconnected"
         case .mirrored: "the displays are mirrored"
+        case .displayIdentityChanged: "the display came back as a new device and needs confirming"
         }
     }
 }
