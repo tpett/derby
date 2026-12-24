@@ -66,14 +66,16 @@ struct EngineRosterNumbersTests {
         try await withEngine { h in
             try h.addEntry(number: 1)
             let before = try h.auditRows().count
-            #expect(try h.engine.assignNumbers().isEmpty)
+            let assigned = try h.engine.assignNumbers()
+            #expect(assigned.isEmpty)
             #expect(try h.auditRows().count == before)
         }
     }
 
     @Test func assigningOnAnEmptyRosterIsEmpty() async throws {
         try await withEngine { h in
-            #expect(try h.engine.assignNumbers().isEmpty)
+            let assigned = try h.engine.assignNumbers()
+            #expect(assigned.isEmpty)
         }
     }
 
@@ -81,7 +83,8 @@ struct EngineRosterNumbersTests {
         try await withEngine { h in
             let id = try h.engine.addEntry(details(), carNumber: nil)
             try h.engine.remove(id, reason: nil)
-            #expect(try h.engine.assignNumbers().isEmpty)
+            let assigned = try h.engine.assignNumbers()
+            #expect(assigned.isEmpty)
             #expect(try h.entry(id.rawValue).carNumber <= 0)
         }
     }

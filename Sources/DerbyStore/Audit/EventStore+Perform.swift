@@ -23,7 +23,7 @@ public struct AuditTransaction {
     private let db: Database
     private let command: String
     private let groupID: String
-    private let at: Timestamp
+    public let at: Timestamp
 
     fileprivate init(db: Database, command: String, groupID: String, at: Timestamp) {
         self.db = db

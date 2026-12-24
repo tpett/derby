@@ -139,7 +139,7 @@ struct EngineRosterCheckInTests {
         }
     }
 
-    @Test(arguments: Inspection.allCases) func inspectingRecordsTheResultAndMarksThePresent(
+    @Test(arguments: [Inspection.passed, .failed]) func inspectingRecordsTheResultAndMarksThePresent(
         result: Inspection
     ) async throws {
         try await withEngine { h in
@@ -151,6 +151,15 @@ struct EngineRosterCheckInTests {
             #expect(rows.first { $0.field == "inspection" }?.new == result.rawValue)
             #expect(rows.first { $0.field == "inspection" }?.old == "none")
             #expect(Set(rows.map(\.groupID)).count == 1)
+        }
+    }
+
+    @Test func inspectingNoneClearsAnEarlierResult() async throws {
+        try await withEngine { h in
+            let id = EntryID(try h.addEntry(number: 1))
+            try h.engine.inspect(id, .failed)
+            try h.engine.inspect(id, .none)
+            #expect(try h.entry(id.rawValue).inspection == Inspection.none)
         }
     }
 

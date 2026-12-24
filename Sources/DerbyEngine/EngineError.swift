@@ -16,4 +16,14 @@ public enum EngineError: Error, Equatable, Sendable {
     case levelNotFound(LevelID)
     /// The stored settings changed since the proposal was made; ask for approval again.
     case staleProposal
+    case entryNotFound(EntryID)
+    case entryRemoved(EntryID)
+    case racerNameRequired
+    case invalidCarNumber(Int)
+    case duplicateCarNumber(Int)
+    case levelRequired
+    case levelDisabled(LevelID)
+    case openClassDisabled
+    case invalidWeight
+    case overrideReasonRequired
 }

@@ -41,7 +41,8 @@ struct EngineRosterAddEditTests {
             #expect(throws: EngineError.racerNameRequired) {
                 try h.engine.addEntry(details(racer: name), carNumber: 1)
             }
-            #expect(try h.entryCount() == 0)
+            let count = try h.entryCount()
+            #expect(count == 0)
         }
     }
 
@@ -50,7 +51,8 @@ struct EngineRosterAddEditTests {
             #expect(throws: EngineError.invalidCarNumber(number)) {
                 try h.engine.addEntry(details(), carNumber: number)
             }
-            #expect(try h.entryCount() == 0)
+            let count = try h.entryCount()
+            #expect(count == 0)
         }
     }
 
@@ -66,7 +68,8 @@ struct EngineRosterAddEditTests {
                         carNumber: 7)
                 }
             }
-            #expect(try h.entryCount() == 1)
+            let count = try h.entryCount()
+            #expect(count == 1)
         }
     }
 
@@ -87,7 +90,8 @@ struct EngineRosterAddEditTests {
             #expect(throws: EngineError.levelRequired) {
                 try h.engine.addEntry(details(level: nil), carNumber: 1)
             }
-            #expect(try h.entryCount() == 0)
+            let count = try h.entryCount()
+            #expect(count == 0)
         }
     }
 
