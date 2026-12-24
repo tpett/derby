@@ -11,6 +11,20 @@ public struct ScheduledHeat: Sendable, Equatable, Identifiable {
     public var status: HeatStatus
     /// `lanes[0]` is lane 1. A lane nobody was placed in is nil.
     public var lanes: [EntryID?]
+
+    public init(
+        id: Int, stage: HeatStage, groupKey: String, sequence: Int, kind: HeatKind, counts: Bool,
+        status: HeatStatus, lanes: [EntryID?]
+    ) {
+        self.id = id
+        self.stage = stage
+        self.groupKey = groupKey
+        self.sequence = sequence
+        self.kind = kind
+        self.counts = counts
+        self.status = status
+        self.lanes = lanes
+    }
 }
 
 public struct ScheduleSnapshot: Sendable, Equatable {

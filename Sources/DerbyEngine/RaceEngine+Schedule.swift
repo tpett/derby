@@ -20,10 +20,16 @@ public enum LevelMove: Sendable, Equatable {
 
 extension RaceEngine {
     public func previewSchedule() throws -> SchedulePreview {
-        let plan = try Self.plan(
-            entries: snapshot.roster, levels: snapshot.levels, settings: snapshot.settings, seed: 0)
+        let summary: PlanSummary
+        do {
+            summary = try HeatPlan.summarize(
+                entries: snapshot.roster, levels: snapshot.levels, settings: snapshot.settings)
+        } catch PlanError.unsupportedLaneCount {
+            throw EngineError.invalidSetting(.laneCount)
+        }
         return SchedulePreview(
-            totalHeats: plan.heats.count, excluded: plan.excluded, overridden: plan.overridden)
+            totalHeats: summary.totalHeats, excluded: summary.excluded,
+            overridden: summary.overridden)
     }
 
     @discardableResult
@@ -81,31 +87,59 @@ extension RaceEngine {
             let a = order.firstIndex { $0.id == level.id }!
             let b = order.firstIndex { $0.id == racing[neighbour].id }!
             order.swapAt(a, b)
-            for (position, record) in order.enumerated() where record.sortOrder != position {
-                var moved = record
-                moved.sortOrder = position
-                try tx.update(
-                    moved,
-                    changes: [
-                        FieldChange(
-                            field: "sort_order", old: String(record.sortOrder), new: String(position))
-                    ], reason: nil)
-            }
+            try Self.apply(order: order, in: tx)
+        }
+    }
 
-            let rank = Dictionary(
-                uniqueKeysWithValues: order.enumerated().map { ("level-\($0.element.id!)", $0.offset) })
-            let queued = try tx.heatRecords().filter {
-                $0.stage == .main && $0.kind == .scheduled && $0.status == .queued
-                    && $0.groupKey.hasPrefix("level-")
+    /// Lands the level next to the nearest enabled level that has scheduled heats, in one transaction.
+    public func moveLevel(_ id: LevelID, direction move: LevelMove) throws {
+        try execute("move-level") { tx in
+            let levels = try tx.levelRecords()
+            guard let level = levels.first(where: { $0.id == id.rawValue }) else {
+                throw EngineError.levelNotFound(id)
             }
-            let slots = queued.map(\.sequence).sorted()
-            let reordered = queued.sorted {
-                (rank[$0.groupKey] ?? Int.max, $0.sequence, $0.id!)
-                    < (rank[$1.groupKey] ?? Int.max, $1.sequence, $1.id!)
-            }
-            for (heat, slot) in zip(reordered, slots) where heat.sequence != slot {
-                try Self.resequence(heat, to: slot, in: tx)
-            }
+            guard level.enabled else { throw EngineError.levelDisabled(id) }
+            let withHeats = Set(
+                try tx.heatRecords().filter { $0.stage == .main }.map(\.groupKey))
+            let racing = levels.filter(\.enabled)
+            let index = racing.firstIndex { $0.id == level.id }!
+            let candidates = Array(
+                move == .up ? racing[..<index].reversed() : Array(racing[(index + 1)...]))
+            guard let target = candidates.first(where: { withHeats.contains("level-\($0.id!)") })
+            else { return }
+
+            var order = levels.filter { $0.id != level.id }
+            let at = order.firstIndex { $0.id == target.id }!
+            order.insert(level, at: move == .up ? at : at + 1)
+            try Self.apply(order: order, in: tx)
+        }
+    }
+
+    private nonisolated static func apply(order: [LevelRecord], in tx: AuditTransaction) throws {
+        for (position, record) in order.enumerated() where record.sortOrder != position {
+            var moved = record
+            moved.sortOrder = position
+            try tx.update(
+                moved,
+                changes: [
+                    FieldChange(
+                        field: "sort_order", old: String(record.sortOrder), new: String(position))
+                ], reason: nil)
+        }
+
+        let rank = Dictionary(
+            uniqueKeysWithValues: order.enumerated().map { ("level-\($0.element.id!)", $0.offset) })
+        let queued = try tx.heatRecords().filter {
+            $0.stage == .main && $0.kind == .scheduled && $0.status == .queued
+                && $0.groupKey.hasPrefix("level-")
+        }
+        let slots = queued.map(\.sequence).sorted()
+        let reordered = queued.sorted {
+            (rank[$0.groupKey] ?? Int.max, $0.sequence, $0.id!)
+                < (rank[$1.groupKey] ?? Int.max, $1.sequence, $1.id!)
+        }
+        for (heat, slot) in zip(reordered, slots) where heat.sequence != slot {
+            try Self.resequence(heat, to: slot, in: tx)
         }
     }
 

@@ -44,6 +44,12 @@ public struct ExcludedEntry: Equatable, Sendable {
     public var reason: Reason
 }
 
+public struct PlanSummary: Equatable, Sendable {
+    public var totalHeats: Int
+    public var excluded: [ExcludedEntry]
+    public var overridden: [EntryID]
+}
+
 public struct HeatPlan: Equatable, Sendable {
     public var seed: UInt64
     public var groups: [PlanGroup]
@@ -55,6 +61,38 @@ public struct HeatPlan: Equatable, Sendable {
     public static func build(
         entries: [Entry], levels: [Level], settings: Settings, seed: UInt64
     ) throws -> HeatPlan {
+        let parts = try partition(entries: entries, levels: levels, settings: settings)
+        let members = parts.members
+        var groups: [PlanGroup] = []
+        var heats: [PlannedHeat] = []
+        for member in members where !member.entries.isEmpty {
+            let ids = member.entries.map(\.id)
+            let schedule = RotationSchedule.build(
+                carCount: ids.count, laneCount: settings.laneCount, seed: seed)
+            groups.append(PlanGroup(key: member.key, entries: ids, schedule: schedule))
+            for lineup in schedule.heats {
+                heats.append(
+                    PlannedHeat(
+                        groupKey: member.key, stage: .main, kind: .scheduled,
+                        sequence: heats.count + 1, counts: true,
+                        lanes: lineup.map { $0.map { ids[$0] } }))
+            }
+        }
+
+        return HeatPlan(
+            seed: seed, groups: groups, heats: heats, excluded: parts.excluded,
+            overridden: parts.overridden)
+    }
+
+    private struct Partition {
+        var members: [(key: String, entries: [Entry])]
+        var excluded: [ExcludedEntry]
+        var overridden: [EntryID]
+    }
+
+    private static func partition(entries: [Entry], levels: [Level], settings: Settings) throws
+        -> Partition
+    {
         try validate(laneCount: settings.laneCount)
         var seen = Set<EntryID>()
         for entry in entries where !seen.insert(entry.id).inserted {
@@ -114,26 +152,18 @@ public struct HeatPlan: Equatable, Sendable {
             }
         }
         members.append(("open", open))
-
-        var groups: [PlanGroup] = []
-        var heats: [PlannedHeat] = []
-        for member in members where !member.entries.isEmpty {
-            let ids = member.entries.map(\.id)
-            let schedule = RotationSchedule.build(
-                carCount: ids.count, laneCount: settings.laneCount, seed: seed)
-            groups.append(PlanGroup(key: member.key, entries: ids, schedule: schedule))
-            for lineup in schedule.heats {
-                heats.append(
-                    PlannedHeat(
-                        groupKey: member.key, stage: .main, kind: .scheduled,
-                        sequence: heats.count + 1, counts: true,
-                        lanes: lineup.map { $0.map { ids[$0] } }))
-            }
-        }
-
         excluded.sort { $0.entryID < $1.entryID }
-        return HeatPlan(
-            seed: seed, groups: groups, heats: heats, excluded: excluded, overridden: overridden)
+        return Partition(members: members, excluded: excluded, overridden: overridden)
+    }
+
+    public static func summarize(entries: [Entry], levels: [Level], settings: Settings) throws
+        -> PlanSummary
+    {
+        let parts = try partition(entries: entries, levels: levels, settings: settings)
+        return PlanSummary(
+            totalHeats: parts.members.filter { !$0.entries.isEmpty }
+                .reduce(0) { $0 + max($1.entries.count, settings.laneCount) },
+            excluded: parts.excluded, overridden: parts.overridden)
     }
 
     public static func canRebuild(heats: [Heat]) -> Bool {

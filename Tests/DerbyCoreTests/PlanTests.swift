@@ -358,3 +358,61 @@ private let roster: [Entry] = [
         #expect(heats.map(\.lanes) == [[nil, EntryID(8)]])
     }
 }
+
+@Suite struct HeatPlanSummaryTests {
+    private func cars(_ counts: [Int]) -> [Entry] {
+        var next: Int64 = 0
+        var entries: [Entry] = []
+        for (level, count) in counts.enumerated() {
+            for _ in 0..<count {
+                next += 1
+                entries.append(
+                    car(next, level: level == 3 ? nil : Int64(level + 1), class: level == 3 ? .open : .official))
+            }
+        }
+        entries.append(car(90, level: 1, checkedIn: false))
+        entries.append(car(91, level: 2, weight: nil, override: true))
+        entries.append(car(92, level: 3, withdrawn: true))
+        return entries
+    }
+
+    @Test(arguments: [Grouping.separate, .mixed], [2, 3, 4])
+    func summaryMatchesTheFullBuild(grouping: Grouping, lanes: Int) throws {
+        let shapes = [[0, 0, 0, 0], [1, 0, 0, 0], [5, 1, 0, 2], [3, 3, 3, 3], [0, 0, 0, 1]]
+        for counts in shapes {
+            let entries = cars(counts)
+            let s = settings(grouping, lanes: lanes)
+            let plan = try HeatPlan.build(entries: entries, levels: levels, settings: s, seed: 7)
+            let summary = try HeatPlan.summarize(entries: entries, levels: levels, settings: s)
+            #expect(summary.totalHeats == plan.heats.count, "\(counts)")
+            #expect(summary.excluded == plan.excluded, "\(counts)")
+            #expect(summary.overridden == plan.overridden, "\(counts)")
+        }
+    }
+
+    @Test func openClassOffIsExcludedLikeTheBuild() throws {
+        let entries = cars([2, 0, 0, 3])
+        let s = settings(.mixed, open: false)
+        let plan = try HeatPlan.build(entries: entries, levels: levels, settings: s, seed: 1)
+        let summary = try HeatPlan.summarize(entries: entries, levels: levels, settings: s)
+        #expect(summary.excluded == plan.excluded)
+        #expect(summary.totalHeats == plan.heats.count)
+    }
+
+    @Test func anUnsupportedLaneCountIsRefused() {
+        for lanes in [0, 1, 5] {
+            #expect(throws: PlanError.unsupportedLaneCount(lanes)) {
+                try HeatPlan.summarize(
+                    entries: [], levels: levels, settings: settings(.mixed, lanes: lanes))
+            }
+        }
+    }
+
+    @Test func duplicateEntryIDsAreRefusedLikeTheBuild() {
+        #expect(throws: PlanError.duplicateEntryID(EntryID(1))) {
+            try HeatPlan.summarize(
+                entries: [car(1, level: 1), car(1, level: 1)], levels: levels,
+                settings: settings(.mixed))
+        }
+    }
+}
