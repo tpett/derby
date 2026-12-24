@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 
 public enum BackupError: Error, Equatable {
     case snapshotExists(Timestamp)
@@ -7,8 +8,37 @@ public enum BackupError: Error, Equatable {
     case relativePath(String)
     case unsafeDestination(URL)
     case invalidAssetName(String)
-    case missingAsset(String)
+    case missingAsset(path: String)
     case assetMismatch(String)
+    case destinationBusy(URL)
+}
+
+extension BackupError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .snapshotExists: "A backup with that timestamp already exists."
+        case .invalidTimestamp: "The backup time is not valid."
+        case .restoreTargetExists(let url): "\(url.path) already exists, so nothing was restored."
+        case .relativePath(let path): "\"\(path)\" is not an absolute folder path."
+        case .unsafeDestination(let url):
+            "The backup folder \(url.path) is a link or not a folder, so it was not used."
+        case .invalidAssetName(let name): "\"\(name)\" is not a valid photo or logo file name."
+        case .missingAsset(let path):
+            "The file \(path) is missing and has never been backed up."
+        case .assetMismatch(let name):
+            "The backed-up copy of \(name) differs from the original, so it was not overwritten."
+        case .destinationBusy(let url): "Another backup to \(url.path) is already running."
+        }
+    }
+
+    public var recoverySuggestion: String? {
+        switch self {
+        case .missingAsset:
+            "Put the file back in the event folder, or remove its photo record, then back up again."
+        case .destinationBusy: "Wait for the other backup to finish and try again."
+        default: nil
+        }
+    }
 }
 
 public struct BackupDestination: Hashable, Sendable {
@@ -70,7 +100,20 @@ public struct BackupDestination: Hashable, Sendable {
         return url
     }
 
-    func removeStaleStagingFolders() throws {
+    func withLock<T>(wait: Bool, _ body: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent(Self.lockFileName).path
+        let descriptor = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(descriptor) }
+        if flock(descriptor, wait ? LOCK_EX : LOCK_EX | LOCK_NB) != 0 {
+            if errno == EWOULDBLOCK { throw BackupError.destinationBusy(folder) }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return try body()
+    }
+
+    func removeStaleStagingFolders(createdBefore start: Date) throws {
         let fm = FileManager.default
         for name in try fm.contentsOfDirectory(atPath: snapshotsFolder.path)
         where name.hasPrefix(Self.stagingPrefix)
@@ -78,12 +121,15 @@ public struct BackupDestination: Hashable, Sendable {
         {
             let url = snapshotsFolder.appendingPathComponent(name, isDirectory: true)
             guard Self.isRealDirectory(url),
+                let created = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                created <= start,
                 fm.fileExists(atPath: url.appendingPathComponent(Self.stagingMarker).path)
             else { continue }
             try fm.removeItem(at: url)
         }
     }
 
+    static let lockFileName = ".derby-backup.lock"
     static let snapshotPrefix = "backup-"
     static let snapshotSuffix = ".derby"
     static let stagingPrefix = ".staging-"
@@ -153,27 +199,39 @@ public struct BackupSnapshot: Hashable, Sendable {
     public let folder: URL
     public let destination: BackupDestination
 
-    /// Rebuilds a full event folder: the snapshot database plus every photo and branding asset
-    /// held by the destination, so recovery needs nothing from the source laptop.
+    /// Rebuilds a full event folder from the database and exactly the photo and branding files the
+    /// snapshot references, so recovery needs nothing from the source laptop. Every referenced
+    /// file is checked before anything is written.
     public func restore(to target: URL) throws {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: target.path) else {
             throw BackupError.restoreTargetExists(target)
         }
+        let database = folder.appendingPathComponent(EventStore.databaseFileName)
+        let references = try BackupAssets.references(inSnapshotAt: database)
+        let photos = try references.photos.map {
+            try BackupAssets.validatedSource(named: $0, in: destination.photosFolder)
+        }
+        let branding = try references.branding.map {
+            try BackupAssets.validatedSource(named: $0, in: destination.brandingFolder)
+        }
+
         let parent = target.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
         let staging = parent.appendingPathComponent(".restoring-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         do {
             try fm.copyItem(
-                at: folder.appendingPathComponent(EventStore.databaseFileName),
-                to: staging.appendingPathComponent(EventStore.databaseFileName))
-            try fm.copyAllFiles(
-                from: destination.photosFolder,
-                to: staging.appendingPathComponent(EventStore.photosFolderName, isDirectory: true))
-            try fm.copyAllFiles(
-                from: destination.brandingFolder,
-                to: staging.appendingPathComponent(EventStore.brandingFolderName, isDirectory: true))
+                at: database, to: staging.appendingPathComponent(EventStore.databaseFileName))
+            for (folderName, files) in [
+                (EventStore.photosFolderName, photos), (EventStore.brandingFolderName, branding),
+            ] {
+                let folder = staging.appendingPathComponent(folderName, isDirectory: true)
+                try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+                for file in files {
+                    try fm.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+                }
+            }
             try fm.moveItem(at: staging, to: target)
         } catch {
             try? fm.removeItem(at: staging)
@@ -187,35 +245,60 @@ public struct BackupReport: Hashable, Sendable {
     public let pruned: [Timestamp]
 }
 
-extension FileManager {
-    fileprivate func copyAllFiles(from source: URL, to target: URL) throws {
-        try createDirectory(at: target, withIntermediateDirectories: true)
-        for name in try contentsOfDirectory(atPath: source.path) {
-            let entry = source.appendingPathComponent(name)
-            guard BackupDestination.isRegularFile(entry), !name.hasPrefix(".") else { continue }
-            try copyItem(at: entry, to: target.appendingPathComponent(name))
-        }
-    }
-
-    /// Copies one immutable asset into `target` unless it is already there; a same-named file of a
-    /// different size is a conflict. The copy lands under a temporary name and is size-checked
-    /// before it takes its final name.
-    func copyImmutableAsset(named name: String, from source: URL, to target: URL) throws {
+enum BackupAssets {
+    static func validName(_ name: String) throws {
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
             throw BackupError.invalidAssetName(name)
         }
+    }
+
+    static func validatedSource(named name: String, in folder: URL) throws -> URL {
+        try validName(name)
+        let url = folder.appendingPathComponent(name)
+        guard BackupDestination.isRegularFile(url) else { throw BackupError.missingAsset(path: url.path) }
+        return url
+    }
+
+    static func references(inSnapshotAt file: URL) throws -> (photos: [String], branding: [String]) {
+        var configuration = Configuration()
+        configuration.readonly = true
+        let queue = try DatabaseQueue(path: file.path, configuration: configuration)
+        defer { try? queue.close() }
+        return try queue.read { db in
+            let photos = try String.fetchAll(
+                db,
+                sql: """
+                    SELECT original_file FROM photo
+                    UNION SELECT crop_file FROM photo WHERE crop_file IS NOT NULL
+                    ORDER BY 1
+                    """)
+            let branding = try String.fetchAll(
+                db, sql: "SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
+            return (photos, branding)
+        }
+    }
+}
+
+extension FileManager {
+    /// Copies one immutable asset into `target` unless a valid copy is already there. The source
+    /// is needed only when copying; a same-named destination file of another size is a conflict.
+    /// The copy lands under a temporary name and is size-checked before it takes its final name.
+    func copyImmutableAsset(named name: String, from source: URL, to target: URL) throws {
+        try BackupAssets.validName(name)
         let origin = source.appendingPathComponent(name)
-        guard BackupDestination.isRegularFile(origin),
-            let size = try origin.resourceValues(forKeys: [.fileSizeKey]).fileSize
-        else { throw BackupError.missingAsset(name) }
+        let sourceSize =
+            BackupDestination.isRegularFile(origin)
+            ? try origin.resourceValues(forKeys: [.fileSizeKey]).fileSize : nil
 
         let final = target.appendingPathComponent(name)
         if fileExists(atPath: final.path) || BackupDestination.isSymbolicLink(final) {
             guard BackupDestination.isRegularFile(final),
-                try final.resourceValues(forKeys: [.fileSizeKey]).fileSize == size
+                let existing = try final.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                sourceSize == nil || sourceSize == existing
             else { throw BackupError.assetMismatch(name) }
             return
         }
+        guard let size = sourceSize else { throw BackupError.missingAsset(path: origin.path) }
         let temporary = target.appendingPathComponent(".copying-\(UUID().uuidString)")
         do {
             try copyItem(at: origin, to: temporary)

@@ -1,6 +1,11 @@
 import Foundation
 import GRDB
 
+struct BackupHooks {
+    var afterSnapshot: () throws -> Void = {}
+    var beforePublish: (URL) throws -> Void = { _ in }
+}
+
 extension EventStore {
     /// Snapshots the database with `VACUUM INTO`, copies exactly the photo and branding files that
     /// snapshot references, publishes it, then prunes what retention no longer keeps.
@@ -9,20 +14,31 @@ extension EventStore {
         to destination: BackupDestination, at timestamp: Timestamp,
         retention: RetentionPolicy = .standard
     ) throws -> BackupReport {
-        try backup(to: destination, at: timestamp, retention: retention, afterSnapshot: {})
+        try performBackup(to: destination, at: timestamp, retention: retention)
     }
 
     @discardableResult
-    func backup(
+    func performBackup(
         to destination: BackupDestination, at timestamp: Timestamp,
-        retention: RetentionPolicy = .standard, afterSnapshot: () throws -> Void
+        retention: RetentionPolicy = .standard, waitForLock: Bool = true,
+        hooks: BackupHooks = BackupHooks()
     ) throws -> BackupReport {
         guard timestamp.microsecondsSinceEpoch >= 0 else {
             throw BackupError.invalidTimestamp(timestamp)
         }
+        return try destination.withLock(wait: waitForLock) {
+            try backupLocked(to: destination, at: timestamp, retention: retention, hooks: hooks)
+        }
+    }
+
+    private func backupLocked(
+        to destination: BackupDestination, at timestamp: Timestamp, retention: RetentionPolicy,
+        hooks: BackupHooks
+    ) throws -> BackupReport {
         let fm = FileManager.default
+        let start = Date()
         try destination.prepare()
-        try destination.removeStaleStagingFolders()
+        try destination.removeStaleStagingFolders(createdBefore: start)
 
         let final = destination.snapshotsFolder.appendingPathComponent(
             BackupDestination.snapshotName(timestamp), isDirectory: true)
@@ -36,9 +52,9 @@ extension EventStore {
             try database.writeWithoutTransaction { db in
                 try db.execute(sql: "VACUUM INTO ?", arguments: [databaseFile.path])
             }
-            try afterSnapshot()
+            try hooks.afterSnapshot()
 
-            let references = try Self.assetReferences(inSnapshotAt: databaseFile)
+            let references = try BackupAssets.references(inSnapshotAt: databaseFile)
             for name in references.photos {
                 try fm.copyImmutableAsset(
                     named: name, from: photosFolder, to: destination.photosFolder)
@@ -49,12 +65,13 @@ extension EventStore {
             }
 
             try BackupDestination.writeMarker(timestamp, in: staging)
-            try fm.removeItem(at: staging.appendingPathComponent(BackupDestination.stagingMarker))
+            try hooks.beforePublish(staging)
             try fm.moveItem(at: staging, to: final)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
         }
+        try fm.removeItem(at: final.appendingPathComponent(BackupDestination.stagingMarker))
 
         let snapshots = try destination.snapshots()
         var keep = retention.keep(snapshots.map(\.timestamp), now: timestamp)
@@ -77,26 +94,5 @@ extension EventStore {
             folder: snapshot.folder, database: database,
             photosFolder: snapshot.destination.photosFolder,
             brandingFolder: snapshot.destination.brandingFolder)
-    }
-
-    private static func assetReferences(inSnapshotAt file: URL) throws -> (
-        photos: [String], branding: [String]
-    ) {
-        var configuration = Configuration()
-        configuration.readonly = true
-        let queue = try DatabaseQueue(path: file.path, configuration: configuration)
-        defer { try? queue.close() }
-        return try queue.read { db in
-            let photos = try String.fetchAll(
-                db,
-                sql: """
-                    SELECT original_file FROM photo
-                    UNION SELECT crop_file FROM photo WHERE crop_file IS NOT NULL
-                    ORDER BY 1
-                    """)
-            let branding = try String.fetchAll(
-                db, sql: "SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
-            return (photos, branding)
-        }
     }
 }
