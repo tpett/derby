@@ -35,3 +35,18 @@ struct EngineTimerArmBoundaryTests {
         }
     }
 }
+
+@MainActor
+@Suite("EngineTimerArmBoundaryLimit")
+struct EngineTimerArmBoundaryLimitTests {
+    @Test func aResendThatReachesTheEngineAfterArmingBecomesAPendingResult() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged)
+            try await rig.engine.armTimer(heat: seeded.heat)
+            try rig.h.setHeatStatus(seeded.heat, .armed)
+            rig.timer.emit(.result(staleResult))
+            #expect(await until { (try? rig.h.runs(heat: seeded.heat).count) == 4 })
+            #expect(rig.warnings.isEmpty)
+        }
+    }
+}

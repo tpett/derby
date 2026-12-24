@@ -114,18 +114,37 @@ struct EngineTimerSettingsTests {
         }
     }
 
-    @Test func aResultIsNotSavedWhileTheStoredSettingsAreInvalid() async throws {
+    @Test func aResultIsStillSavedWithIdentityMappingWhileTheStoredSettingsAreInvalid() async throws {
         try await withTimerRig { rig in
             let seeded = try rig.h.addHeat(status: .armed)
-            try rig.h.storeTimerSettings(#"{"sensors":[1,1,3,4]}"#)
+            try rig.h.storeTimerSettings(#"{"sensors":[2,2,3,4]}"#)
             rig.engine.handleTimerEvent(.result(laneResults([1: 3_100_000, 2: 3_200_000])))
             let runs = try rig.h.runs(heat: seeded.heat)
-            #expect(runs.isEmpty)
+            #expect(runs.map(\.timeUs) == [3_100_000, 3_200_000, nil, nil])
+            #expect(runs.map(\.lane) == [1, 2, 3, 4])
             #expect(rig.warnings.count == 1)
-            guard case .storeFailure = rig.warnings.first else {
-                Issue.record("expected a store failure notice")
-                return
-            }
+        }
+    }
+
+    @Test func armingStillWorksWithIdentityMappingWhileTheStoredSettingsAreInvalid() async throws {
+        try await withTimerRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged, lanes: [1, 2])
+            try rig.h.storeTimerSettings("not json")
+            await rig.adapter.clearCalls()
+            try await rig.engine.armTimer(heat: seeded.heat)
+            #expect(await rig.adapter.calls == [.reset, .arm([1, 2])])
+            #expect(rig.warnings.count == 1)
+        }
+    }
+
+    @Test func theDefaultTimeoutAppliesWhileTheStoredSettingsAreInvalid() async throws {
+        try await withTimerRig { rig in
+            let seeded = try rig.h.addHeat(status: .armed)
+            try rig.h.storeTimerSettings(#"{"resultTimeoutSeconds":0}"#)
+            rig.engine.handleTimerEvent(.gateOpened)
+            #expect(rig.scheduler.pendingDelays == [30])
+            await rig.scheduler.advance(seconds: 30)
+            #expect(rig.engine.timerState.noResultHeat == seeded.heat)
         }
     }
 

@@ -63,8 +63,9 @@ struct EngineTimerLifecycleTests {
             advancing = Task { await scheduler.advance(seconds: 2) }
             #expect(await until { timer.calls.filter { $0 == .connect }.count == 2 })
         }
-        await flush()
+        #expect(await until { timer.eventsTerminated })
         #expect(weakEngine.engine == nil)
+        #expect(scheduler.cancelCount > 0)
         latch.open()
         await advancing?.value
     }
