@@ -345,3 +345,21 @@ struct DisplayStandingsPagingTests {
         #expect(s.standingsPage(at: sec(28), settings: Settings(), standingsRows: 25) == 1)
     }
 }
+
+struct DisplayTieAwarePagingTests {
+    private let tiedAtTheCut = Array(repeating: 1, count: 11)
+
+    @Test func standingsStayForAFullPassOverTheTiedRows() {
+        var s = accepted(settings: settings(standings: 15, topN: 1))
+        s.advance(to: sec(120), settings: settings(standings: 15, topN: 1), standingsPlaces: tiedAtTheCut)
+        #expect(s.scene == .standings(.allLevels))
+        #expect(s.nextChange(settings: settings(standings: 15, topN: 1), standingsPlaces: tiedAtTheCut) == sec(136))
+    }
+
+    @Test func pageFollowsTheTieAwareCount() {
+        var s = accepted(settings: settings(standings: 15, topN: 1))
+        s.advance(to: sec(120), settings: settings(standings: 15, topN: 1), standingsPlaces: tiedAtTheCut)
+        #expect(s.standingsPage(at: sec(128), settings: settings(topN: 1), standingsPlaces: tiedAtTheCut) == 1)
+        #expect(s.standingsPage(at: sec(136), settings: settings(topN: 1), standingsPlaces: tiedAtTheCut) == 0)
+    }
+}
