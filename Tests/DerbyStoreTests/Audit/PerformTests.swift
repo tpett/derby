@@ -88,10 +88,14 @@ struct PerformTests {
                     throw Boom()
                 }
             }
-            try store.database.read { db in
-                #expect(try LevelRecord.filter(Column("name") == "L0").fetchCount(db) == 0)
-                #expect(try AuditEntryRecord.fetchCount(db) == 0)
+            let (levels, audits) = try store.database.read { db in
+                (
+                    try LevelRecord.filter(Column("name") == "L0").fetchCount(db),
+                    try AuditEntryRecord.fetchCount(db)
+                )
             }
+            #expect(levels == 0)
+            #expect(audits == 0)
         }
     }
 
@@ -105,10 +109,11 @@ struct PerformTests {
                     try tx.db.execute(sql: "INSERT INTO no_such_table DEFAULT VALUES")
                 }
             }
-            try store.database.read { db in
-                #expect(try LevelRecord.fetchCount(db) == levelCount)
-                #expect(try AuditEntryRecord.fetchCount(db) == 0)
+            let (levels, audits) = try store.database.read { db in
+                (try LevelRecord.fetchCount(db), try AuditEntryRecord.fetchCount(db))
             }
+            #expect(levels == levelCount)
+            #expect(audits == 0)
         }
     }
 
@@ -127,13 +132,15 @@ struct PerformTests {
     @Test func commandThatChangesNothingWritesNoAuditRow() throws {
         try withStore { store in
             try store.perform("noop", at: at(1)) { _ in }
-            #expect(try store.database.read { try AuditEntryRecord.fetchCount($0) } == 0)
+            let count = try store.database.read { try AuditEntryRecord.fetchCount($0) }
+            #expect(count == 0)
         }
     }
 
     @Test func returnsTheBodyResult() throws {
         try withStore { store in
-            #expect(try store.perform("noop", at: at(1)) { _ in 7 } == 7)
+            let result = try store.perform("noop", at: at(1)) { _ in 7 }
+            #expect(result == 7)
         }
     }
 }

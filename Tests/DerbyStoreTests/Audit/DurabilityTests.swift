@@ -4,13 +4,14 @@ import Testing
 
 @testable import DerbyStore
 
+private final class TestBundleToken {}
+
 struct DurabilityTests {
     private static let rowsPerCommand = 2
     private static let acknowledgedBeforeKill = 25
 
     private static func writerExecutable() throws -> URL {
-        let bundle = try #require(Bundle.allBundles.first { $0.bundleURL.pathExtension == "xctest" })
-        let url = bundle.bundleURL.deletingLastPathComponent()
+        let url = Bundle(for: TestBundleToken.self).bundleURL.deletingLastPathComponent()
             .appendingPathComponent("DerbyAuditWriter")
         try #require(FileManager.default.isExecutableFile(atPath: url.path))
         return url
