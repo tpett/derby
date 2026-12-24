@@ -27,6 +27,7 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var display: DisplayStateSnapshot
     public var settings: Settings
     public var levels: [Level]
+    public var roster: [Entry]
     /// True once any accepted run exists.
     public var racingStarted: Bool
 
@@ -46,7 +47,20 @@ public struct EngineSnapshot: Sendable, Equatable {
                     id: $0.id.map(LevelID.init), name: $0.name, sortOrder: $0.sortOrder,
                     enabled: $0.enabled)
             },
+            roster: state.entries.map(Entry.init(record:)),
             racingStarted: state.hasAcceptedRun)
+    }
+}
+
+extension Entry {
+    init(record: EntryRecord) {
+        self.init(
+            id: EntryID(record.id!), racerName: record.racerName, carName: record.carName,
+            carNumber: record.carNumber, levelID: record.levelID, class: record.class,
+            bodyType: record.bodyType, checkedIn: record.checkedIn, weight: record.weight,
+            inspection: record.inspection, overrideReady: record.overrideReady,
+            withdrawnAt: record.withdrawnAt?.date, removedAt: record.removedAt?.date,
+            removedReason: record.removedReason)
     }
 }
 

@@ -51,7 +51,7 @@ struct EngineRosterSnapshotTests {
     @Test func everySuccessfulCommandUpdatesTheRoster() async throws {
         try await withEngine { h in
             let id = try h.engine.addEntry(details(), carNumber: 1)
-            func entry() -> Entry { h.engine.snapshot.roster.first { $0.id == id }! }
+            @MainActor func entry() -> Entry { h.engine.snapshot.roster.first { $0.id == id }! }
 
             try h.engine.editEntry(id, details(racer: "Renamed"), carNumber: 2)
             #expect(entry().racerName == "Renamed")

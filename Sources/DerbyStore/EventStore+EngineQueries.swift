@@ -6,6 +6,7 @@ public struct EngineState: Sendable {
     public var settings: SettingsRecord
     public var display: DisplayStateRecord
     public var levels: [LevelRecord]
+    public var entries: [EntryRecord]
     public var hasAcceptedRun: Bool
 }
 
@@ -19,6 +20,7 @@ extension EventStore {
             return EngineState(
                 event: event, settings: settings, display: display,
                 levels: try LevelRecord.order(Column("sort_order"), Column("id")).fetchAll(db),
+                entries: try EntryRecord.order(Column("id")).fetchAll(db),
                 hasAcceptedRun: try RunRecord.filter(Column("accepted_at") != nil).fetchCount(db)
                     > 0)
         }
