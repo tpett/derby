@@ -33,21 +33,34 @@ final class TimerSession {
     }
 }
 
-/// Timer commands that suspend on the adapter run one at a time, in the order they were issued.
 @MainActor
 final class TimerCommandGate {
     private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var nextID = 0
+    private var waiters: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
 
-    func run<T>(_ body: () async throws -> T) async rethrows -> T {
+    func run<T>(_ body: () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
         if busy {
-            await withCheckedContinuation { waiters.append($0) }
+            let id = nextID
+            nextID += 1
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+            } onCancel: {
+                Task { @MainActor in self.cancelWaiter(id) }
+            }
         } else {
             busy = true
         }
         defer {
-            if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+            if waiters.isEmpty { busy = false } else { waiters.removeFirst().continuation.resume() }
         }
+        try Task.checkCancellation()
         return try await body()
+    }
+
+    private func cancelWaiter(_ id: Int) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
     }
 }

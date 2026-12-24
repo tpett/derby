@@ -15,6 +15,8 @@ public enum TimerWarning: Equatable, Sendable {
     case timeInEmptyLane(lane: Int, timeUs: Int)
     case unmappedSensor(Int)
     case storeFailure(String)
+    /// The stored timer settings are unreadable; the identity lane mapping and default timeout apply until they are edited.
+    case invalidTimerSettings
 }
 
 public struct TimerNotice: Equatable, Sendable {

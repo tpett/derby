@@ -42,6 +42,7 @@ Manual entry is not an adapter. The operator can type times on Race Control at a
 
 - Staging and arming are separate steps. Arming calls `reset()`, then `arm(lanes:)`.
 - Results arrive unprompted after the gate opens.
+- The engine discards results that reach it before arming completes, but only those the adapter had already delivered when `reset()` and `arm(lanes:)` returned. A timer that resends its previous result later than that is indistinguishable from a real one: it becomes the pending result of the Armed heat, the operator sees it before accepting, and can re-run. Closing this needs an acknowledged arm in the real protocol.
 - Results that arrive before the current heat is armed are discarded, so a late resend from the previous heat cannot land on the next one. They are logged and shown as a warning.
 - A result for a heat that is not Armed or Running is logged and shown as a warning. It is never applied.
 - A missing lane arrives blank for the operator to fill, mark DNF or re-run. A time in an empty lane is flagged.

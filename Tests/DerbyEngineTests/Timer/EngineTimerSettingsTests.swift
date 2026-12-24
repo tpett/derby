@@ -122,7 +122,7 @@ struct EngineTimerSettingsTests {
             let runs = try rig.h.runs(heat: seeded.heat)
             #expect(runs.map(\.timeUs) == [3_100_000, 3_200_000, nil, nil])
             #expect(runs.map(\.lane) == [1, 2, 3, 4])
-            #expect(rig.warnings.count == 1)
+            #expect(rig.warnings == [.invalidTimerSettings])
         }
     }
 
@@ -133,7 +133,7 @@ struct EngineTimerSettingsTests {
             await rig.adapter.clearCalls()
             try await rig.engine.armTimer(heat: seeded.heat)
             #expect(await rig.adapter.calls == [.reset, .arm([1, 2])])
-            #expect(rig.warnings.count == 1)
+            #expect(rig.warnings == [.invalidTimerSettings])
         }
     }
 
@@ -142,6 +142,7 @@ struct EngineTimerSettingsTests {
             let seeded = try rig.h.addHeat(status: .armed)
             try rig.h.storeTimerSettings(#"{"resultTimeoutSeconds":0}"#)
             rig.engine.handleTimerEvent(.gateOpened)
+            #expect(rig.warnings == [.invalidTimerSettings])
             #expect(rig.scheduler.pendingDelays == [30])
             await rig.scheduler.advance(seconds: 30)
             #expect(rig.engine.timerState.noResultHeat == seeded.heat)

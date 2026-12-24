@@ -65,7 +65,7 @@ extension RaceEngine {
                 throw EngineError.heatNotFound(heatID)
             }
             guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
-            let mapping = try currentLaneMapping()
+            let mapping = currentLaneMapping()
             let sensors = Set(
                 try store.occupiedHeatLanes(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
             stopTestRun()
@@ -162,7 +162,7 @@ extension RaceEngine {
         }
     }
 
-    /// Hops through the main queue, behind any pump resumption already queued, until the pump is idle.
+    /// Best effort: waits for the pump to handle events already delivered to it, not ones the adapter has yet to deliver.
     func drainTimerEvents() async {
         guard let session = timerSession else { return }
         var quiet = 0
@@ -231,7 +231,7 @@ extension RaceEngine {
         }
         switch outcome {
         case .opened(let heat, let seconds, let settingsFault):
-            if settingsFault { note(.storeFailure(String(describing: EngineError.invalidTimerSettings))) }
+            if settingsFault { note(.invalidTimerSettings) }
             scheduleResultTimeout(session, heat: heat, seconds: seconds)
         case .alreadyRunning: break
         case .refused(let warnings): warnings.forEach(note)
@@ -241,7 +241,8 @@ extension RaceEngine {
     private func handleResult(_ lanes: [DerbyTimer.LaneResult], _ session: TimerSession) throws {
         let outcome = try execute("timer-result") { tx -> TimerResultOutcome in
             let settings = try tx.settingsRecord()
-            let mapping = try TimerSettings.decode(settings.timerSettings)
+            let stored = try? TimerSettings.decode(settings.timerSettings)
+            let mapping = (stored ?? TimerSettings())
                 .laneMapping(laneCount: settings.settings.laneCount)
             let records = try tx.activeHeatRecords()
             let target = records.first
@@ -263,7 +264,8 @@ extension RaceEngine {
                     timeUs: row.timeUs, outcome: .finished, source: .timer, acceptedAt: nil)
                 try tx.insert(&run)
             }
-            return .applied(heat: target.id!, flags: mapped.flags)
+            return .applied(
+                heat: target.id!, flags: (stored == nil ? [.invalidTimerSettings] : []) + mapped.flags)
         }
         switch outcome {
         case .applied(_, let flags):
@@ -307,12 +309,7 @@ extension RaceEngine {
     }
 
     private func resultTimeoutSeconds() -> Int {
-        do {
-            return try timerSettings().resultTimeoutSeconds
-        } catch {
-            note(.storeFailure(String(describing: error)))
-            return TimerSettings.defaultResultTimeoutSeconds
-        }
+        effectiveTimerSettings().resultTimeoutSeconds
     }
 
     private func scheduleReconnect(_ session: TimerSession) {
@@ -321,10 +318,10 @@ extension RaceEngine {
         let generation = session.retryGeneration
         session.retry = session.scheduler.schedule(afterSeconds: Self.reconnectDelaySeconds) {
             [weak self, weak session] in
-            guard let session, self?.timerSession === session else { return }
+            guard let adapter = session?.adapter, self?.timerSession === session else { return }
             var failed = false
-            do { try await session.adapter.connect() } catch { failed = true }
-            guard let self, self.timerSession === session else { return }
+            do { try await adapter.connect() } catch { failed = true }
+            guard let self, let session, self.timerSession === session else { return }
             if failed {
                 self.scheduleReconnect(session)
             } else if session.retryGeneration == generation {
@@ -362,14 +359,29 @@ extension RaceEngine {
         return session
     }
 
-    private func currentLaneMapping() throws -> TimerLaneMapping {
-        try timerSettings().laneMapping(laneCount: snapshot.settings.laneCount)
+    private func currentLaneMapping() -> TimerLaneMapping {
+        effectiveTimerSettings().laneMapping(laneCount: snapshot.settings.laneCount)
+    }
+
+    private func effectiveTimerSettings() -> TimerSettings {
+        do {
+            return try timerSettings()
+        } catch EngineError.invalidTimerSettings {
+            note(.invalidTimerSettings)
+        } catch {
+            note(.storeFailure(String(describing: error)))
+        }
+        return TimerSettings()
     }
 
     private func resetAndArm(_ session: TimerSession, sensors: Set<Int>) async throws {
         do {
+            try Task.checkCancellation()
             try await session.adapter.reset()
+            try Task.checkCancellation()
             try await session.adapter.arm(lanes: sensors)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw EngineError.timerCommandFailed(String(describing: error))
         }
