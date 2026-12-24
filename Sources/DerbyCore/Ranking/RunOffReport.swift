@@ -1,29 +1,20 @@
-public enum TieReason: Sendable, Hashable {
-    /// The tied place is at or inside the awards.
-    case award
-    /// The tie spans the champion race's finalist cut.
-    case finalistCut
-}
-
 /// Cars sharing a place that a run-off must settle, with the state of any run-off for them.
 public struct RunOffTie: Sendable, Hashable {
     public var group: RankingGroup
     public var place: Int
     public var entries: [EntryID]
-    public var reasons: [TieReason]
     /// A run-off built for exactly these cars that still lacks an accepted result.
     public var openRound: RunOffRound?
     /// Run-offs for exactly these cars that were raced and left them tied.
     public var racedRounds: Int
 
     public init(
-        group: RankingGroup, place: Int, entries: [EntryID], reasons: [TieReason],
+        group: RankingGroup, place: Int, entries: [EntryID],
         openRound: RunOffRound? = nil, racedRounds: Int = 0
     ) {
         self.group = group
         self.place = place
         self.entries = entries
-        self.reasons = reasons
         self.openRound = openRound
         self.racedRounds = racedRounds
     }
@@ -66,7 +57,7 @@ public struct RunOffReport: Sendable, Hashable {
                 group: group, entries: entries, runs: runs, heats: heats, runOffs: rounds,
                 settings: settings)
             matched.formUnion(standings.matchedRunOffs)
-            ties += listedTies(standings, settings: settings)
+            ties += listedTies(standings)
         }
 
         let reports = rounds.map {
@@ -97,28 +88,10 @@ public struct RunOffReport: Sendable, Hashable {
         return ordered.count > 1 ? .settled : .tiedAgain
     }
 
-    private static func listedTies(_ standings: Standings, settings: Settings) -> [RunOffTie] {
-        var found: [[EntryID]: RunOffTie] = [:]
-        var order: [[EntryID]] = []
-        func add(_ place: Int, _ cars: [EntryID], _ reason: TieReason) {
-            let key = cars.sorted()
-            if found[key] == nil {
-                found[key] = RunOffTie(
-                    group: standings.group, place: place, entries: key, reasons: [])
-                order.append(key)
-            }
-            found[key]!.reasons.append(reason)
+    private static func listedTies(_ standings: Standings) -> [RunOffTie] {
+        standings.awardTies.map {
+            RunOffTie(group: standings.group, place: $0.place, entries: $0.entries.sorted())
         }
-        for tie in standings.awardTies { add(tie.place, tie.entries, .award) }
-
-        if settings.championEnabled, case .level = standings.group {
-            let cut = settings.finalistsPerLevel
-            let settled = standings.rows.filter { !$0.isProvisional }
-            for (place, rows) in Dictionary(grouping: settled, by: \.place)
-            where rows.count > 1 && place <= cut && place + rows.count - 1 > cut {
-                add(place, rows.map(\.entry), .finalistCut)
-            }
-        }
-        return order.map { found[$0]! }.sorted { ($0.place, $0.entries[0]) < ($1.place, $1.entries[0]) }
+        .sorted { ($0.place, $0.entries[0]) < ($1.place, $1.entries[0]) }
     }
 }

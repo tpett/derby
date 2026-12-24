@@ -17,9 +17,6 @@ public struct RunOffBuild: Sendable, Equatable {
 }
 
 extension RaceEngine {
-    /// Queues the run-off heats for one tie from `snapshot.runOffs.ties`, in one transaction. The
-    /// tie is checked again against the stored state, so a tie that changed since it was listed
-    /// is refused. A round that settles nothing is raced again by building another.
     @discardableResult
     public func buildRunOff(
         for tie: RunOffTie, lanes: RunOffLanes = .randomDraw(seed: nil)
