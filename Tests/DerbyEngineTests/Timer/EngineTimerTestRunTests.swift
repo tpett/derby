@@ -1,6 +1,5 @@
 import DerbyCore
 import DerbyTimer
-import GRDB
 import Testing
 
 @testable import DerbyEngine
@@ -39,13 +38,7 @@ struct EngineTimerTestRunTests {
             #expect(shown.allSatisfy { ($0.time ?? 0) > 0 })
             #expect(rig.warnings.isEmpty)
             #expect(try rig.h.auditRows().count == auditBefore)
-            let (heats, runs) = try rig.h.store.database.read { db in
-                (
-                    try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM heat")!,
-                    try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM run")!
-                )
-            }
-            #expect(heats == 0 && runs == 0)
+            #expect(try rig.h.rowCount("heat") == 0 && rig.h.rowCount("run") == 0)
         }
     }
 

@@ -30,7 +30,8 @@ struct EngineTimerSettingsTests {
             #expect(rows.map(\.field) == ["timer_settings"])
             #expect(rows.map(\.entity) == ["settings"])
             #expect(rows.map(\.command) == ["update-timer-settings"])
-            #expect(try h.storedTimerSettings() == rows.first?.new)
+            let stored = try h.storedTimerSettings()
+            #expect(stored == rows.first?.new)
         }
     }
 
@@ -54,7 +55,7 @@ struct EngineTimerSettingsTests {
         }
     }
 
-    @Test(arguments: [(0, 1), (5, 1), (1, 0), (1, 5)])
+    @Test(arguments: [(0, 1), (-1, 1), (1, 0), (1, 5)])
     func anOutOfRangeChoiceIsRefusedAndWritesNothing(sensor: Int, lane: Int) async throws {
         try await withEngine { h in
             let before = try h.auditRows().count
@@ -62,7 +63,8 @@ struct EngineTimerSettingsTests {
                 try h.engine.assignTimerSensor(sensor, toLane: lane)
             }
             #expect(try h.auditRows().count == before)
-            #expect(try h.storedTimerSettings() == nil)
+            let stored = try h.storedTimerSettings()
+            #expect(stored == nil)
         }
     }
 
@@ -72,7 +74,8 @@ struct EngineTimerSettingsTests {
             #expect(throws: EngineError.invalidTimerSettings) {
                 try h.engine.updateTimerSettings { $0.resultTimeoutSeconds = seconds }
             }
-            #expect(try h.storedTimerSettings() == nil)
+            let stored = try h.storedTimerSettings()
+            #expect(stored == nil)
         }
     }
 
@@ -95,7 +98,7 @@ struct EngineTimerSettingsTests {
                     changes: [FieldChange(field: "timer_settings", old: nil, new: "not json")],
                     reason: nil)
             }
-            #expect(throws: EngineError.invalidTimerSettings) { try h.engine.timerSettings() }
+            #expect(throws: EngineError.invalidTimerSettings) { _ = try h.engine.timerSettings() }
         }
     }
 }

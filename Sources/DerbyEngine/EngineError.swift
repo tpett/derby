@@ -27,4 +27,12 @@ public enum EngineError: Error, Equatable, Sendable {
     case openClassDisabled
     case invalidWeight
     case overrideReasonRequired
+    case timerNotAttached
+    case timerCommandFailed(String)
+    case invalidTimerSettings
+    case heatNotFound(Int64)
+    case heatNotArmable(HeatStatus)
+    case testRunBlocked(heat: Int64)
+    case noRunningHeat
+    case forceEndUnavailable
 }

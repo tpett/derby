@@ -105,12 +105,13 @@ extension EngineHarness {
     ) throws -> (heat: Int64, entries: [Int: Int64]) {
         var entries: [Int: Int64] = [:]
         for lane in lanes { entries[lane] = try addEntry(number: 100 + lane) }
+        let cars = entries
         let heat = try store.perform("seed-heat", at: at(1)) { tx in
             var heat = HeatRecord(
                 stage: stage, groupKey: "all", sequence: 1, kind: .scheduled, counts: true,
                 status: status, scheduleID: nil)
             let id = try tx.insert(&heat)
-            for (lane, entry) in entries {
+            for (lane, entry) in cars {
                 var row = HeatLaneRecord(heatID: id, lane: lane, entryID: entry)
                 try tx.insert(&row)
             }
@@ -149,6 +150,10 @@ extension EngineHarness {
 
     func timerLogRows() throws -> [TimerLogRecord] {
         try store.database.read { try TimerLogRecord.order(Column("id")).fetchAll($0) }
+    }
+
+    func rowCount(_ table: String) throws -> Int {
+        try store.database.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM \(table)")! }
     }
 
     func storedTimerSettings() throws -> String? { try settingsRecord().timerSettings }

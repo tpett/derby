@@ -35,7 +35,8 @@ struct EngineTimerLogTests {
     @Test func anEmptyChunkIsStillLogged() async throws {
         try await withTimerRig { rig in
             rig.engine.handleTimerEvent(.raw(direction: .inbound, bytes: Data()))
-            #expect(try rig.h.timerLogRows().map(\.bytes) == [Data()])
+            let rows = try rig.h.timerLogRows()
+            #expect(rows.map(\.bytes) == [Data()])
         }
     }
 
@@ -64,7 +65,8 @@ struct EngineTimerLogTests {
         try await withTimerRig { rig in
             await rig.engine.detachTimer()
             rig.engine.handleTimerEvent(.raw(direction: .inbound, bytes: Data([1])))
-            #expect(try rig.h.timerLogRows().isEmpty)
+            let rows = try rig.h.timerLogRows()
+            #expect(rows.isEmpty)
         }
     }
 }
