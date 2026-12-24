@@ -65,6 +65,13 @@ final class StandingsModelTests: XCTestCase {
                 heatsComplete: heatsComplete, heatsTotal: heatsTotal, page: page))
     }
 
+    /// The champion ranking comes from the caller; any complete standings over these cars stands in for it.
+    private func finalists(_ cars: [Entry], _ times: [Int64: Int]) -> Standings {
+        let stand = race(cars, times.mapValues { [$0, $0] })
+        return Ranking.standings(
+            group: .allLevels, entries: cars, runs: stand.runs, heats: stand.heats, settings: settings())
+    }
+
     private let three = [car(1, name: "Rowan B.", number: 21), car(2, number: 12), car(3)]
 
     private var threeTimes: [Int64: [Int?]] {
@@ -166,19 +173,8 @@ final class StandingsModelTests: XCTestCase {
         let base = race(cars, [:])
         let champion = race(
             cars, [1: [3_000_000, 3_000_000], 2: [3_100_000, 3_100_000]], stage: .champion, into: base)
-        let rows = [
-            RankedCar(
-                entry: EntryID(1), place: 1,
-                score: CarScore(entry: EntryID(1), state: .complete(Average(hundredMicros: 30_000))),
-                isProvisional: false, settledByRunOff: false),
-            RankedCar(
-                entry: EntryID(2), place: 2,
-                score: CarScore(entry: EntryID(2), state: .complete(Average(hundredMicros: 31_000))),
-                isProvisional: false, settledByRunOff: false),
-        ]
         let championResult = model(
-            champion, group: .champion,
-            standings: Standings(group: .allLevels, rows: rows, awardTies: []))
+            champion, group: .champion, standings: finalists(cars, [1: 3_000_000, 2: 3_100_000]))
         XCTAssertEqual(championResult.rows.map(\.rankStyle), [.gold, .silver])
         XCTAssertEqual(championResult.rows.map(\.emphasized), [true, false])
     }
@@ -214,15 +210,8 @@ final class StandingsModelTests: XCTestCase {
 
     func testChampionRaceShowsEachFinalistsLevel() {
         let cars = [car(1), car(2, level: foxesLevel)]
-        let rows = [1, 2].map {
-            RankedCar(
-                entry: EntryID(Int64($0)), place: $0,
-                score: CarScore(entry: EntryID(Int64($0)), state: .complete(Average(hundredMicros: 30_000 + $0))),
-                isProvisional: false, settledByRunOff: false)
-        }
         let result = model(
-            race(cars, [:]), group: .champion,
-            standings: Standings(group: .allLevels, rows: rows, awardTies: []))
+            race(cars, [:]), group: .champion, standings: finalists(cars, [1: 3_000_000, 2: 3_100_000]))
         XCTAssertEqual(result.rows.map(\.levelName), ["Hawks", "Foxes"])
         XCTAssertTrue(result.showsLevel)
     }
@@ -351,14 +340,8 @@ final class StandingsModelTests: XCTestCase {
         let cars = [car(1), car(2)]
         var result = race(cars, [1: [2_500_000, 2_500_000]])
         result = race(cars, [1: [3_000_000, 3_000_000], 2: [3_100_000, 3_100_000]], stage: .champion, into: result)
-        let rows = [1, 2].map {
-            RankedCar(
-                entry: EntryID(Int64($0)), place: $0,
-                score: CarScore(entry: EntryID(Int64($0)), state: .complete(Average(hundredMicros: 30_000 + $0))),
-                isProvisional: false, settledByRunOff: false)
-        }
         let view = model(
-            result, group: .champion, standings: Standings(group: .allLevels, rows: rows, awardTies: []))
+            result, group: .champion, standings: finalists(cars, [1: 3_000_000, 2: 3_100_000]))
         XCTAssertEqual(view.panels.fastest?.timeText, "3.0000")
         XCTAssertEqual(view.rows[0].bestRunText, "3.0000")
     }
