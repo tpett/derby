@@ -37,8 +37,8 @@ private let roster: [Entry] = [
 ]
 
 @Suite struct HeatPlanGroupingTests {
-    @Test func separateGivesOneGroupPerLevelInOrderThenOpen() {
-        let plan = HeatPlan.build(
+    @Test func separateGivesOneGroupPerLevelInOrderThenOpen() throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-1", "level-2", "level-3", "open"])
         #expect(
@@ -48,63 +48,63 @@ private let roster: [Entry] = [
             ])
     }
 
-    @Test func separateFollowsOperatorLevelOrder() {
+    @Test func separateFollowsOperatorLevelOrder() throws {
         var reordered = levels
         reordered[0].sortOrder = 2
         reordered[2].sortOrder = 0
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: roster, levels: reordered, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-3", "level-2", "level-1", "open"])
     }
 
-    @Test func mixedGivesOneOfficialGroupThenOpen() {
-        let plan = HeatPlan.build(
+    @Test func mixedGivesOneOfficialGroupThenOpen() throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups.map(\.key) == ["official", "open"])
         #expect(plan.groups[0].entries == (1...5).map { EntryID($0) })
     }
 
     @Test(arguments: [Grouping.separate, .mixed])
-    func openIsLastEvenWhenListedFirst(grouping: Grouping) {
-        let plan = HeatPlan.build(
+    func openIsLastEvenWhenListedFirst(grouping: Grouping) throws {
+        let plan = try HeatPlan.build(
             entries: roster.reversed(), levels: levels, settings: settings(grouping), seed: 1)
         #expect(plan.groups.last?.key == "open")
         #expect(plan.groups.dropLast().allSatisfy { $0.key != "open" })
         #expect(plan.heats.last?.groupKey == "open")
     }
 
-    @Test func openCarWithALevelStaysInOpen() {
+    @Test func openCarWithALevelStaysInOpen() throws {
         let entries = [car(1, level: 1), car(2, level: 1, class: .open)]
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: entries, levels: levels, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-1", "open"])
         #expect(plan.groups[1].entries == [EntryID(2)])
     }
 
-    @Test func emptyGroupsAreOmitted() {
-        let plan = HeatPlan.build(
+    @Test func emptyGroupsAreOmitted() throws {
+        let plan = try HeatPlan.build(
             entries: [car(1, level: 2)], levels: levels, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-2"])
     }
 
-    @Test func noEntriesGivesEmptyPlan() {
-        let plan = HeatPlan.build(entries: [], levels: levels, settings: settings(.mixed), seed: 1)
+    @Test func noEntriesGivesEmptyPlan() throws {
+        let plan = try HeatPlan.build(entries: [], levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups.isEmpty && plan.heats.isEmpty && plan.excluded.isEmpty)
     }
 
-    @Test func openClassDisabledExcludesOpenCars() {
-        let plan = HeatPlan.build(
+    @Test func openClassDisabledExcludesOpenCars() throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(.mixed, open: false), seed: 1)
         #expect(plan.groups.map(\.key) == ["official"])
         #expect(plan.excluded.map(\.entryID) == [EntryID(6), EntryID(7)])
         #expect(plan.excluded.allSatisfy { $0.reason == .openClassDisabled })
     }
 
-    @Test func officialCarWithUnknownOrDisabledLevelIsExcluded() {
+    @Test func officialCarWithUnknownOrDisabledLevelIsExcluded() throws {
         var lv = levels
         lv[1].enabled = false
         let entries = [car(1, level: 1), car(2, level: 2), car(3, level: 99), car(4, level: nil)]
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: entries, levels: lv, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-1"])
         #expect(plan.excluded.map(\.entryID) == [EntryID(2), EntryID(3), EntryID(4)])
@@ -113,7 +113,7 @@ private let roster: [Entry] = [
 }
 
 @Suite struct HeatPlanExclusionTests {
-    @Test func listsEveryNotReadyCarWithItsChip() {
+    @Test func listsEveryNotReadyCarWithItsChip() throws {
         let entries = [
             car(1, level: 1),
             car(2, level: 1, checkedIn: false),
@@ -122,7 +122,7 @@ private let roster: [Entry] = [
             car(5, level: 1, inspection: .none),
             car(6, level: 1, inspection: .failed),
         ]
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups[0].entries == [EntryID(1)])
         #expect(plan.excluded.map(\.entryID) == (2...6).map { EntryID($0) })
@@ -133,49 +133,57 @@ private let roster: [Entry] = [
             ])
     }
 
-    @Test func openCarOnlyNeedsToBePresent() {
+    @Test func openCarOnlyNeedsToBePresent() throws {
         let entries = [
             car(1, level: nil, class: .open, weight: nil, inspection: .none),
             car(2, level: nil, class: .open, checkedIn: false),
         ]
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups.map(\.entries) == [[EntryID(1)]])
         #expect(plan.excluded.map(\.entryID) == [EntryID(2)])
     }
 
-    @Test func overriddenCarIsScheduledAndReported() {
+    @Test func overriddenCarIsScheduledAndReported() throws {
         let entries = [car(1, level: 1), car(2, level: 1, checkedIn: false, override: true)]
-        let plan = HeatPlan.build(
+        let plan = try HeatPlan.build(
             entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups[0].entries == [EntryID(1), EntryID(2)])
         #expect(plan.overridden == [EntryID(2)])
         #expect(plan.excluded.isEmpty)
     }
 
-    @Test func withdrawnAndRemovedCarsAreNeitherScheduledNorListed() {
+    @Test func withdrawnAndRemovedCarsAreListedWithChipButNotScheduled() throws {
         var removed = car(2, level: 1)
         removed.removedAt = Date(timeIntervalSince1970: 3)
-        let entries = [car(1, level: 1), removed, car(3, level: 1, withdrawn: true)]
-        let plan = HeatPlan.build(
+        var both = car(4, level: 1, override: true)
+        both.removedAt = Date(timeIntervalSince1970: 3)
+        both.withdrawnAt = Date(timeIntervalSince1970: 1)
+        let entries = [car(1, level: 1), removed, car(3, level: 1, withdrawn: true), both]
+        let plan = try HeatPlan.build(
             entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups[0].entries == [EntryID(1)])
-        #expect(plan.excluded.isEmpty)
+        #expect(plan.excluded.map(\.entryID) == [EntryID(2), EntryID(3), EntryID(4)])
+        #expect(
+            plan.excluded.map(\.reason) == [
+                .status(.removed), .status(.withdrawn), .status(.removed),
+            ])
+        #expect(plan.overridden.isEmpty)
     }
 }
 
 @Suite struct HeatPlanHeatsTests {
     @Test(arguments: [Grouping.separate, .mixed])
-    func sequencesAreContiguousFromOneAndHeatsAreScheduledMainCounting(grouping: Grouping) {
-        let plan = HeatPlan.build(
+    func sequencesAreContiguousFromOneAndHeatsAreScheduledMainCounting(grouping: Grouping) throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(grouping), seed: 5)
         #expect(plan.heats.map(\.sequence) == Array(1...plan.heats.count))
         #expect(plan.heats.allSatisfy { $0.stage == .main && $0.kind == .scheduled && $0.counts })
         #expect(plan.heats.allSatisfy { $0.lanes.count == 4 })
     }
 
-    @Test func heatCountIsSumOfGroupRotations() {
-        let plan = HeatPlan.build(
+    @Test func heatCountIsSumOfGroupRotations() throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(.separate), seed: 5)
         #expect(plan.groups.map(\.schedule.heats.count) == [4, 4, 4, 4])
         #expect(plan.heats.count == 16)
@@ -187,8 +195,8 @@ private let roster: [Entry] = [
     }
 
     @Test(arguments: [Grouping.separate, .mixed], [2, 3, 4])
-    func everyCarRunsEachLaneExactlyOnce(grouping: Grouping, lanes: Int) {
-        let plan = HeatPlan.build(
+    func everyCarRunsEachLaneExactlyOnce(grouping: Grouping, lanes: Int) throws {
+        let plan = try HeatPlan.build(
             entries: roster, levels: levels, settings: settings(grouping, lanes: lanes), seed: 9)
         for group in plan.groups {
             for id in group.entries {
@@ -200,9 +208,9 @@ private let roster: [Entry] = [
         #expect(plan.heats.allSatisfy { $0.lanes.count == lanes })
     }
 
-    @Test func sameSeedReproducesAndSeedIsStored() {
-        let a = HeatPlan.build(entries: roster, levels: levels, settings: settings(.mixed), seed: 3)
-        let b = HeatPlan.build(
+    @Test func sameSeedReproducesAndSeedIsStored() throws {
+        let a = try HeatPlan.build(entries: roster, levels: levels, settings: settings(.mixed), seed: 3)
+        let b = try HeatPlan.build(
             entries: roster.reversed(), levels: levels, settings: settings(.mixed), seed: 3)
         #expect(a == b)
         #expect(a.seed == 3)
@@ -210,35 +218,85 @@ private let roster: [Entry] = [
 }
 
 @Suite struct HeatPlanLockTests {
-    @Test func canRebuildBeforeAnyAcceptedHeat() {
+    static let kinds: [HeatKind] = [.scheduled, .oneOff]
+    static let stages: [HeatStage] = [.main, .runoff, .champion, .championRunoff]
+
+    @Test func emptyHeatListCanRebuild() {
         #expect(HeatPlan.canRebuild(heats: []))
-        let heats = [
-            Heat(id: 1, sequence: 1, status: .done, hasAcceptedRuns: false),
-            Heat(id: 2, sequence: 2, status: .staged),
-            Heat(id: 3, sequence: 3, status: .voided),
-        ]
-        #expect(HeatPlan.canRebuild(heats: heats))
     }
 
-    @Test(arguments: HeatStatus.allCases)
-    func lockedOnceAnyHeatHasAcceptedRuns(status: HeatStatus) {
+    @Test(
+        arguments: HeatStatus.allCases, kinds, stages, [true, false], [true, false])
+    func lockFollowsAcceptedRunsOnly(
+        status: HeatStatus, kind: HeatKind, stage: HeatStage, counts: Bool, accepted: Bool
+    ) {
         let heats = [
             Heat(id: 1, sequence: 1),
-            Heat(id: 2, sequence: 2, status: status, hasAcceptedRuns: true),
+            Heat(
+                id: 2, stage: stage, kind: kind, sequence: 2, counts: counts, status: status,
+                hasAcceptedRuns: accepted),
+            Heat(id: 3, sequence: 3, status: .voided),
         ]
-        #expect(!HeatPlan.canRebuild(heats: heats))
+        #expect(HeatPlan.canRebuild(heats: heats) == !accepted)
+    }
+}
+
+@Suite struct HeatPlanValidationTests {
+    @Test(arguments: [(1, false), (2, true), (3, true), (4, true), (5, false), (0, false), (-1, false)])
+    func buildAcceptsOnlyTwoToFourLanes(lanes: Int, valid: Bool) throws {
+        let build = {
+            try HeatPlan.build(
+                entries: roster, levels: levels, settings: settings(.mixed, lanes: lanes), seed: 1)
+        }
+        if valid {
+            #expect(try build().heats.allSatisfy { $0.lanes.count == lanes })
+        } else {
+            #expect(throws: PlanError.unsupportedLaneCount(lanes)) { try build() }
+        }
     }
 
-    @Test(arguments: [HeatKind.scheduled, .oneOff], [HeatStage.main, .runoff, .champion])
-    func lockedByAcceptedHeatOfAnyKindOrStage(kind: HeatKind, stage: HeatStage) {
-        let heats = [Heat(id: 1, stage: stage, kind: kind, sequence: 1, hasAcceptedRuns: true)]
-        #expect(!HeatPlan.canRebuild(heats: heats))
+    @Test(arguments: [1, 5])
+    func badLaneCountIsRejectedEvenWithNoCars(lanes: Int) {
+        #expect(throws: PlanError.unsupportedLaneCount(lanes)) {
+            try HeatPlan.build(
+                entries: [], levels: levels, settings: settings(.mixed, lanes: lanes), seed: 1)
+        }
+    }
+
+    @Test(arguments: [(1, false), (2, true), (4, true), (5, false), (0, false)])
+    func makeUpHeatsAcceptOnlyTwoToFourLanes(lanes: Int, valid: Bool) throws {
+        let make = {
+            try HeatPlan.makeUpHeats(
+                for: EntryID(8), groupKey: "open", laneCount: lanes, countedLanes: [],
+                firstSequence: 1)
+        }
+        if valid {
+            #expect(try make().count == lanes)
+        } else {
+            #expect(throws: PlanError.unsupportedLaneCount(lanes)) { try make() }
+        }
+    }
+
+    @Test func duplicateEntryIDsAreRejected() {
+        let entries = [car(1, level: 1), car(2, level: 1), car(1, level: 2)]
+        #expect(throws: PlanError.duplicateEntryID(EntryID(1))) {
+            try HeatPlan.build(
+                entries: entries, levels: levels, settings: settings(.separate), seed: 1)
+        }
+    }
+
+    @Test func duplicateIDsAreRejectedEvenWhenNotScheduled() {
+        let entries = [car(1, level: 1), car(1, level: 1, checkedIn: false)]
+        #expect(throws: PlanError.duplicateEntryID(EntryID(1))) {
+            try HeatPlan.build(
+                entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
+        }
     }
 }
 
 @Suite struct HeatPlanMakeUpTests {
-    @Test func lateArrivalGetsOneCountingOneOffHeatPerMissingLane() {
-        let heats = HeatPlan.makeUpHeats(
+    @Test func lateArrivalGetsOneCountingOneOffHeatPerMissingLane() throws {
+        let heats = try HeatPlan.makeUpHeats(
             for: EntryID(8), groupKey: "official", laneCount: 4, countedLanes: [],
             firstSequence: 12)
         #expect(heats.map(\.sequence) == [12, 13, 14, 15])
@@ -253,8 +311,8 @@ private let roster: [Entry] = [
             })
     }
 
-    @Test func onlyLanesStillNeededAreFilled() {
-        let heats = HeatPlan.makeUpHeats(
+    @Test func onlyLanesStillNeededAreFilled() throws {
+        let heats = try HeatPlan.makeUpHeats(
             for: EntryID(8), groupKey: "level-2", laneCount: 4, countedLanes: [1, 3],
             firstSequence: 5)
         #expect(
@@ -264,16 +322,16 @@ private let roster: [Entry] = [
         #expect(heats.map(\.sequence) == [5, 6])
     }
 
-    @Test func nothingNeededGivesNoHeats() {
+    @Test func nothingNeededGivesNoHeats() throws {
         #expect(
-            HeatPlan.makeUpHeats(
+            try HeatPlan.makeUpHeats(
                 for: EntryID(8), groupKey: "open", laneCount: 3, countedLanes: [1, 2, 3],
                 firstSequence: 1
             ).isEmpty)
     }
 
-    @Test func lanesOutsideTheTrackAreIgnored() {
-        let heats = HeatPlan.makeUpHeats(
+    @Test func lanesOutsideTheTrackAreIgnored() throws {
+        let heats = try HeatPlan.makeUpHeats(
             for: EntryID(8), groupKey: "open", laneCount: 2, countedLanes: [0, 1, 7],
             firstSequence: 1)
         #expect(heats.map(\.lanes) == [[nil, EntryID(8)]])
