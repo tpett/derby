@@ -76,17 +76,18 @@ struct RetentionPolicyTests {
     }
 
     @Test func justBeyondTwelveHoursThinsToHourly() {
-        let edgeNow = at(100 * hour + 1)
-        let older = at(88 * hour)
-        let quarterLater = at(88 * hour + 15 * minute)
+        let edgeNow = at(100 * hour)
+        let older = at(87 * hour + 10 * minute)
+        let justBeyond = at(88 * hour - 1)
         let recent = (0..<10).map { at(edgeNow.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
-        #expect(kept(recent + [older, quarterLater], now: edgeNow) == Set(recent).union([older]))
+        #expect(kept(recent + [older, justBeyond], now: edgeNow) == Set(recent).union([older]))
     }
 
     @Test func sixHourEventWithABackupEveryFiveMinutes() {
         let start = 100 * hour
         let timeline = stride(from: 0, through: 360, by: 5).map { at(start + Int64($0) * minute) }
-        let expectedMinutes = Array(stride(from: 0, through: 300, by: 15)) + Array(stride(from: 315, through: 360, by: 5))
+        let expectedMinutes =
+            Array(stride(from: 0, through: 300, by: 15)) + Array(stride(from: 315, through: 360, by: 5))
         let expected = Set(expectedMinutes.map { at(start + Int64($0) * minute) })
         #expect(kept(timeline, now: at(start + 360 * minute)) == expected)
         #expect(expected.count == 31)

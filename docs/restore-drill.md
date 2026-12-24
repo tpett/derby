@@ -27,7 +27,7 @@ Snapshots are named by their time, zero-padded, so the newest sorts last. A snap
 
 **What to copy to Mac B:** the whole destination folder. Never the live event folder, and never `event.sqlite-wal` or `event.sqlite-shm` from Mac A: a copy of a live database can be torn. Photos are the reason to copy `assets/`: without them the restored event has names and no pictures.
 
-Retention thins old snapshots to the newest 10, then one per 15 minutes for two hours, then one per hour; the newest is never removed.
+Retention thins old snapshots to the newest 10, then one per 15 minutes for 12 hours, then one per hour; the newest is never removed.
 
 ## Steps
 
