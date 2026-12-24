@@ -11,7 +11,7 @@ struct DerbyApp: App {
             ManagementView(navigation: navigation, session: session, projector: projector)
         }
         .defaultSize(width: 1440, height: 900)
-        .handlesExternalEvents(matching: ["management"])
+        .handlesExternalEvents(matching: ["management", "*"])
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Event…") { session.isCreatingEvent = true }

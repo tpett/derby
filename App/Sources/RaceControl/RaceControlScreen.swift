@@ -29,6 +29,9 @@ struct RaceControlScreen: View {
                 if let warning = projector?.warning {
                     ProjectorWarningCard(warning: warning, action: panel.warningAction)
                 }
+                if let notice = model.interruptedHeatNotice {
+                    InterruptedHeatCard(notice: notice) { model.engine.acknowledgeInterruptedHeatRecovery() }
+                }
                 BannerCard(model: model)
                 PromptsCard(model: model)
                 HStack(alignment: .top, spacing: 24) {

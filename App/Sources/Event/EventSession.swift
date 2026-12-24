@@ -4,13 +4,48 @@ import DerbyStore
 import Foundation
 import Observation
 
+enum EventOperation: Equatable {
+    case create, open
+}
+
+enum EventFailureCause: Equatable {
+    case permissionDenied, diskFull, locationUnavailable, other
+}
+
 enum EventSessionError: Error, Equatable {
     case invalidName
     case alreadyExists(URL)
     case notAnEvent(URL)
     case newerSchema(URL)
+    case missing(URL)
     case syncedLocationNotConfirmed
-    case failed(String)
+    case failed(EventOperation, EventFailureCause)
+
+    static func classify(_ error: Error, during operation: EventOperation) -> EventSessionError {
+        let code = (error as NSError)
+        let cause: EventFailureCause
+        switch (code.domain, code.code) {
+        case (NSCocoaErrorDomain, NSFileWriteNoPermissionError), (NSCocoaErrorDomain, NSFileReadNoPermissionError),
+            (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)), (NSPOSIXErrorDomain, Int(EROFS)):
+            cause = .permissionDenied
+        case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError), (NSPOSIXErrorDomain, Int(ENOSPC)):
+            cause = .diskFull
+        case (NSCocoaErrorDomain, NSFileNoSuchFileError), (NSCocoaErrorDomain, NSFileReadNoSuchFileError),
+            (NSPOSIXErrorDomain, Int(ENOENT)):
+            cause = .locationUnavailable
+        default:
+            cause = .other
+        }
+        return .failed(operation, cause)
+    }
+
+    var title: String {
+        switch self {
+        case .invalidName, .alreadyExists, .failed(.create, _): "Couldn’t Create Event"
+        case .notAnEvent, .newerSchema, .missing, .failed(.open, _): "Couldn’t Open Event"
+        case .syncedLocationNotConfirmed: "Location Not Confirmed"
+        }
+    }
 
     var message: String {
         switch self {
@@ -19,9 +54,25 @@ enum EventSessionError: Error, Equatable {
         case .notAnEvent(let url): "\(url.lastPathComponent) is not a Derby event folder."
         case .newerSchema(let url):
             "\(url.lastPathComponent) was created by a newer version of Derby. Update the app to open it."
+        case .missing(let url):
+            "\(url.lastPathComponent) is not where it was last opened. If it is on an external drive, "
+                + "reconnect the drive and open it again."
         case .syncedLocationNotConfirmed:
             "This location syncs to the cloud. Confirm it before restoring here."
-        case .failed(let detail): "The event could not be opened: \(detail)"
+        case .failed(.create, .permissionDenied):
+            "Derby doesn’t have permission to save an event there. Choose a different location and try again."
+        case .failed(.open, .permissionDenied):
+            "Derby doesn’t have permission to read this event. Check the folder’s permissions in Finder."
+        case .failed(_, .diskFull):
+            "The disk is full. Free up space, or choose a location on another disk, then try again."
+        case .failed(.create, .locationUnavailable):
+            "The chosen location isn’t available. Reconnect the drive or choose a different location."
+        case .failed(.open, .locationUnavailable):
+            "The event’s location isn’t available. Reconnect the drive that holds it, then try again."
+        case .failed(.create, .other):
+            "Something went wrong while creating the event. Your entries are kept: try again or choose a different location."
+        case .failed(.open, .other):
+            "Derby couldn’t read this event. If it came from another computer, restore it from a backup instead."
         }
     }
 }
@@ -56,8 +107,10 @@ final class EventSession {
     var isCreatingEvent = false
     var isRestoringBackup = false
     var lastError: EventSessionError?
+    var createError: EventSessionError?
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
+    private let openEventStorage: any OpenEventStoring
     private let makeBackupTicker: @MainActor () -> any BackupTicker
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -68,6 +121,7 @@ final class EventSession {
     init(
         recents: RecentEvents,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        openEventStorage: any OpenEventStoring = DiscardingOpenEventStorage(),
         makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
         makeBackupCoordinator:
             @escaping (EventStore, BackupDestination, BackupSchedule) ->
@@ -78,6 +132,7 @@ final class EventSession {
     ) {
         self.recents = recents
         self.home = home
+        self.openEventStorage = openEventStorage
         self.restoreWorker = restoreWorker
         self.clock = clock
         self.serialPorts = serialPorts
@@ -132,6 +187,23 @@ final class EventSession {
         }
     }
 
+    /// Finder, the Dock and Open With deliver event packages here; one event is open at a time.
+    func handleOpenURLs(_ urls: [URL]) {
+        if let first = urls.first(where: \.isFileURL) { requestOpen(first) }
+    }
+
+    /// Reopens the event that was open at the last quit. A failure leaves the remembered location
+    /// alone so the event can be opened once its volume is back.
+    func restoreLastEvent() {
+        guard let path = openEventStorage.load() else { return }
+        let folder = URL(filePath: path, directoryHint: .isDirectory)
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            lastError = .missing(folder)
+            return
+        }
+        if !attemptOpen(folder), case .notAnEvent = lastError { openEventStorage.save(nil) }
+    }
+
     func confirmPendingOpen() {
         guard let pending = pendingOpen else { return }
         pendingOpen = nil
@@ -149,21 +221,21 @@ final class EventSession {
 
     func create(_ form: CreateEventForm) throws {
         guard form.canCreate, let folder = form.folderURL else { throw EventSessionError.invalidName }
-        let store = try Self.translating(folder) { try EventStore.create(at: folder) }
+        let store = try Self.translating(folder, during: .create) { try EventStore.create(at: folder) }
         do {
             let engine = try RaceEngine(store: store, clock: clock)
             try engine.setTitle(form.trimmedTitle)
             install(engine, at: folder)
         } catch {
             try? store.close()
-            throw EventSessionError.failed(String(describing: error))
+            throw EventSessionError.classify(error, during: .create)
         }
     }
 
     func open(_ folder: URL) throws {
         let store: EventStore
         do {
-            store = try Self.translating(folder) { try EventStore.open(at: folder) }
+            store = try Self.translating(folder, during: .open) { try EventStore.open(at: folder) }
         } catch let error as EventSessionError {
             if case .notAnEvent = error { recents.remove(folder) }
             throw error
@@ -172,7 +244,7 @@ final class EventSession {
             install(try RaceEngine(store: store, clock: clock), at: folder)
         } catch {
             try? store.close()
-            throw EventSessionError.failed(String(describing: error))
+            throw EventSessionError.classify(error, during: .open)
         }
     }
 
@@ -181,11 +253,20 @@ final class EventSession {
         retireTimerHub()
         retireEngine()
         engine = nil
+        openEventStorage.save(nil)
     }
 
     @discardableResult
     func attemptCreate(_ form: CreateEventForm) -> Bool {
-        attempt { try create(form) }
+        do {
+            try create(form)
+            createError = nil
+            lastError = nil
+            return true
+        } catch {
+            createError = Self.sessionError(error, during: .create)
+            return false
+        }
     }
 
     @discardableResult
@@ -198,12 +279,14 @@ final class EventSession {
             try body()
             lastError = nil
             return true
-        } catch let error as EventSessionError {
-            lastError = error
         } catch {
-            lastError = .failed(String(describing: error))
+            lastError = Self.sessionError(error, during: .open)
+            return false
         }
-        return false
+    }
+
+    private static func sessionError(_ error: Error, during operation: EventOperation) -> EventSessionError {
+        error as? EventSessionError ?? .classify(error, during: operation)
     }
 
     private func install(_ newEngine: RaceEngine, at folder: URL) {
@@ -216,6 +299,7 @@ final class EventSession {
         display = PublicDisplayController(engine: newEngine)
         sceneAlert = ScenePickAlert(display: display)
         recents.record(folder)
+        openEventStorage.save(folder.standardizedFileURL.path)
     }
 
     private func retireEngine() {
@@ -242,7 +326,8 @@ final class EventSession {
         Task { await hub.detach() }
     }
 
-    private static func translating<T>(_ folder: URL, _ body: () throws -> T) throws -> T {
+    private static func translating<T>(
+        _ folder: URL, during operation: EventOperation, _ body: () throws -> T) throws -> T {
         do {
             return try body()
         } catch EventStoreError.alreadyExists {
@@ -252,7 +337,7 @@ final class EventSession {
         } catch EventStoreError.newerSchema {
             throw EventSessionError.newerSchema(folder)
         } catch {
-            throw EventSessionError.failed(String(describing: error))
+            throw EventSessionError.classify(error, during: operation)
         }
     }
 }

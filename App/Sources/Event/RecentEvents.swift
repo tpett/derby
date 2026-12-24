@@ -17,6 +17,26 @@ struct UserDefaultsRecentEventsStorage: RecentEventsStoring {
     }
 }
 
+protocol OpenEventStoring: Sendable {
+    func load() -> String?
+    func save(_ path: String?)
+}
+
+struct UserDefaultsOpenEventStorage: OpenEventStoring {
+    static let key = "openEventFolder"
+
+    func load() -> String? { UserDefaults.standard.string(forKey: Self.key) }
+
+    func save(_ path: String?) {
+        UserDefaults.standard.set(path, forKey: Self.key)
+    }
+}
+
+struct DiscardingOpenEventStorage: OpenEventStoring {
+    func load() -> String? { nil }
+    func save(_ path: String?) {}
+}
+
 struct RecentEvents {
     static let limit = 10
 

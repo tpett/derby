@@ -61,7 +61,15 @@ enum EventPanels {
 }
 
 extension EventSession {
-    static let live = EventSession(recents: RecentEvents(storage: UserDefaultsRecentEventsStorage()))
+    static let live: EventSession = {
+        let session = EventSession(
+            recents: RecentEvents(storage: UserDefaultsRecentEventsStorage()),
+            openEventStorage: UserDefaultsOpenEventStorage())
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            session.restoreLastEvent()
+        }
+        return session
+    }()
 
     func chooseAndOpenEvent() {
         if let folder = EventPanels.chooseEventFolder() { requestOpen(folder) }

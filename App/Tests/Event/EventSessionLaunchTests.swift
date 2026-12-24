@@ -1,3 +1,4 @@
+import DerbyCore
 import DerbyEngine
 import DerbyStore
 import SQLite3
@@ -118,7 +119,7 @@ final class EventSessionLaunchTests: XCTestCase {
 
     func testAMissingVolumeKeepsTheRememberedLocationAndRecoversWhenItReturns() throws {
         let volume = root.appending(path: "Volumes/Troop", directoryHint: .isDirectory)
-        let folder = volume.appending(path: "Race Day.derby")
+        let folder = volume.appending(path: "Race Day.derby", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: volume, withIntermediateDirectories: true)
         try makeEvent(at: folder, title: "Race Day")
         remembered.path = folder.path
@@ -138,7 +139,7 @@ final class EventSessionLaunchTests: XCTestCase {
     }
 
     func testANewerEventOnRelaunchIsReportedAndStillRemembered() throws {
-        let folder = root.appending(path: "Future.derby")
+        let folder = root.appending(path: "Future.derby", directoryHint: .isDirectory)
         try makeEvent(at: folder, title: "Future")
         var db: OpaquePointer?
         sqlite3_open(folder.appending(path: "event.sqlite").path, &db)
