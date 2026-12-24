@@ -27,6 +27,28 @@ final class PublicCanvasTests: XCTestCase {
         XCTAssertEqual(fit.origin, CGPoint(x: 320, y: 0))
     }
 
+    func testA720pDisplayScalesDownWithNoBars() {
+        let fit = PublicCanvas.fit(in: CGSize(width: 1280, height: 720))
+        XCTAssertEqual(fit.scale, 2.0 / 3.0, accuracy: 1e-9)
+        XCTAssertEqual(fit.origin.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(fit.origin.y, 0, accuracy: 1e-9)
+    }
+
+    func testA16x10DisplayBarsTopAndBottomAndStaysInsideTheScreen() {
+        let size = CGSize(width: 3840, height: 2400)
+        let fit = PublicCanvas.fit(in: size)
+        XCTAssertEqual(fit.scale, 2)
+        XCTAssertEqual(fit.origin, CGPoint(x: 0, y: 120))
+        XCTAssertLessThanOrEqual(PublicCanvas.size.height * fit.scale + 2 * fit.origin.y, size.height)
+    }
+
+    func testAnUltrawideDisplayPillarboxesEvenlyAtItsOwnScale() {
+        let fit = PublicCanvas.fit(in: CGSize(width: 3840, height: 1600))
+        XCTAssertEqual(fit.scale, 1600.0 / 1080.0, accuracy: 1e-9)
+        XCTAssertEqual(fit.origin.x, (3840 - 1920 * 1600.0 / 1080.0) / 2, accuracy: 1e-9)
+        XCTAssertEqual(fit.origin.y, 0, accuracy: 1e-9)
+    }
+
     func testAnEmptyWindowDoesNotProduceANonFiniteScale() {
         XCTAssertEqual(PublicCanvas.fit(in: .zero).scale, 0)
     }
