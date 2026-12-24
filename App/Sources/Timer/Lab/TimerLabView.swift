@@ -101,7 +101,7 @@ private struct ProfileCard: View {
                     .help("Make an editable copy, saved on this Mac")
                 Button("Save") { model.save() }
                     .buttonStyle(RosterButtonStyle())
-                    .keyboardShortcut("s", modifiers: [.command])
+                    .keyboardShortcut(AppShortcut.timerLabSave)
                     .disabled(model.saveDisabledReason != nil)
                     .help(model.saveDisabledReason ?? "Save this profile on this Mac (Command-S)")
                 Button("Delete") { model.requestDelete() }

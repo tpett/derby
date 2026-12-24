@@ -17,7 +17,11 @@ enum PrintCommand: Equatable {
         switch command {
         case .checkInSheet: "Print Check-in Sheet…"
         case .ballots: "Print Ballots…"
-        case .unavailable(let reason): "Print… (\(reason))"
+        case .unavailable: "Print…"
         }
+    }
+
+    static func helpText(for command: PrintCommand) -> String? {
+        if case .unavailable(let reason) = command { reason } else { nil }
     }
 }

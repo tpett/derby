@@ -44,6 +44,15 @@ struct ManagementView: View {
         } message: {
             Text(session.lastError?.message ?? "")
         }
+        .alert(
+            "Event Settings",
+            isPresented: Binding(
+                get: { navigation.settingsNotice != nil }, set: { _ in navigation.settingsNotice = nil })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(navigation.settingsNotice ?? "")
+        }
         .frame(minWidth: 1000, minHeight: 640)
         .onOpenURL { session.handleOpenURLs([$0]) }
     }
@@ -66,7 +75,8 @@ struct ManagementView: View {
                     ScheduleHost(engine: session.engine)
                 } else if navigation.selection == .timerDisplay {
                     TimerHost(
-                        hub: session.timerHub, ports: session.serialPorts, engine: session.engine,
+                        navigation: navigation, hub: session.timerHub, ports: session.serialPorts,
+                        engine: session.engine,
                         display: session.display, projector: projector)
                 } else {
                     PlaceholderScreen(screen: navigation.selection)

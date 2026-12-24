@@ -234,6 +234,8 @@ final class EventSession {
         return current.resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
     }
 
+    func clearRecentEvents() { recents.clear() }
+
     func requestOpen(_ folder: URL) {
         if isOpen(folder) { return }
         if let blocker = replacementBlocker {

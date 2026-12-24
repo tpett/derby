@@ -31,7 +31,7 @@ struct ChampionCard: View {
             }
             Button(model.buildLabel) { model.requestBuild() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("c", modifiers: [.command, .shift])
+                .keyboardShortcut(AppShortcut.championBuild)
                 .disabled(model.buildBlocker != nil)
                 .help(
                     model.buildBlocker

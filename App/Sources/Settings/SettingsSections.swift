@@ -29,7 +29,7 @@ struct BrandingSection: View {
             HStack {
                 Button("Choose logo file…", action: chooseLogo)
                     .buttonStyle(SettingsButtonStyle())
-                    .keyboardShortcut("l", modifiers: [.command, .option])
+                    .keyboardShortcut(AppShortcut.logoChoose)
                     .disabled(model.isChangingLogo)
                     .help(
                         model.isChangingLogo
@@ -285,7 +285,7 @@ struct BackupsSection: View {
                 help: "A full folder path, for example on an external volume")
             Button("Choose folder…", action: chooseFolder)
                 .buttonStyle(SettingsButtonStyle())
-                .keyboardShortcut("b", modifiers: [.command, .option])
+                .keyboardShortcut(AppShortcut.backupFolderChoose)
                 .help("Choose the backup folder (Option-Command-B)")
             backupStatus
             ForEach(model.backupWarnings, id: \.self) { warning in

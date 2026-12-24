@@ -222,7 +222,7 @@ struct RosterFormView: View {
         HStack(spacing: 12) {
             Button("Save racer") { Task { await model.save() } }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("s", modifiers: .command)
+                .keyboardShortcut(AppShortcut.rosterSave)
                 .disabled(model.saveBlocker != nil)
                 .help(model.saveBlocker ?? "Save the racer and mark the car present (Command-S)")
             if model.isLoadedCarWithdrawn {
@@ -240,7 +240,7 @@ struct RosterFormView: View {
             }
             Button(overrideTitle) { asksOverrideReason = true }
                 .buttonStyle(RosterButtonStyle())
-                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .keyboardShortcut(AppShortcut.rosterOverride)
                 .disabled(overrideBlocker != nil)
                 .help(overrideHelp)
             Button("Remove racer") { confirmsRemoval = true }

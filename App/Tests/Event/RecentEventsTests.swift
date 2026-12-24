@@ -12,6 +12,16 @@ private final class MemoryStorage: RecentEventsStoring, @unchecked Sendable {
 final class RecentEventsTests: XCTestCase {
     private func url(_ name: String) -> URL { URL(filePath: "/tmp/\(name).derby", directoryHint: .isDirectory) }
 
+    func testClearEmptiesTheListAndTheStorage() {
+        let storage = MemoryStorage()
+        var recents = RecentEvents(storage: storage)
+        recents.record(url("a"))
+        recents.clear()
+        XCTAssertEqual(recents.urls, [])
+        XCTAssertEqual(storage.paths, [])
+        XCTAssertEqual(RecentEvents(storage: storage).urls, [])
+    }
+
     func testStartsEmptyWithEmptyStorage() {
         XCTAssertEqual(RecentEvents(storage: MemoryStorage()).urls, [])
     }

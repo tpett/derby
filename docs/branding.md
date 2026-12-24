@@ -90,3 +90,7 @@ The raw timer log is the one exception and stays monospaced (`Theme.monoFont`), 
 Titles and labels are in capitals. Racer and car names are shown as typed.
 
 Public screens: shrunk racer names stay at or above 56 px and no label is below 24 px.
+
+## App icon
+
+The Dock and Finder icon is original artwork: a pinewood derby car on a lane-striped track, in the colors above. It is not the Trail Life USA logo. `script/app-icon.swift` draws it offline with CoreGraphics and writes the ten macOS sizes into `App/Resources/Assets.xcassets/AppIcon.appiconset`; the generated PNGs are committed. Run `swift script/app-icon.swift` after changing the drawing.

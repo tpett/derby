@@ -69,6 +69,11 @@ struct RecentEvents {
         storage.save(paths)
     }
 
+    mutating func clear() {
+        paths = []
+        storage.save(paths)
+    }
+
     private static func normalised(_ path: String) -> String? {
         guard path.hasPrefix("/") else { return nil }
         return URL(filePath: path).standardizedFileURL.path

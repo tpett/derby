@@ -12,6 +12,8 @@ enum RaceControlCommand: CaseIterable {
 
     var modifiers: EventModifiers { .command }
 
+    var chordHint: String { ShortcutChord(key: key.character, modifiers: modifiers).hint }
+
     @MainActor
     func title(_ model: RaceControlModel) -> String {
         switch self {

@@ -20,6 +20,7 @@ targets:
       - path: App/Resources/Fonts
         type: folder
         buildPhase: resources
+      - path: App/Resources/Assets.xcassets
     dependencies:
       - package: Derby
         product: DerbyCore
@@ -32,6 +33,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.derby.Derby
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_HARDENED_RUNTIME: YES

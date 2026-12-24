@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct WelcomeView: View {
+    static let newEventHelp = "Create a new event (\(AppShortcut.newEvent.chord.hint))"
+
     let session: EventSession
 
     var body: some View {
@@ -11,7 +13,7 @@ struct WelcomeView: View {
             HStack(spacing: 12) {
                 Button("New Event…") { session.isCreatingEvent = true }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
-                    .help("Create a new event (⌘N)")
+                    .help(Self.newEventHelp)
                 Button("Open Event…") { session.chooseAndOpenEvent() }
                     .buttonStyle(RosterButtonStyle())
                     .help("Open an existing event folder (⌘O)")

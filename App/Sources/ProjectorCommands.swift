@@ -6,10 +6,10 @@ struct ProjectorCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Projector") {
-            Button(host.isOpen ? "Close Public Screen" : "Open Public Screen") {
+            Button(host.isOpen ? "Close Public Screen" : AppShortcut.openPublicScreen.menuTitle ?? "") {
                 if host.isOpen { host.close() } else { host.open() }
             }
-            .keyboardShortcut(ProjectorShortcuts.openCloseKey, modifiers: ProjectorShortcuts.openCloseModifiers)
+            .keyboardShortcut(AppShortcut.openPublicScreen)
             Button(host.showsTestPattern ? "Hide Test Pattern" : "Show Test Pattern") {
                 host.showsTestPattern.toggle()
             }
