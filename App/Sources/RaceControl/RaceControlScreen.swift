@@ -71,6 +71,11 @@ extension RaceControlScreen {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(indicator.isProblem ? .chipFailedText : .inkMuted))
                 .accessibilityLabel(indicator.text)
+            let backup = model.backupLine
+            Text(backup.text)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(backup.tone == .problem ? .chipFailedText : .inkMuted))
+                .accessibilityLabel("Backups: \(backup.text)")
         }
     }
 }

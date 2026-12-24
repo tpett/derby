@@ -1,6 +1,12 @@
 public enum BackupTrigger: Hashable, Sendable {
     case acceptedHeat
     case interval
+    case manual
+}
+
+public protocol BackupTriggering: Sendable {
+    /// Nil when the trigger is not due yet.
+    func trigger(_ trigger: BackupTrigger, now: Timestamp) async throws -> BackupReport?
 }
 
 public struct BackupSchedule: Hashable, Sendable {
@@ -14,7 +20,7 @@ public struct BackupSchedule: Hashable, Sendable {
 
     public func isDue(_ trigger: BackupTrigger, lastBackup: Timestamp?, now: Timestamp) -> Bool {
         switch trigger {
-        case .acceptedHeat:
+        case .acceptedHeat, .manual:
             return true
         case .interval:
             guard let last = lastBackup else { return true }
@@ -27,7 +33,7 @@ public struct BackupSchedule: Hashable, Sendable {
 }
 
 /// Runs backups for one event when a trigger fires; the caller supplies the clock and the timer.
-public actor BackupCoordinator {
+public actor BackupCoordinator: BackupTriggering {
     private let store: EventStore
     private let destination: BackupDestination
     private let schedule: BackupSchedule
@@ -44,7 +50,6 @@ public actor BackupCoordinator {
         self.retention = retention
     }
 
-    /// Nil when the trigger is not due yet.
     public func trigger(_ trigger: BackupTrigger, now: Timestamp) throws -> BackupReport? {
         guard schedule.isDue(trigger, lastBackup: lastBackup, now: now) else { return nil }
         let report = try store.backup(to: destination, at: now, retention: retention)

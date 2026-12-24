@@ -199,6 +199,12 @@ public struct BackupSnapshot: Hashable, Sendable {
     public let folder: URL
     public let destination: BackupDestination
 
+    public init(timestamp: Timestamp, folder: URL, destination: BackupDestination) {
+        self.timestamp = timestamp
+        self.folder = folder
+        self.destination = destination
+    }
+
     /// Rebuilds a full event folder from the database and exactly the photo and branding files the
     /// snapshot references, so recovery needs nothing from the source laptop. Every referenced
     /// file is checked before anything is written.
@@ -243,6 +249,11 @@ public struct BackupSnapshot: Hashable, Sendable {
 public struct BackupReport: Hashable, Sendable {
     public let snapshot: BackupSnapshot
     public let pruned: [Timestamp]
+
+    public init(snapshot: BackupSnapshot, pruned: [Timestamp]) {
+        self.snapshot = snapshot
+        self.pruned = pruned
+    }
 }
 
 enum BackupAssets {

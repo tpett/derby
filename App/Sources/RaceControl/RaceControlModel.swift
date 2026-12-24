@@ -45,6 +45,8 @@ final class RaceControlModel {
 
     var timerIndicator: TimerIndicator { TimerIndicator.make(engine.timerState.connection) }
 
+    var backupLine: BackupStatusLine { BackupStatusLine.make(engine.backupStatus) }
+
     var snapshot: EngineSnapshot { engine.snapshot }
     var laneCount: Int { snapshot.settings.laneCount }
 

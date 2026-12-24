@@ -11,6 +11,9 @@ public enum EngineError: Error, Equatable, Sendable {
     case logoTooLarge(bytes: Int)
     case logoDimensionsTooLarge(width: Int, height: Int)
     case invalidSetting(SettingsField)
+    case backupNotConfigured
+    /// The backup folder is the event folder or inside it, so a backup would sit in what it protects.
+    case backupInsideEvent
     case settingLockedAfterRacing(SettingsField)
     case openClassHasCars(count: Int)
     case levelHasCars(LevelID, count: Int)

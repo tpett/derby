@@ -216,7 +216,7 @@ The operator spends the day here.
 - **Race rules:** grouping, weight limit, awards per level, drop slowest, Open class, champion race, design awards (merge body types, merge levels).
 - **Race Control:** timeout before the no-result prompt, "Stage and arm in one step".
 - **Projector:** public standings "Top N only".
-- **Backups:** destination folder (for example an external volume), with a warning if it is on the laptop's own disk.
+- **Backups:** destination folder (for example an external volume), with a warning if it is on the laptop's own disk. A status line shows the last backup time or the failure, and "Back up now" (also File > Back Up Now, Shift-Command-U) writes one at once. It is disabled, with the reason, until a usable folder is set; a folder inside the event folder is refused. The same status line sits under the Race Control title.
 - Changing scoring after racing starts asks for confirmation, because standings will change.
 - Turning off the Open class is blocked while it has cars.
 - A level with cars cannot be turned off.
