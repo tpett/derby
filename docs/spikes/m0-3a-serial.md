@@ -107,10 +107,48 @@ The app now opens ports with `PosixSerialLink`, not ORSSerialPort, so steps 3 an
 - Replug: the same path returns, the 2 second retry reconnects, and bytes flow. Try another USB port and a hub.
 - Test connection and Timer Lab live capture against the real timer, then one full heat.
 
-## Checklist for the owner: M0.3b (real USB serial device)
+## Checklist for the owner: M0.3b (real USB serial device, POSIX app)
 
-Steps 1 to 4 below were written for ORSSerialPort. Run them with Derby itself instead: plug the device in, choose Track timer (USB) in Timer & Display, and use Test connection and Timer Lab capture. Record the results in this file.
+Run this with Derby itself, on the Mac that will run the event, with the timer (or any USB-serial device with a loopback). Nothing here is verified yet. Record each result in this file under an "M0.3b result" heading.
 
+1. Plug the device in with the app closed. `ls /dev/cu.*` before and after. Record the path and the chip (FTDI, CH340, CP210x, PL2303 or other). If nothing appears, record the driver needed.
+2. Open an event, give it a timer profile in Timer Lab, and choose the port under Timer & Display. Check it passes the Bluetooth and debug-port filter, and appears again after Refresh ports.
+3. Choose Track timer (USB). Make the device send bytes. Do they reach the raw log as rx, including non-text bytes such as `00 FF 7F 80 0D`? Send (Test run, Arm) and confirm the device or loopback sees the tx bytes.
+4. Framing, one profile each: 9600 8N1, 7E1, 8N2, and 19200, 38400, 57600, 115200. Record which the hardware accepts and whether received text is correct (wrong parity or stop bits show as garbage). Try one nonstandard baud (for example 31250) to exercise `IOSSIOSPEED`.
+5. Flow control: confirm output is not held when the device asserts or drops CTS, DSR or DCD, and that XON/XOFF bytes (`11`, `13`) arrive as data.
+6. DTR and HUPCL: record what the device does when Derby opens the port (DTR rises) and when it closes (HUPCL drops DTR). Does the timer reset, change mode, or lose state on open, close, or Test connection (which reconnects)? An Arduino-style board that resets on open would break a heat in progress.
+7. Exclusive open: with Derby connected, open the same path from another program (`screen /dev/cu.X`). It must fail with "busy". Quit Derby's connection and confirm the other program can open it.
+8. Close and reopen with the device attached: Disconnect, then Track timer again. Bytes still flow.
+9. **Unplug while connected.** Does Race Control show the disconnect within a second or two, with no crash and no CPU spin (Activity Monitor)? Does the heat status stay unchanged?
+10. **Unplug and reconnect during an Armed heat, and again during a Running heat.** The heat must stay Armed or Running, results and pending times must be unchanged, and after replug the 2 second retry must reconnect. Then confirm a result for that heat still lands (or can be entered by hand).
+11. Replug the same device: does the path stay the same, on the same USB port and on another? Does a replug while Derby is not connected and a later connect work?
+12. Optional: repeat 3 and 9 through a USB hub, and with two devices plugged in at once.
+13. Timer Lab live capture against the real timer: capture, stop, and confirm the profile test parses the bytes.
+14. Write the results with a YES/NO verdict using the gate below.
+
+### M0.3b acceptance gate
+
+**YES requires all of these, on real hardware:**
+
+- **A. Enumeration and open.** The device appears under `/dev/cu.*`, passes the filter, and opens (steps 1 and 2).
+- **B. Byte integrity.** rx and tx match exactly at one working baud and framing (steps 3 and 4).
+- **C. Close and reopen** with the device attached (step 8).
+- **D. Observable unplug.** Unplugging while open is shown as a disconnect, with no crash and no sustained CPU spin, and a heat in progress is left alone (steps 9 and 10).
+- **E. Recovery.** After replug the device is found at its path and bytes flow again, including after a replug during an Armed or Running heat (steps 10 and 11).
+- **F. No surprise on open or close.** DTR and HUPCL do not disturb the timer (step 6).
+
+**Changes to the verdict:**
+
+- A **silent** unplug (no read error, no `.removed`, sends still succeed) fails D. Record what was tried and whether polling the path would catch it.
+- If **E fails** (new path, not rediscovered, or no bytes after reopen), automatic reconnect is NO. Say whether Disconnect then Track timer recovers.
+- A framing or baud the timer needs that the port refuses fails B for that timer.
+- Failing B, C or F is NO overall. A crash or CPU spin during D or E is a NO.
+
+**Record hardware settings separately:** the chip, working baud rates, refused rates, framing, and the timer's DTR behavior. The timer's real settings are found in M10.
+
+## Historical: ORSSerialPort-era checklist (superseded, do not run)
+
+Kept only to show what the spike once planned. The app no longer uses ORSSerialPort, and `availablePorts`, `ORSSerialPort(path:)` and the delegate callbacks named below do not exist in it. Use the checklist above.
 
 Any USB-serial device will do: an adapter, an Arduino, a GPS puck, a label printer's serial mode, or the timer itself. Needs the Mac that will run the event, in case drivers differ.
 
