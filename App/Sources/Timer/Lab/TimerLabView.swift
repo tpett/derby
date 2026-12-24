@@ -78,7 +78,7 @@ private struct ProfileCard: View {
                     .keyboardShortcut("s", modifiers: [.command])
                     .disabled(model.saveDisabledReason != nil)
                     .help(model.saveDisabledReason ?? "Save this profile on this Mac (Command-S)")
-                Button("Delete") { model.delete() }
+                Button("Delete") { model.requestDelete() }
                     .buttonStyle(RosterButtonStyle(kind: .destructive))
                     .disabled(model.deleteDisabledReason != nil)
                     .help(model.deleteDisabledReason ?? "Delete this saved profile")

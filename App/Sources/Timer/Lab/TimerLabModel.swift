@@ -13,6 +13,13 @@ struct LabResultRow: Equatable, Identifiable {
     var id: String { "\(heat)-\(sensor)" }
 }
 
+enum PendingChange: Equatable {
+    case select(String)
+    case duplicate
+    case importProfile(URL)
+    case close
+}
+
 struct LabLineRow: Equatable, Identifiable {
     enum Kind: Equatable { case result, partial, gate, model, end, ignored, unmatched, failed }
 
@@ -227,7 +234,21 @@ final class TimerLabModel {
         succeed("Saved \(draft.name).")
     }
 
-    func delete() {
+    private(set) var isConfirmingDelete = false
+    private(set) var pendingChange: PendingChange?
+    @ObservationIgnored var closeHandler: () -> Void = {}
+
+    var canSaveBeforeLeaving: Bool { saveDisabledReason == nil }
+
+    func close() { closeHandler() }
+    func saveAndContinue() {}
+    func discardAndContinue() {}
+    func cancelPendingChange() {}
+    func requestDelete() {}
+    func cancelDelete() {}
+    var noTimeMillisecondsText: String { draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? "" }
+
+    func confirmDelete() {
         guard deleteDisabledReason == nil else {
             error = deleteDisabledReason
             return

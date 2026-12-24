@@ -94,7 +94,7 @@ final class TimerLabModelTests: XCTestCase {
             let lab = makeLab(f)
             lab.duplicate()
             await lab.settle()
-            lab.delete()
+            lab.confirmDelete()
             XCTAssertTrue(lab.custom.isEmpty)
             XCTAssertTrue(lab.isBuiltInSelected)
         }

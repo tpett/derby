@@ -33,6 +33,11 @@ extension Binding where Value == String? {
     }
 }
 
+extension TimerLabModel {
+    func intText(_ field: String, _ value: Binding<Int>) -> Binding<String> { value.asText }
+    func optionalIntText(_ field: String, _ value: Binding<Int?>) -> Binding<String> { value.asText }
+}
+
 extension Binding where Value == Int {
     var asText: Binding<String> {
         Binding<String>(
