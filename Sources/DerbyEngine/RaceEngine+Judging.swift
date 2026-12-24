@@ -4,6 +4,11 @@ import DerbyStore
 public struct JudgeSummary: Sendable, Equatable {
     public var id: JudgeID
     public var name: String
+
+    public init(id: JudgeID, name: String) {
+        self.id = id
+        self.name = name
+    }
 }
 
 public struct JudgingSnapshot: Sendable, Equatable {

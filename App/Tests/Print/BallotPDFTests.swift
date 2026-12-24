@@ -14,7 +14,7 @@ final class BallotPDFTests: XCTestCase {
     }
 
     private func text(_ document: PDFDocument, page: Int) -> String {
-        document.page(at: page)?.string ?? ""
+        (document.page(at: page)?.string ?? "").replacingOccurrences(of: "\n", with: " ")
     }
 
     private func cars(_ count: Int) -> [Entry] {

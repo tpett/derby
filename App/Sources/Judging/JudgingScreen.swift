@@ -13,8 +13,19 @@ struct JudgingScreen: View {
         let board = model.board
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("DESIGN JUDGING")
-                    .font(CondensedFont.font(size: 48, weight: 800))
+                HStack {
+                    Text("DESIGN JUDGING")
+                        .font(CondensedFont.font(size: 48, weight: 800))
+                    Spacer()
+                    Button("Print ballots") { BallotPDF.printBallots(model.ballotPages) }
+                        .buttonStyle(RosterButtonStyle())
+                        .disabled(model.ballotBlocker != nil)
+                        .help(
+                            model.ballotBlocker
+                                ?? "Print one ballot sheet per judge for each award group"
+                        )
+                        .accessibilityLabel("Print ballots")
+                }
                 if let warning = board.judgeWarning {
                     JudgingBanner(text: warning, isError: false)
                 }
