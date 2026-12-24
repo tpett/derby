@@ -27,7 +27,7 @@ final class RaceControlTiesTests: XCTestCase {
             XCTAssertEqual(tie.place, 1)
             XCTAssertEqual(tie.cars.count, 4)
             XCTAssertNil(tie.buildBlocker)
-            XCTAssertNil(tie.status)
+            XCTAssertNil(tie.progress)
         }
     }
 
@@ -42,7 +42,7 @@ final class RaceControlTiesTests: XCTestCase {
             XCTAssertEqual(m.stageLabel, "Stage run-off")
             let tie = try XCTUnwrap(m.ties.first)
             XCTAssertEqual(tie.buildBlocker, "A run-off for these cars is waiting to be raced.")
-            XCTAssertEqual(tie.status, "Run-off built. Stage it from Up next.")
+            XCTAssertEqual(tie.progress, "Run-off built. Stage it from Up next.")
             m.buildRunOff(tie)
             XCTAssertEqual(f.heats.filter { $0.stage == .runoff }.count, 1)
         }

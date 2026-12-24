@@ -1,5 +1,6 @@
 import DerbyCore
 import DerbyEngine
+import DerbyTimer
 import XCTest
 
 @testable import DerbyApp
@@ -85,7 +86,7 @@ final class RaceControlEarlyPromptTests: XCTestCase {
         }
     }
 
-    func testArmingAfterTheDraftWasSavedStillWorksAndKeepsTheResultSaved() async throws {
+    func testArmingKeepsTheDraftLocalAndLeavesNoSavedResultForTheTimerToCollideWith() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()
             try await f.attachTimer()
@@ -93,7 +94,70 @@ final class RaceControlEarlyPromptTests: XCTestCase {
             XCTAssertNil(m.armBlocker)
             await m.arm()
             XCTAssertEqual(m.current?.status, .armed)
-            XCTAssertEqual(unaccepted(f).count, 4)
+            XCTAssertTrue(unaccepted(f).isEmpty)
+            XCTAssertEqual(m.lanes.map(\.time), ["3.1", "", "3.3", "3.4"])
+            XCTAssertEqual(m.lanes[1].outcome, .jumpedRail)
+            m.setTime(lane: 1, "3.0")
+            XCTAssertTrue(unaccepted(f).isEmpty)
+        }
+    }
+
+    func testATimerResultReplacesTheDraftAndIsAcceptedAsTheTimersOwn() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let stub = try await f.attachTimer()
+            await stagedWithJumpedRail(f, m)
+            await m.arm()
+            await stub.emit(.gateOpened)
+            await stub.emit(
+                .result(
+                    [
+                        DerbyTimer.LaneResult(lane: 1, time: 3_300_000, place: nil),
+                        DerbyTimer.LaneResult(lane: 2, time: 3_100_000, place: nil),
+                        DerbyTimer.LaneResult(lane: 3, time: 3_200_000, place: nil),
+                        DerbyTimer.LaneResult(lane: 4, time: 3_400_000, place: nil),
+                    ]))
+            await waitUntil { m.hasPendingResult }
+            m.reconcileTimerResult()
+            XCTAssertEqual(m.lanes.map(\.time), ["3.300", "3.100", "3.200", "3.400"])
+            XCTAssertEqual(m.lanes.map(\.outcome), [.finished, .finished, .finished, .finished])
+            XCTAssertEqual(m.message?.text, "The timer's result replaced the times you typed.")
+            m.accept()
+            let id = f.heats[0].id
+            XCTAssertEqual(f.runs(heat: id).map(\.source), [.timer, .timer, .timer, .timer])
+            XCTAssertEqual(f.heat(id)?.status, .done)
+        }
+    }
+
+    func testACorrectionTypedAfterTheTimerResultSurvivesTheNextReconcile() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let stub = try await f.attachTimer()
+            await m.stageNext()
+            await m.arm()
+            await stub.emit(.gateOpened)
+            await stub.emit(
+                .result(
+                    (1...4).map { DerbyTimer.LaneResult(lane: $0, time: 3_000_000 + $0, place: nil) }))
+            await waitUntil { m.hasPendingResult }
+            m.reconcileTimerResult()
+            m.setTime(lane: 2, "2.5")
+            m.reconcileTimerResult()
+            XCTAssertEqual(m.lanes[1].time, "2.5")
+        }
+    }
+
+    func testReopeningAHeatWithASavedDraftShowsItsPromptsAndLetsItBeArmed() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            try await f.attachTimer()
+            await stagedWithJumpedRail(f, m)
+            let reopened = RaceControlModel(engine: f.engine)
+            XCTAssertEqual(reopened.prompts.map(\.confirmLabel), ["Re-run heat"])
+            XCTAssertNil(reopened.armBlocker)
+            await reopened.arm()
+            XCTAssertEqual(reopened.lanes.map(\.time), ["3.1", "", "3.3", "3.4"])
+            XCTAssertEqual(reopened.lanes[1].outcome, .jumpedRail)
         }
     }
 
