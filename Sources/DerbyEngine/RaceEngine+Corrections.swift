@@ -6,36 +6,54 @@ extension RaceEngine {
     /// rows hold the values before and after.
     public func editRun(heat id: Int, lane: Int, time: String, outcome: LaneOutcome) throws {
         try execute("edit-run") { tx in
-            guard try tx.heatRecord(id: Int64(id)) != nil else {
-                throw EngineError.heatNotFound(Int64(id))
-            }
-            let accepted = try tx.runRecords().filter {
-                $0.heatID == Int64(id) && $0.lane == lane && $0.acceptedAt != nil
-            }
-            guard let run = accepted.max(by: { $0.attempt < $1.attempt }) else {
-                throw EngineError.runNotFound(heat: id, lane: lane)
-            }
-            let corrected = try TypedResultValidator.validate(
-                [TypedLaneResult(lane: lane, time: time, outcome: outcome)],
-                occupied: [lane: run.entryID], laneCount: try tx.settingsRecord().settings.laneCount)[0]
-            var changes: [FieldChange] = []
-            if run.timeUs != corrected.timeUs {
-                changes.append(
-                    FieldChange(
-                        field: "time_us", old: run.timeUs.map(String.init),
-                        new: corrected.timeUs.map(String.init)))
-            }
-            if run.outcome != corrected.outcome {
-                changes.append(
-                    FieldChange(
-                        field: "outcome", old: run.outcome.rawValue, new: corrected.outcome.rawValue))
-            }
-            guard !changes.isEmpty else { return }
-            var edited = run
-            edited.timeUs = corrected.timeUs
-            edited.outcome = corrected.outcome
-            try tx.update(edited, changes: changes, reason: nil)
+            try Self.edit(
+                heat: id, RunEdit(lane: lane, time: time, outcome: outcome), in: tx)
         }
+    }
+
+    /// Several lanes of one heat in one transaction: if any lane is refused, none is written.
+    public func editRuns(heat id: Int, edits: [RunEdit]) throws {
+        try execute("edit-runs") { tx in
+            var seen = Set<Int>()
+            for edit in edits where !seen.insert(edit.lane).inserted {
+                throw EngineError.invalidLaneResult(lane: edit.lane, .duplicateLane)
+            }
+            for edit in edits { try Self.edit(heat: id, edit, in: tx) }
+        }
+    }
+
+    private nonisolated static func edit(heat id: Int, _ edit: RunEdit, in tx: AuditTransaction)
+        throws
+    {
+        guard try tx.heatRecord(id: Int64(id)) != nil else {
+            throw EngineError.heatNotFound(Int64(id))
+        }
+        let accepted = try tx.runRecords().filter {
+            $0.heatID == Int64(id) && $0.lane == edit.lane && $0.acceptedAt != nil
+        }
+        guard let run = accepted.max(by: { $0.attempt < $1.attempt }) else {
+            throw EngineError.runNotFound(heat: id, lane: edit.lane)
+        }
+        let corrected = try TypedResultValidator.validate(
+            [TypedLaneResult(lane: edit.lane, time: edit.time, outcome: edit.outcome)],
+            occupied: [edit.lane: run.entryID], laneCount: try tx.settingsRecord().settings.laneCount)[0]
+        var changes: [FieldChange] = []
+        if run.timeUs != corrected.timeUs {
+            changes.append(
+                FieldChange(
+                    field: "time_us", old: run.timeUs.map(String.init),
+                    new: corrected.timeUs.map(String.init)))
+        }
+        if run.outcome != corrected.outcome {
+            changes.append(
+                FieldChange(
+                    field: "outcome", old: run.outcome.rawValue, new: corrected.outcome.rawValue))
+        }
+        guard !changes.isEmpty else { return }
+        var edited = run
+        edited.timeUs = corrected.timeUs
+        edited.outcome = corrected.outcome
+        try tx.update(edited, changes: changes, reason: nil)
     }
 
     /// A Queued or Done heat. Its runs stay stored and stop counting.
