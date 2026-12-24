@@ -129,5 +129,5 @@ private func custom(_ id: String, name: String = "Custom") -> TimerProfile {
     #expect(listing.problems.map(\.fileName) == ["big.json"])
     #expect(
         ProfileFileError.tooLarge(bytes: 300_000).message
-            == "This file is 300000 bytes; profile files are limited to 262144.")
+            == "This file is over the limit of 262144 bytes for profile files.")
 }

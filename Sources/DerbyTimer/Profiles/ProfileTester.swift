@@ -79,7 +79,15 @@ public enum ProfileTester {
             report.truncatedBytes += segment.count - input.count
             framer.clear()
             interpreter.clear()
-            for frame in framer.append(Data(input)) {
+            for item in framer.appendItems(Data(input)) {
+                guard case .frame(let frame) = item else {
+                    let dropped = interpreter.apply(item, compiled: compiled)
+                    if report.firstFailure == nil, let message = dropped.diagnostics.first?.message {
+                        report.firstFailure = ProfileTestFailure(
+                            lineNumber: report.lineCount + 1, text: "", column: 1, message: message)
+                    }
+                    continue
+                }
                 report.lineCount += 1
                 let outcome = compiled.evaluate(frame: frame)
                 let text = ByteEscapes.encode(frame)

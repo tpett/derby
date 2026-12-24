@@ -25,7 +25,11 @@ public struct LaneMap: Hashable, Sendable, Codable {
         var value = lane
         if reversed {
             guard (1...max(laneCount, 1)).contains(lane) else { return nil }
-            value = laneCount + 1 - lane
+            let (top, topOverflow) = laneCount.addingReportingOverflow(1)
+            guard !topOverflow else { return nil }
+            let (flipped, overflow) = top.subtractingReportingOverflow(lane)
+            guard !overflow else { return nil }
+            value = flipped
         }
         let (sum, overflow) = value.addingReportingOverflow(offset)
         return overflow ? nil : sum
@@ -35,7 +39,9 @@ public struct LaneMap: Hashable, Sendable, Codable {
         let (lane, overflow) = sensor.subtractingReportingOverflow(offset)
         guard !overflow else { return nil }
         guard reversed else { return lane }
-        let (flipped, flippedOverflow) = (laneCount + 1).subtractingReportingOverflow(lane)
+        let (top, topOverflow) = laneCount.addingReportingOverflow(1)
+        guard !topOverflow else { return nil }
+        let (flipped, flippedOverflow) = top.subtractingReportingOverflow(lane)
         return flippedOverflow ? nil : flipped
     }
 }

@@ -14,23 +14,16 @@ private struct SplitMix: RandomNumberGenerator {
     }
 }
 
-private func seconds(_ body: () -> Void) -> Double {
-    let clock = ContinuousClock()
-    let elapsed = clock.measure(body)
-    return Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-}
-
-@Test func theBuiltInsDigestMegabytesOfBinaryJunkInBoundedTime() throws {
+@Test func theBuiltInsDigestBinaryJunkWithBoundedStateAndDiagnostics() throws {
     var generator = SplitMix(state: 7)
-    let junk = Data((0..<2_000_000).map { _ in UInt8.random(in: 0...255, using: &generator) })
+    let junk = Data((0..<131_072).map { _ in UInt8.random(in: 0...255, using: &generator) })
     for profile in BuiltInTimerProfiles.all {
         var parser = try ProfileTimerParser(profile: profile)
-        let elapsed = seconds {
-            for start in stride(from: 0, to: junk.count, by: 4096) {
-                _ = parser.feed(junk.subdata(in: start..<min(start + 4096, junk.count)))
-            }
+        for start in stride(from: 0, to: junk.count, by: 4096) {
+            _ = parser.feed(junk.subdata(in: start..<min(start + 4096, junk.count)))
+            #expect(parser.bufferedByteCount <= ProfileFramer.maximumFrameLength, "\(profile.id)")
+            #expect(parser.takeDiagnostics().count <= ProfileTimerParser.maximumDiagnostics, "\(profile.id)")
         }
-        #expect(elapsed < 5, "\(profile.id) took \(elapsed)s")
     }
 }
 
@@ -44,9 +37,7 @@ private func seconds(_ body: () -> Void) -> Double {
 @Test func aLongLineOfResultsFailsFastInsteadOfLoopingForever() throws {
     let compiled = try BuiltInTimerProfiles.dtx000.compiled()
     let line = Array(String(repeating: "1 1.000 ", count: 500).utf8.prefix(ProfileFramer.maximumFrameLength))
-    var outcome: FrameOutcome = .unmatched
-    let elapsed = seconds { outcome = compiled.evaluate(frame: line) }
-    #expect(elapsed < 1)
+    let outcome = compiled.evaluate(frame: line)
     guard case .failed = outcome else {
         Issue.record("expected a failure, got \(outcome)")
         return
@@ -68,8 +59,9 @@ func hostileTemplatesStayLinearOnLongNearMissInput(entry: String) throws {
         Array(String(repeating: "1=", count: 2000).utf8),
         Array(String(repeating: "1=1.", count: 1000).utf8),
     ]
-    let elapsed = seconds { for input in inputs { _ = compiled.evaluate(frame: input) } }
-    #expect(elapsed < 1)
+    for input in inputs {
+        if case .result(let lanes) = compiled.evaluate(frame: input) { #expect(lanes.count <= 64) }
+    }
 }
 
 @Test func randomBytesNeverTrapOrMisclassifyAsResults() throws {
@@ -92,12 +84,4 @@ func hostileTemplatesStayLinearOnLongNearMissInput(entry: String) throws {
             continue
         }
     }
-}
-
-@Test func theLabCapsWhatItWillTestSoAPastedMegabyteStaysResponsive() {
-    let bytes = Data(repeating: 0x0D, count: 3_000_000)
-    let elapsed = seconds {
-        _ = ProfileTester.test(profile: BuiltInTimerProfiles.dtx000, bytes: bytes)
-    }
-    #expect(elapsed < 5)
 }

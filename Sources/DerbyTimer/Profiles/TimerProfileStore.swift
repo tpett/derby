@@ -103,10 +103,12 @@ public struct TimerProfileStore: Sendable {
         return profile
     }
 
-    private static func boundedData(_ url: URL) throws -> Data {
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= maximumFileBytes else { throw ProfileFileError.tooLarge(bytes: size) }
-        return try Data(contentsOf: url)
+    public static func boundedData(_ url: URL, limit: Int = maximumFileBytes) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw ProfileFileError.tooLarge(bytes: data.count) }
+        return data
     }
 
     public static func message(_ error: any Error) -> String {

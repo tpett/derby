@@ -64,14 +64,18 @@ public enum CaptureInput {
         try segments(fromLog: text).reduce(into: Data()) { $0.append($1) }
     }
 
-    /// The inbound bytes of each connection in a saved log; every `opened` event starts a new one.
+    /// The inbound bytes of each connection in a saved log; every `opened` event starts a new one, and bytes after a disconnect are ignored as the live adapter ignores them.
     public static func segments(fromLog text: String) throws -> [Data] {
         do {
             var segments = [Data()]
+            var connected = true
             for entry in try TimerLog.parse(text) {
                 switch entry {
-                case .event(_, let event) where TimerLog.isOpenedEvent(event): segments.append(Data())
-                case .bytes(_, .inbound, let bytes): segments[segments.count - 1].append(bytes)
+                case .event(_, let event) where TimerLog.isOpenedEvent(event):
+                    segments.append(Data())
+                    connected = true
+                case .event(_, let event) where TimerLog.isDisconnectEvent(event): connected = false
+                case .bytes(_, .inbound, let bytes) where connected: segments[segments.count - 1].append(bytes)
                 default: break
                 }
             }

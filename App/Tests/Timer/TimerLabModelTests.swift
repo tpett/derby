@@ -25,13 +25,14 @@ private final class CaptureLink: SerialLink, @unchecked Sendable {
 @MainActor
 final class TimerLabModelTests: XCTestCase {
     private func makeLab(
-        _ f: SettingsFixture, link: (any SerialLink)? = nil
+        _ f: SettingsFixture, link: (any SerialLink)? = nil,
+        reader: @escaping @Sendable (URL) async -> TimerLabModel.RecordingLoad = TimerLabModel.readRecording
     ) -> TimerLabModel {
         let source: (@MainActor () -> (any SerialLink)?)?
         if let link { source = { link } } else { source = nil }
         return TimerLabModel(
             hub: makeHub(f), store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
-            makeCaptureLink: source)
+            makeCaptureLink: source, readRecording: reader)
     }
 
     func testBuiltInsAreOfferedFirstAndOpenReadOnly() async throws {
@@ -347,5 +348,76 @@ final class TimerLabModelTests: XCTestCase {
         XCTAssertEqual(
             TimerMessages.text(for: .unreadableLine("Could not read `x`")),
             "The timer sent something the profile could not read. Could not read `x`")
+    }
+
+    func testAPastedSavedLogKeepsItsConnections() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            lab.inputFormat = .timerLog
+            lab.pastedText = """
+                2026-12-23T04:26:40.000Z evt opened /dev/cu.a
+                2026-12-23T04:26:41.000Z rx 5B 41 3D 33 2E 30 |A=3.0|
+                2026-12-23T04:26:42.000Z evt opened /dev/cu.a
+                2026-12-23T04:26:43.000Z rx 5B 30 31 21 0D 0A |01!..|
+                """
+            lab.usePastedText()
+            await lab.settle()
+            XCTAssertTrue(lab.report.heats.isEmpty)
+        }
+    }
+
+    func testPastingWhileAFileLoadsKeepsThePastedBytes() async throws {
+        try await withSettingsFixture { f in
+            let gate = AsyncGate()
+            let lab = makeLab(
+                f,
+                reader: { _ in
+                    await gate.wait()
+                    return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
+                })
+            let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
+            while !(await gate.isWaiting) { await Task.yield() }
+            lab.inputFormat = .text
+            lab.pastedText = "PASTE"
+            lab.usePastedText()
+            await gate.open()
+            await load.value
+            XCTAssertEqual(lab.capturedBytes, Data("PASTE".utf8))
+        }
+    }
+
+    func testClearingWhileAFileLoadsKeepsItCleared() async throws {
+        try await withSettingsFixture { f in
+            let gate = AsyncGate()
+            let lab = makeLab(
+                f,
+                reader: { _ in
+                    await gate.wait()
+                    return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
+                })
+            let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
+            while !(await gate.isWaiting) { await Task.yield() }
+            await lab.clearCapture()
+            await gate.open()
+            await load.value
+            XCTAssertTrue(lab.capturedBytes.isEmpty)
+        }
+    }
+}
+
+private actor AsyncGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var opened = false
+    var isWaiting: Bool { continuation != nil }
+
+    func wait() async {
+        guard !opened else { return }
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func open() {
+        opened = true
+        continuation?.resume()
+        continuation = nil
     }
 }

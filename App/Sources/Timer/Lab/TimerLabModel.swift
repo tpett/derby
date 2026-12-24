@@ -27,7 +27,7 @@ struct LabLineRow: Equatable, Identifiable {
 @MainActor
 @Observable
 final class TimerLabModel {
-    static let maximumFileBytes = 8 << 20
+    nonisolated static let maximumFileBytes = 8 << 20
     static let maximumNoTimeMilliseconds = TimerProfile.maximumNoTimeMicroseconds / 1000
     static let hexByteLimit = 4096
     static let hexBytesPerRow = 8
@@ -68,10 +68,21 @@ final class TimerLabModel {
     @ObservationIgnored private var loadGeneration = 0
     private var inputErrors: [String: String] = [:]
 
+    struct Recording: Sendable {
+        var segments: [Data]
+        var isLog: Bool
+    }
+
+    typealias RecordingLoad = Result<Recording, any Error>
+
+    @ObservationIgnored private let readRecording: @Sendable (URL) async -> RecordingLoad
+
     init(
         hub: TimerHub, store: TimerProfileStore,
-        makeCaptureLink: (@MainActor () -> (any SerialLink)?)? = nil
+        makeCaptureLink: (@MainActor () -> (any SerialLink)?)? = nil,
+        readRecording: @escaping @Sendable (URL) async -> RecordingLoad = TimerLabModel.readRecording
     ) {
+        self.readRecording = readRecording
         self.hub = hub
         self.store = store
         self.makeCaptureLink = makeCaptureLink
@@ -247,7 +258,11 @@ final class TimerLabModel {
 
     func usePastedText() {
         do {
-            setBytes(try CaptureInput.bytes(from: pastedText, format: inputFormat))
+            if inputFormat == .timerLog {
+                setSegments(try CaptureInput.segments(fromLog: pastedText))
+            } else {
+                setBytes(try CaptureInput.bytes(from: pastedText, format: inputFormat))
+            }
             succeed("Testing \(capturedBytes.count) pasted bytes.")
         } catch let failure as CaptureInputError {
             error = failure.message
@@ -258,16 +273,9 @@ final class TimerLabModel {
     }
 
     func loadFile(_ url: URL) async {
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= Self.maximumFileBytes else {
-            error =
-                "\(url.lastPathComponent) is too large to test (\(size) bytes; the limit is \(Self.maximumFileBytes))."
-            status = nil
-            return
-        }
         loadGeneration += 1
         let generation = loadGeneration
-        let loaded = await Task.detached { Self.readRecording(url) }.value
+        let loaded = await readRecording(url)
         guard generation == loadGeneration else { return }
         switch loaded {
         case .success(let recording):
@@ -277,22 +285,28 @@ final class TimerLabModel {
                     ? "Loaded the received bytes from \(url.lastPathComponent)."
                     : "Loaded \(url.lastPathComponent) as raw bytes.")
         case .failure(let failure):
-            error = TimerProfileStore.message(failure)
+            error = Self.message(failure, file: url.lastPathComponent)
             status = nil
         }
         await settle()
     }
 
-    private nonisolated static func readRecording(_ url: URL) -> Result<(segments: [Data], isLog: Bool), any Error> {
+    private static func message(_ failure: any Error, file: String) -> String {
+        if case ProfileFileError.tooLarge = failure {
+            return "\(file) is too large to test; the limit is \(maximumFileBytes) bytes."
+        }
+        return TimerProfileStore.message(failure)
+    }
+
+    nonisolated static func readRecording(_ url: URL) async -> RecordingLoad {
         do {
-            let data = try Data(contentsOf: url)
+            let data = try TimerProfileStore.boundedData(url, limit: maximumFileBytes)
             if let text = String(data: data, encoding: .utf8), let entries = try? TimerLog.parse(text),
-                !entries.isEmpty,
-                let segments = try? CaptureInput.segments(fromLog: text)
+                !entries.isEmpty, let segments = try? CaptureInput.segments(fromLog: text)
             {
-                return .success((segments, true))
+                return .success(Recording(segments: segments, isLog: true))
             }
-            return .success(([data], false))
+            return .success(Recording(segments: [data], isLog: false))
         } catch {
             return .failure(error)
         }
@@ -371,6 +385,7 @@ final class TimerLabModel {
     }
 
     private func setSegments(_ segments: [Data]) {
+        loadGeneration += 1
         capturedSegments = segments
         let bytes = segments.reduce(into: Data()) { $0.append($1) }
         capturedBytes = bytes

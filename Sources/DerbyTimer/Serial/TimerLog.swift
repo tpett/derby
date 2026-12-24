@@ -40,6 +40,10 @@ public enum TimerLog {
         text == openedEvent || text.hasPrefix(openedEvent + " ")
     }
 
+    public static func isDisconnectEvent(_ text: String) -> Bool {
+        text == "closed" || text == "disconnected" || text.hasPrefix("disconnected ")
+    }
+
     public static func eventLine(_ text: String, at date: Date) -> String {
         "\(timestamp(date)) evt \(text)"
     }
