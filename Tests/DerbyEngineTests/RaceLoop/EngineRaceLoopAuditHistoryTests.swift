@@ -78,3 +78,22 @@ struct EngineRaceLoopAcceptPendingEmptyTests {
         }
     }
 }
+
+@MainActor
+@Suite("EngineRaceLoopRebuildAudit")
+struct EngineRaceLoopRebuildAuditTests {
+    @Test func rebuildingAfterASavedResultKeepsTheDeletedRunsInTheAuditRows() async throws {
+        try await withEngine { h in
+            try h.addReadyCars(4)
+            try h.engine.buildSchedule(seed: 1)
+            let first = try #require(h.engine.snapshot.schedule.heats.first)
+            try await h.engine.stageHeat(first.id)
+            try h.engine.saveTypedResult(heat: first.id, typed: fourTyped)
+            let saved = try h.runs(heat: Int64(first.id)).map(AuditedRun.init)
+            #expect(saved.count == 4)
+            try h.engine.unstage(heat: first.id)
+            try h.engine.buildSchedule(seed: 2)
+            #expect(try h.reconstructedDeletions(command: "build-schedule") == saved)
+        }
+    }
+}
