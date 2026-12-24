@@ -62,15 +62,62 @@ struct EngineJudgingRulingTests {
     @Test func clearingARulingReturnsTheAwardToItsVotes() async throws {
         try await withEngine { h in
             let judges = try h.judges(3)
-            let cars = try h.cars(2)
-            for judge in judges {
-                try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
+            let cars = try h.cars(3)
+            for (judge, car) in zip(judges, cars) {
+                try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: car)
             }
             try h.engine.setRuling(key: creativeWoodL1, entry: cars[1])
             try h.engine.clearRuling(key: creativeWoodL1)
             #expect(try h.rulingRows().isEmpty)
-            #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[0], basis: .votes))
+            #expect(h.result(creativeWoodL1)?.status == .tied(cars))
             #expect(try h.rows("clear-ruling").count == 1)
+        }
+    }
+
+    @Test func aRulingIsRefusedOnAnAwardTheVotesAlreadyDecided() async throws {
+        try await withEngine { h in
+            let judges = try h.judges(3)
+            let cars = try h.cars(2)
+            for judge in judges {
+                try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
+            }
+            let before = try h.auditRows().count
+            let expected = EngineError.self
+            #expect(throws: expected) { try h.engine.setRuling(key: creativeWoodL1, entry: cars[1]) }
+            #expect(throws: expected) { try h.engine.setRuling(key: creativeWoodL1, entry: cars[0]) }
+            #expect(throws: expected) {
+                try h.engine.recordWinner(key: creativeWoodL1, entry: cars[1])
+            }
+            #expect(try h.rulingRows().isEmpty)
+            #expect(try h.auditRows().count == before)
+            #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[0], basis: .votes))
+        }
+    }
+
+    @Test func aRulingIsRefusedOnceVotesDecideAnAwardThatAlreadyHasOne() async throws {
+        try await withEngine { h in
+            let judges = try h.judges(3)
+            let cars = try h.cars(2)
+            try h.engine.setRuling(key: creativeWoodL1, entry: cars[1])
+            for judge in judges {
+                try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
+            }
+            #expect(throws: EngineError.self) {
+                try h.engine.setRuling(key: creativeWoodL1, entry: cars[1])
+            }
+            try h.engine.clearRuling(key: creativeWoodL1)
+            #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[0], basis: .votes))
+        }
+    }
+
+    @Test func aRulingMayReplaceAnEarlierRulingWhileVotesDoNotDecide() async throws {
+        try await withEngine { h in
+            let judges = try h.judges(3)
+            let cars = try h.cars(2)
+            try h.engine.castVote(judge: judges[0], key: creativeWoodL1, entry: cars[0])
+            try h.engine.setRuling(key: creativeWoodL1, entry: cars[0])
+            try h.engine.setRuling(key: creativeWoodL1, entry: cars[1])
+            #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[1], basis: .ruling))
         }
     }
 
@@ -115,17 +162,15 @@ struct EngineJudgingRulingTests {
         }
     }
 
-    @Test func aDirectWinnerOverridesVotesAndCanBeCleared() async throws {
+    @Test func aDirectWinnerCanBeClearedBackToPartialVotes() async throws {
         try await withEngine { h in
             let judges = try h.judges(3)
             let cars = try h.cars(2)
-            for judge in judges {
-                try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
-            }
+            try h.engine.castVote(judge: judges[0], key: creativeWoodL1, entry: cars[0])
             try h.engine.recordWinner(key: creativeWoodL1, entry: cars[1])
             #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[1], basis: .ruling))
             try h.engine.clearRuling(key: creativeWoodL1)
-            #expect(h.result(creativeWoodL1)?.status == .decided(winner: cars[0], basis: .votes))
+            #expect(h.result(creativeWoodL1)?.status == .awaitingVotes(missingJudges: 2))
         }
     }
 
