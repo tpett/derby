@@ -63,7 +63,7 @@ struct PerformTests {
 
     @Test func updateOfAMissingRowThrowsAndAuditsNothing() throws {
         try withStore { store in
-            #expect(throws: DatabaseError.self) {
+            #expect(throws: RecordError.self) {
                 try store.perform("edit-level", at: at(1)) { tx in
                     let ghost = LevelRecord(id: 9999, name: "Ghost", sortOrder: 1)
                     try tx.update(
