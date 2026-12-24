@@ -191,6 +191,23 @@ struct EnginePhotoTests {
         }
     }
 
+    @Test func cancellationAfterTheRowAndAuditAreWrittenRollsBackAndRemovesTheStagedFiles() async throws {
+        try await withEngine { h in
+            let id = try h.engine.addEntry(details(), carNumber: 4)
+            try await h.engine.setPhoto(id, from: try h.writeFile("a.png", try PNGFixture.png(width: 40, height: 30)))
+            let kept = try photoFiles(h)
+            let url = h.engine.snapshot.photoURLs[id]
+            let auditCount = try h.auditRows().count
+            h.engine.photoHooks.beforeCommit = { withUnsafeCurrentTask { $0?.cancel() } }
+            let source = try h.writeFile("b.png", try PNGFixture.png(width: 44, height: 33))
+            let task = Task { try await h.engine.setPhoto(id, from: source) }
+            await #expect(throws: CancellationError.self) { try await task.value }
+            #expect(try h.auditRows().count == auditCount)
+            #expect(h.engine.snapshot.photoURLs[id] == url)
+            #expect(try photoFiles(h) == kept)
+        }
+    }
+
     @Test func aFileOverTheByteLimitIsRefusedByItsSize() async throws {
         try await withEngine { h in
             let id = try h.engine.addEntry(details(), carNumber: 4)

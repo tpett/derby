@@ -12,10 +12,8 @@ struct PhotoHooks: Sendable {
 extension RaceEngine {
     public nonisolated static let maxPhotoBytes = 50_000_000
 
-    /// Reads, decodes, crops and stages the photo files off the main actor, then publishes the
-    /// car's single Photo row in one audited transaction. Superseded files are removed after the
-    /// commit; staged files are removed if it does not happen. Returns assets that could not be
-    /// removed.
+    /// Returns superseded assets that could not be removed. Cancellation after staging rolls the
+    /// transaction back and removes the staged files.
     @discardableResult
     public func setPhoto(_ id: EntryID, from source: URL) async throws -> [PhotoCleanupIssue] {
         try Task.checkCancellation()
@@ -26,8 +24,10 @@ extension RaceEngine {
             await hooks.afterStaging()
             try Task.checkCancellation()
             superseded = try store.perform("set-photo", at: clock()) { tx in
+                try Task.checkCancellation()
                 let replaced = try tx.publish(staged)
                 try hooks.beforeCommit()
+                try Task.checkCancellation()
                 return replaced
             }
         } catch let error as PhotoError {
