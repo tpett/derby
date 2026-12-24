@@ -78,6 +78,7 @@ public enum HeatInput: Sendable, Hashable {
     case arm(heat: Int)
     case disarm(heat: Int)
     case abort(heat: Int)
+    case discardPending(heat: Int)
     case acceptPending(heat: Int)
     case acceptTyped(heat: Int, lanes: [LaneResult])
     case saveTyped(heat: Int, lanes: [LaneResult])

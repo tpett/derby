@@ -13,6 +13,8 @@ public struct HeatLineup: Sendable, Hashable {
 
 public enum CorrectionError: Error, Equatable, Sendable {
     case notRerunnable(HeatStatus)
+    case noResultToReview(HeatStatus)
+    case emptyLineup
     case swapNotAllowed(HeatStatus)
     case carNotInHeat(EntryID)
     case noCarInLane(Int)
@@ -20,8 +22,10 @@ public enum CorrectionError: Error, Equatable, Sendable {
 }
 
 public enum RerunPlan: Equatable, Sendable {
-    /// Abort or discard back to Staged; unaccepted results stay in history and do not count.
-    case retry(heatID: Int)
+    /// Armed or Running back to Staged; unaccepted results stay in history and do not count.
+    case abort(heatID: Int)
+    /// Staged with a pending result: clear it, the heat stays Staged.
+    case discardPending(heatID: Int)
     case oneOff(PlannedHeat)
 }
 
@@ -29,7 +33,7 @@ public struct RunPrompt: Equatable, Sendable {
     public enum Action: Equatable, Sendable {
         case rerunHeat(RerunPlan)
         /// `rerun` is nil when no other car remains.
-        case removeCarAndRerunOthers(remove: EntryID, rerun: RerunPlan?)
+        case removeCarAndRerunOthers(remove: EntryID, rerun: PlannedHeat?)
         case removeCar
     }
 
@@ -69,12 +73,18 @@ public struct ReinstatePlan: Equatable, Sendable {
 
 public enum Corrections {
     public static func rerunHeat(_ source: HeatLineup, sequence: Int) throws -> RerunPlan {
+        try validateLaneCount(source)
         switch source.heat.status {
-        case .staged, .armed, .running:
-            return .retry(heatID: source.heat.id)
+        case .staged where source.heat.pending != nil:
+            return .discardPending(heatID: source.heat.id)
+        case .armed, .running:
+            return .abort(heatID: source.heat.id)
         case .done:
+            guard source.lanes.contains(where: { $0 != nil }) else {
+                throw CorrectionError.emptyLineup
+            }
             return .oneOff(oneOff(from: source, lanes: source.lanes, sequence: sequence))
-        case .queued, .voided:
+        case .staged, .queued, .voided:
             throw CorrectionError.notRerunnable(source.heat.status)
         }
     }
@@ -82,6 +92,7 @@ public enum Corrections {
     public static func rerunCar(
         _ entry: EntryID, in source: HeatLineup, sequence: Int
     ) throws -> PlannedHeat {
+        try validateLaneCount(source)
         guard source.heat.status == .done else {
             throw CorrectionError.notRerunnable(source.heat.status)
         }
@@ -90,6 +101,7 @@ public enum Corrections {
     }
 
     public static func swapBeforeRun(_ source: HeatLineup, _ a: Int, _ b: Int) throws -> [EntryID?] {
+        try validateLaneCount(source)
         guard source.heat.status == .queued || source.heat.status == .staged else {
             throw CorrectionError.swapNotAllowed(source.heat.status)
         }
@@ -102,6 +114,7 @@ public enum Corrections {
     public static func swapAfterRun(
         _ source: HeatLineup, _ a: Int, _ b: Int, runs: [Run], heats: [Heat]
     ) throws -> LaneSwapPlan {
+        try validateLaneCount(source)
         guard source.heat.status == .done else {
             throw CorrectionError.swapNotAllowed(source.heat.status)
         }
@@ -155,6 +168,10 @@ public enum Corrections {
     public static func prompts(
         for source: HeatLineup, result: [LaneResult], history: [Run], sequence: Int
     ) throws -> [RunPrompt] {
+        try validateLaneCount(source)
+        guard [.staged, .armed, .running, .done].contains(source.heat.status) else {
+            throw CorrectionError.noResultToReview(source.heat.status)
+        }
         var prompts: [RunPrompt] = []
         for lane in result.sorted(by: { $0.lane < $1.lane }) {
             guard lane.outcome == .jumpedRail || lane.outcome == .disabled else { continue }
@@ -168,7 +185,7 @@ public enum Corrections {
                 action = .rerunHeat(try rerunHeat(source, sequence: sequence))
             } else {
                 action = .removeCarAndRerunOthers(
-                    remove: entry, rerun: try rerunOthers(without: entry, in: source, sequence: sequence))
+                    remove: entry, rerun: rerunOthers(without: entry, in: source, sequence: sequence))
             }
             prompts.append(RunPrompt(lane: lane.lane, entry: entry, action: action))
         }
@@ -226,13 +243,15 @@ public enum Corrections {
 
     private static func rerunOthers(
         without entry: EntryID, in source: HeatLineup, sequence: Int
-    ) throws -> RerunPlan? {
-        guard source.lanes.contains(where: { $0 != nil && $0 != entry }) else { return nil }
-        switch try rerunHeat(source, sequence: sequence) {
-        case .retry(let id): return .retry(heatID: id)
-        case .oneOff(var heat):
-            heat.lanes = heat.lanes.map { $0 == entry ? nil : $0 }
-            return .oneOff(heat)
+    ) -> PlannedHeat? {
+        let lanes = source.lanes.map { $0 == entry ? nil : $0 }
+        guard lanes.contains(where: { $0 != nil }) else { return nil }
+        return oneOff(from: source, lanes: lanes, sequence: sequence)
+    }
+
+    private static func validateLaneCount(_ source: HeatLineup) throws {
+        guard (2...4).contains(source.lanes.count) else {
+            throw PlanError.unsupportedLaneCount(source.lanes.count)
         }
     }
 
