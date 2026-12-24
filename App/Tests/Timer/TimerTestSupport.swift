@@ -150,11 +150,7 @@ final class ManualScheduler: TimerScheduler {
 /// For conditions Observation cannot see, such as a store row or a link's call count.
 @MainActor
 func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
-    for _ in 0..<50_000 {
-        if condition() { return true }
-        await Task.yield()
-    }
-    return condition()
+    await BoundedWait.polling { condition() }
 }
 
 final class RecordingLogWriter: TimerLogWriting, @unchecked Sendable {

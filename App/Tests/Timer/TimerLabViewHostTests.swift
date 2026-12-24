@@ -35,7 +35,8 @@ final class TimerLabViewHostTests: XCTestCase {
         try await withSettingsFixture { f in
             let links = Links()
             let model = lab(f, links: links)
-            await HostedWindow.with(TimerLabView(model: model), size: size, styleMask: [.titled], isKey: true) { hosted in
+            await HostedWindow.with(TimerLabView(model: model), size: size, styleMask: [.titled], isKey: true) {
+                hosted in
                 XCTAssertTrue(
                     AccessibilityTree.press("Capture from timer", in: hosted.host),
                     "\(AccessibilityTree.elements(in: hosted.host).filter { $0.role == "AXButton" })")
@@ -62,15 +63,16 @@ final class TimerLabViewHostTests: XCTestCase {
                     TimerLabView(model: model), size: size, styleMask: [.titled], isKey: true
                 ) { hosted in
                     XCTAssertTrue(
-                    AccessibilityTree.press("Capture from timer", in: hosted.host),
-                    "\(AccessibilityTree.elements(in: hosted.host).filter { $0.role == "AXButton" })")
+                        AccessibilityTree.press("Capture from timer", in: hosted.host),
+                        "\(AccessibilityTree.elements(in: hosted.host).filter { $0.role == "AXButton" })")
                     await waitUntil("capture \(round) to open the port") { model.isCapturing }
                     links.made[round - 1].inject("\(round) 3.\(round)00\r\n")
                     await waitPolling("the refresh to show capture \(round)") { shows("3.\(round)00", in: hosted) }
                 }
                 await waitUntil("capture \(round) to stop on dismissal") { model.captureState == .stopped }
             }
-            XCTAssertEqual(links.made.map(\.opens), [[BuiltInTimerProfiles.dtx000.serial], [BuiltInTimerProfiles.dtx000.serial]])
+            XCTAssertEqual(
+                links.made.map(\.opens), [[BuiltInTimerProfiles.dtx000.serial], [BuiltInTimerProfiles.dtx000.serial]])
             XCTAssertEqual(links.made.map(\.closes), [1, 1])
             XCTAssertEqual(model.capturedBytes, Data("2 3.200\r\n".utf8))
         }

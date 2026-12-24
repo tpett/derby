@@ -65,14 +65,22 @@ extension VisualQAScenario {
         for (name, screen, tall) in screens {
             shots.append(Shot(name, needs: .midRace, width: 1440, height: 900, self.management(screen, self.midRace)))
             shots.append(
-                Shot("\(name)-tall", needs: .midRace, width: 1440, height: CGFloat(tall), self.management(screen, self.midRace)))
+                Shot(
+                    "\(name)-tall", needs: .midRace, width: 1440, height: CGFloat(tall),
+                    self.management(screen, self.midRace)))
         }
         shots.append(
             Shot(
                 "admin-sidebar", needs: .midRace, width: 248, height: 900,
                 EventSidebar(navigation: AppNavigation(), branding: self.midRace.branding)))
-        shots.append(Shot("admin-race-control-finished", needs: .finished, width: 1440, height: 2200, self.management(.raceControl, self.finished)))
-        shots.append(Shot("admin-schedule-finished", needs: .finished, width: 1440, height: 2300, self.management(.schedule, self.finished)))
+        shots.append(
+            Shot(
+                "admin-race-control-finished", needs: .finished, width: 1440, height: 2200,
+                self.management(.raceControl, self.finished)))
+        shots.append(
+            Shot(
+                "admin-schedule-finished", needs: .finished, width: 1440, height: 2300,
+                self.management(.schedule, self.finished)))
         return shots
     }
 
@@ -91,15 +99,21 @@ extension VisualQAScenario {
                         heatName: "Heat 7"),
                     dismiss: {}
                 ).padding(20)),
-            Shot("sheet-restore-backup", needs: .welcome, width: 688, height: 640, RestoreBackupView(session: self.empty)),
+            Shot(
+                "sheet-restore-backup", needs: .welcome, width: 688, height: 640, RestoreBackupView(session: self.empty)
+            ),
             Shot(
                 "sheet-audit-log", width: 760, height: 600,
                 AuditView(provider: InMemoryAuditProvider(entries: self.audit))),
             Shot(
                 "print-check-in-sheet", needs: .midRace, width: 612, height: 792,
                 CheckInSheetPageView(page: CheckInSheetPaginator.pages(engine: self.midEngine)[0])),
-            Shot("sheet-timer-lab", needs: .midRace, width: 1240, height: 900, TimerLabView(model: self.labModel(custom: false))),
-            Shot("sheet-timer-lab-custom", needs: .midRace, width: 1240, height: 3300, TimerLabView(model: self.labModel(custom: true))),
+            Shot(
+                "sheet-timer-lab", needs: .midRace, width: 1240, height: 900,
+                TimerLabView(model: self.labModel(custom: false))),
+            Shot(
+                "sheet-timer-lab-custom", needs: .midRace, width: 1240, height: 3300,
+                TimerLabView(model: self.labModel(custom: true))),
             Shot(
                 "sheet-timer-lab-invalid-number", needs: .midRace, width: 1240, height: 3300,
                 TimerLabView(model: self.labModel(custom: true, laneCount: "12x"))),
@@ -144,11 +158,16 @@ extension VisualQAScenario {
         func end() -> PublicSceneData { PublicSceneData(engine: self.finishedEngine) }
         return [
             Shot("public-welcome", needs: .midRace, width: 1920, height: 1080, mid().welcome(showPhotos: true)),
-            Shot("public-welcome-no-photos", needs: .midRace, width: 1920, height: 1080, mid().welcome(showPhotos: false)),
+            Shot(
+                "public-welcome-no-photos", needs: .midRace, width: 1920, height: 1080, mid().welcome(showPhotos: false)
+            ),
             Shot("public-now-racing", needs: .midRace, width: 1920, height: 1080, mid().nowRacing(showPhotos: true)),
-            Shot("public-now-racing-no-photos", needs: .midRace, width: 1920, height: 1080, mid().nowRacing(showPhotos: false)),
+            Shot(
+                "public-now-racing-no-photos", needs: .midRace, width: 1920, height: 1080,
+                mid().nowRacing(showPhotos: false)),
             Shot("public-up-next", needs: .midRace, width: 1920, height: 1080, mid().upNext(showPhotos: true)),
-            Shot("public-up-next-no-photos", needs: .midRace, width: 1920, height: 1080, mid().upNext(showPhotos: false)),
+            Shot(
+                "public-up-next-no-photos", needs: .midRace, width: 1920, height: 1080, mid().upNext(showPhotos: false)),
             Shot("public-heat-result", needs: .midRace, width: 1920, height: 1080, mid().heatResult(sequence: 6)),
             Shot("public-standings", needs: .midRace, width: 1920, height: 1080, mid().standings()),
             Shot("public-standings-final", needs: .finished, width: 1920, height: 1080, end().standings()),
@@ -158,8 +177,12 @@ extension VisualQAScenario {
             Shot(
                 "public-test-pattern", width: 1920, height: 1080,
                 TestPatternView(laneCount: 4, screen: Self.airPlayScreen)),
-            Shot("public-window-letterbox", needs: .midRace, width: 1280, height: 1024, self.publicWindow(testPattern: false)),
-            Shot("public-window-test-pattern-wide", needs: .midRace, width: 2560, height: 1080, self.publicWindow(testPattern: true)),
+            Shot(
+                "public-window-letterbox", needs: .midRace, width: 1280, height: 1024,
+                self.publicWindow(testPattern: false)),
+            Shot(
+                "public-window-test-pattern-wide", needs: .midRace, width: 2560, height: 1080,
+                self.publicWindow(testPattern: true)),
         ]
     }
 }

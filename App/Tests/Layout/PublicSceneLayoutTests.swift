@@ -26,7 +26,8 @@ final class PublicSceneLayoutTests: XCTestCase {
             _ = try await f.engine.stageHeat(heat.id)
             let typed = heat.lanes.enumerated().compactMap { index, id in
                 id.map {
-                    TypedLaneResult(lane: index + 1, time: "3.\(String(format: "%04d", Int($0.rawValue) * 100 + index))")
+                    TypedLaneResult(
+                        lane: index + 1, time: "3.\(String(format: "%04d", Int($0.rawValue) * 100 + index))")
                 }
             }
             try f.engine.accept(heat: heat.id, typed: typed)

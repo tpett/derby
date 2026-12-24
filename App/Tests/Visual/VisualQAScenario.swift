@@ -199,7 +199,8 @@ final class VisualQAScenario {
                 done = session
                 try session.open(folder)
             }
-            let welcome = needs.contains(.welcome)
+            let welcome =
+                needs.contains(.welcome)
                 ? session(
                     root: root,
                     recents: ["Spring Derby 2027", "Fall Practice"].map { "/Users/example/Derby/\($0).derby" },

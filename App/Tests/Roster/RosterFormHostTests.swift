@@ -19,7 +19,8 @@ final class RosterFormHostTests: XCTestCase {
         try await withSettingsFixture { f in
             let id = try f.engine.addEntry(details("Ann"), carNumber: 5)
             let model = RosterModel(engine: f.engine)
-            await HostedWindow.with(RosterFormView(model: model), size: size, styleMask: [.titled], isKey: true) { hosted in
+            await HostedWindow.with(RosterFormView(model: model), size: size, styleMask: [.titled], isKey: true) {
+                hosted in
                 model.draft.carNumber = "5"
                 await hosted.settle()
                 hosted.window.makeFirstResponder(hosted.textField(labelled: "Car number"))
@@ -40,7 +41,8 @@ final class RosterFormHostTests: XCTestCase {
         try await withSettingsFixture { f in
             _ = try f.engine.addEntry(details("Ann"), carNumber: 5)
             let model = RosterModel(engine: f.engine)
-            await HostedWindow.with(RosterFormView(model: model), size: size, styleMask: [.titled], isKey: true) { hosted in
+            await HostedWindow.with(RosterFormView(model: model), size: size, styleMask: [.titled], isKey: true) {
+                hosted in
                 model.draft.carNumber = "99"
                 await hosted.settle()
                 hosted.window.makeFirstResponder(hosted.textField(labelled: "Car number"))
