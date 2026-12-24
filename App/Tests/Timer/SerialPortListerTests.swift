@@ -41,6 +41,7 @@ final class SerialPortListerTests: XCTestCase {
     }
 
     func testAMissingDirectoryListsNothing() {
-        XCTAssertEqual(DeviceDirectoryPorts(directory: root.appending(path: "absent")).portNames(includeSystem: true), [])
+        XCTAssertEqual(
+            DeviceDirectoryPorts(directory: root.appending(path: "absent")).portNames(includeSystem: true), [])
     }
 }

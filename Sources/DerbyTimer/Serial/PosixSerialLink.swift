@@ -115,10 +115,11 @@ private final class Session: @unchecked Sendable {
     ) throws -> Session {
         let fd = Darwin.open(path, O_RDWR | O_NONBLOCK | O_NOCTTY)
         guard fd >= 0 else { throw Errno() }
-        let claim = realpath(path, nil).map { pointer in
-            defer { free(pointer) }
-            return String(cString: pointer)
-        } ?? path
+        let claim =
+            realpath(path, nil).map { pointer in
+                defer { free(pointer) }
+                return String(cString: pointer)
+            } ?? path
         guard claims.take(claim) else {
             Darwin.close(fd)
             throw Errno(EBUSY)

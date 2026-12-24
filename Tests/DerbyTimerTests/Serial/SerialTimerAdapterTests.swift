@@ -11,7 +11,8 @@ private struct Rig {
 
     init(canForceEnd: Bool = true, baudRate: Int = 19200) {
         adapter = SerialTimerAdapter(
-            link: link, parser: SyntheticLineParser(canForceEnd: canForceEnd), settings: SerialSettings(baudRate: baudRate),
+            link: link, parser: SyntheticLineParser(canForceEnd: canForceEnd),
+            settings: SerialSettings(baudRate: baudRate),
             log: log, now: { Date(timeIntervalSince1970: 1_798_000_000.5) })
         reader = EventReader(adapter)
     }
