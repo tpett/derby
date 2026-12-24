@@ -1,20 +1,14 @@
 import DerbyCore
 import DerbyStore
 
-/// The champion race as the operator and the public window see it. Recomputed on every reload.
 public struct ChampionSnapshot: Sendable, Equatable {
     public var isEnabled: Bool
-    /// Who would race today: finalist count, small-final flag and unsettled levels.
     public var selection: FinalistSelection
-    /// Heats a build would make for the current selection.
     public var heatCount: Int
-    /// A champion heat that is not voided exists.
     public var isBuilt: Bool
-    /// Cars seated in the built race, ascending.
     public var entrants: [EntryID]
-    /// Set when the built race no longer matches who should race it. Nothing is changed for it.
+    /// Set when the built race no longer matches who should race it; nothing is changed for it.
     public var finalistChange: FinalistChange?
-    /// Champion-stage standings of the built race; nil until one is built.
     public var standings: Standings?
 
     static let off = ChampionSnapshot(
@@ -23,7 +17,6 @@ public struct ChampionSnapshot: Sendable, Equatable {
         heatCount: 0, isBuilt: false, entrants: [], finalistChange: nil, standings: nil)
 }
 
-/// Stored state the champion race is derived from.
 struct ChampionFacts {
     var levels: [Level]
     var entries: [Entry]

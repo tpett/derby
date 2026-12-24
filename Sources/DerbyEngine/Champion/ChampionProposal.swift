@@ -7,6 +7,7 @@ public struct ChampionProposal: Sendable, Equatable {
     public let selection: FinalistSelection
     public let seed: UInt64
     let replaces: [Int]
+    let racedHeatIDs: [Int]
     let laneCount: Int
 }
 
@@ -14,8 +15,10 @@ public struct ChampionBuild: Sendable, Equatable {
     public var seed: UInt64
     public var heatIDs: [Int]
     public var finalists: [Finalist]
-    /// Queued champion heats, none raced, that this build deleted.
+    /// Unraced champion heats this build deleted.
     public var replacedHeatIDs: [Int]
+    /// Raced champion heats this build voided; their runs are kept.
+    public var voidedHeatIDs: [Int]
 }
 
 public enum ChampionBuildResult: Sendable, Equatable {

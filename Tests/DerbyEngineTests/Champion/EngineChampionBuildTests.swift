@@ -199,6 +199,7 @@ struct EngineChampionBuildTests {
 
             let second = try h.engine.confirm(try h.proposal(seed: 2))
             #expect(second.replacedHeatIDs == first.heatIDs.filter { $0 != Int(raced) })
+            #expect(second.voidedHeatIDs == [Int(raced)])
             let heats = try h.championHeats()
             #expect(heats.first { $0.id == raced }?.status == .voided)
             #expect(heats.filter { $0.status == .queued }.count == 5 && heats.count == 6)
@@ -219,7 +220,7 @@ struct EngineChampionBuildTests {
             try h.raceChampion(Dictionary(uniqueKeysWithValues: cars.map { ($0.rawValue, 3_300_000) }))
             let old = try h.championHeats()
             let second = try h.engine.confirm(try h.proposal(seed: 2))
-            #expect(second.replacedHeatIDs.isEmpty)
+            #expect(second.replacedHeatIDs.isEmpty && second.voidedHeatIDs == old.map { Int($0.id) })
             let heats = try h.championHeats()
             #expect(heats.filter { $0.status == .voided }.map(\.id) == old.map(\.id))
             #expect(heats.filter { $0.status == .queued }.count == 5)

@@ -66,7 +66,8 @@ public enum Ranking {
         rank(
             group: .champion,
             members: entries.filter {
-                finalists.contains($0.id) && !$0.isWithdrawn && !$0.isRemoved
+                finalists.contains($0.id) && $0.class == .official && !$0.isWithdrawn
+                    && !$0.isRemoved
             }, stage: .champion, awardPlaces: Champion.podiumPlaces, runs: runs, heats: heats,
             runOffs: runOffs, settings: settings)
     }

@@ -79,8 +79,6 @@ public enum EngineError: Error, Equatable, Sendable {
     case championDisabled
     /// No level has a car with a finished run, so there is nobody to race.
     case championHasNoFinalists
-    /// A champion heat already has an accepted run, so the race can no longer be rebuilt.
-    case championRaceLocked
 }
 
 public enum LaneResultFault: Equatable, Sendable {
