@@ -88,6 +88,10 @@ enum SettingsMessages {
         case .runOffAlreadyBuilt: "A run-off for these cars is already waiting to be raced."
         case .runOffPlanRefused:
             "Those lanes do not fit this run-off. Put every tied car in a lane of the track, once."
+        case .championDisabled: "The champion race is turned off in Event Settings."
+        case .championHasNoFinalists: "No car has finished a run yet, so there is nobody to race."
+        case .championRaceLocked:
+            "The champion race has already been raced, so it can no longer be rebuilt."
         }
     }
 
