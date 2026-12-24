@@ -135,7 +135,8 @@ struct PublicSceneData {
         }
         return HeatResultScene(
             model: HeatResultModel.make(stage: heat.stage, number: heat.sequence, lanes: lanes),
-            showPhotos: true, photos: photos)
+            title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil, showPhotos: true,
+            photos: photos)
     }
 
     func standings() -> some View {
@@ -149,7 +150,8 @@ struct PublicSceneData {
                 StandingsInput(
                     group: .allLevels, standings: standings, entries: snapshot.roster, levelNames: levelNames,
                     runs: runs, heats: coreHeats, dropSlowest: snapshot.settings.dropSlowest, topN: nil,
-                    heatsComplete: done, heatsTotal: total, page: 0)))
+                    heatsComplete: done, heatsTotal: total, page: 0)),
+            title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil)
     }
 
     func podium(level index: Int) -> some View {
@@ -179,13 +181,16 @@ struct PublicSceneData {
             }
         return PodiumScene(
             heading: PodiumHeading.resolve(group: display, levelNames: levelNames), steps: steps,
-            reveal: reveal, showPhotos: true, photos: photos)
+            reveal: reveal, title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil,
+            showPhotos: true, photos: photos)
     }
 
     func designAwards() -> some View {
         let groups = DesignAwardGroups.groups(report: snapshot.judging.report)
         let group = groups.first { $0.awards.count == 4 } ?? groups[0]
         let byID = Dictionary(uniqueKeysWithValues: snapshot.roster.map { ($0.id, PodiumCar(entry: $0)) })
-        return DesignAwardsScene(group: group, carsByEntry: byID, showPhotos: true, photos: photos, onKey: { _ in })
+        return DesignAwardsScene(
+            group: group, carsByEntry: byID, title: snapshot.event.title, troopLine: snapshot.event.troopLine,
+            logo: nil, showPhotos: true, photos: photos, onKey: { _ in })
     }
 }

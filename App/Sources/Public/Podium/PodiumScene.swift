@@ -6,6 +6,9 @@ struct PodiumScene: View {
     let heading: PodiumHeading
     let steps: [PodiumStep]
     let reveal: PodiumReveal
+    let title: String
+    let troopLine: String?
+    let logo: NSImage?
     let showPhotos: Bool
     let photos: any PhotoProvider
 
@@ -14,21 +17,23 @@ struct PodiumScene: View {
             entries: steps.flatMap { $0.cars.map(\.entry) }, showPhotos: showPhotos, provider: photos)
         let layout = PodiumLayout.steps(steps, photos: shown)
         let cars = Dictionary(steps.flatMap { $0.cars }.map { ($0.entry, $0) }, uniquingKeysWith: { first, _ in first })
+        let headingWidth =
+            SceneText.labelWidth(heading.qualifier.uppercased(), size: 30, tracking: 4) + 20
+            + CondensedFont.measuredWidth(of: "CHAMPIONS", size: 88)
         VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 20) {
-                Text(heading.qualifier.uppercased())
-                    .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
-                    .tracking(4)
-                    .foregroundStyle(Theme.color(.tan))
-                Text("CHAMPIONS")
-                    .font(CondensedFont.font(size: 88))
-                    .foregroundStyle(Theme.color(.orange))
+            PublicSceneHeader(title: title, troopLine: troopLine, logo: logo, trailingWidth: headingWidth) {
+                HStack(alignment: .firstTextBaseline, spacing: 20) {
+                    Text(heading.qualifier.uppercased())
+                        .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
+                        .tracking(4)
+                        .foregroundStyle(Theme.color(.tan))
+                    Text("CHAMPIONS")
+                        .font(CondensedFont.font(size: 88))
+                        .foregroundStyle(Theme.color(.orange))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(heading.text)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(heading.text)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, 64)
-            .frame(height: 128)
             HStack(alignment: .bottom, spacing: CGFloat(PodiumLayout.gap)) {
                 ForEach(layout, id: \.place) { step in
                     PodiumColumn(

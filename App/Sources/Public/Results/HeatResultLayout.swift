@@ -19,6 +19,7 @@ enum HeatResultLayout {
     static let timeSize = 112
     static let winnerLabelSize = 28
     static let gapSize = 30
+    static let trailingLineHeight = 36
 
     static func contentHeight(rows: Int) -> Int {
         let count = max(0, rows)
