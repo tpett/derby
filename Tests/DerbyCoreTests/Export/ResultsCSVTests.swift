@@ -139,7 +139,7 @@ struct ExportResultsCSVTests {
         let parts = times.sorted { $0.key < $1.key }.map { raced($0.key, $0.value) }
         let shuffled = ResultsCSV.rows(
             title: forward.title, levels: levels.reversed(), entries: entries.reversed(),
-            runs: parts.flatMap(\.runs).reversed(), heats: parts.flatMap(\.heats).reversed(),
+            runs: parts.flatMap(\.runs).reversed(), heats: parts.flatMap(\.heats).reversed(), runOffs: [],
             settings: forward.settings)
         #expect(forward.rows() == backward.rows())
         #expect(forward.rows() == shuffled)

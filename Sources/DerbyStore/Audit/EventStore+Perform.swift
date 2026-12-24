@@ -78,6 +78,16 @@ public struct AuditTransaction {
             reason: nil)
     }
 
+    /// A membership row has no id of its own, so its audit row is keyed by its owner.
+    public func insertMember(
+        _ record: some PersistableRecord, owner: Int64, field: String, value: String
+    ) throws {
+        try record.insert(db)
+        try audit(
+            type(of: record).databaseTableName, owner,
+            FieldChange(field: field, old: nil, new: value), reason: nil)
+    }
+
     public func fetchAll<Record: FetchableRecord>(_ request: QueryInterfaceRequest<Record>) throws
         -> [Record]
     {
