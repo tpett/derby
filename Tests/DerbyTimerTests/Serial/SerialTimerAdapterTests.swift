@@ -76,12 +76,13 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
     rig.link.inject("RESULT 1=3.001 2=0.000 3=9.999 4=P4\r\n")
     let events = await rig.reader.next(2)
     #expect(
-        events.last == .result([
-            LaneResult(lane: 1, time: 3_001_000, place: nil),
-            LaneResult(lane: 2, time: nil, place: nil),
-            LaneResult(lane: 3, time: nil, place: nil),
-            LaneResult(lane: 4, time: nil, place: 4),
-        ]))
+        events.last
+            == .result([
+                LaneResult(lane: 1, time: 3_001_000, place: nil),
+                LaneResult(lane: 2, time: nil, place: nil),
+                LaneResult(lane: 3, time: nil, place: nil),
+                LaneResult(lane: 4, time: nil, place: 4),
+            ]))
 }
 
 @Test func resetThenArmSendTheParsersCommandsAndEmitRawOutbound() async throws {

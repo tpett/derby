@@ -48,7 +48,7 @@ func noTimeSentinels(us: Int, isNoTime: Bool) {
         events == [
             .result([
                 LaneResult(lane: 1, time: 9_998_000, place: nil),
-                LaneResult(lane: 2, time: 1, place: nil),
+                LaneResult(lane: 2, time: 1_000, place: nil),
                 LaneResult(lane: 3, time: 10_000_000, place: nil),
             ])
         ])
@@ -76,7 +76,7 @@ func noTimeSentinels(us: Int, isNoTime: Bool) {
 @Test func lineBufferDropsAnUnterminatedFlood() {
     var buffer = LineBuffer()
     #expect(buffer.append(Data(repeating: 0x41, count: LineBuffer.maximumLineLength + 1)).isEmpty)
-    #expect(buffer.append(Data("OK\r\n".utf8)) == ["OK"])
+    #expect(buffer.append(Data("\r\nOK\r\n".utf8)) == ["OK"])
 }
 
 @Test func lineBufferToleratesNonUTF8Bytes() {

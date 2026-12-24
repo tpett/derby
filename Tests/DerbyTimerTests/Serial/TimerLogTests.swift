@@ -3,8 +3,8 @@ import Testing
 
 @testable import DerbyTimer
 
-private let instant = Date(timeIntervalSince1970: 1_798_000_000.123)
-private let stamp = "2026-12-23T04:26:40.123Z"
+private let instant = Date(timeIntervalSince1970: 1_798_000_000.125)
+private let stamp = "2026-12-23T04:26:40.125Z"
 
 @Test func byteLinesUseTheSpikeFormat() {
     let data = Data([0x48, 0x45, 0x00, 0xFF, 0x0D])
@@ -20,12 +20,13 @@ private let stamp = "2026-12-23T04:26:40.123Z"
 
 @Test func formattedLinesParseBackToTheSameEntries() throws {
     let data = Data([0x7C, 0x20, 0x00, 0xFF])
-    let text = [
-        TimerLog.eventLine("opened", at: instant),
-        TimerLog.line(.inbound, data, at: instant),
-        TimerLog.line(.outbound, Data(), at: instant),
-        TimerLog.line(.outbound, Data("A B".utf8), at: instant),
-    ].joined(separator: "\n") + "\n"
+    let text =
+        [
+            TimerLog.eventLine("opened", at: instant),
+            TimerLog.line(.inbound, data, at: instant),
+            TimerLog.line(.outbound, Data(), at: instant),
+            TimerLog.line(.outbound, Data("A B".utf8), at: instant),
+        ].joined(separator: "\n") + "\n"
     #expect(
         try TimerLog.parse(text) == [
             .event(timestamp: stamp, text: "opened"),
