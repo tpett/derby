@@ -151,6 +151,7 @@ struct TargetDisclosure<Label: View, Content: View>: View {
     @ViewBuilder var content: Content
     @ViewBuilder var label: Label
     @State private var expanded = false
+    private var symbol: String { expanded ? "chevron.down" : "chevron.right" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -158,8 +159,7 @@ struct TargetDisclosure<Label: View, Content: View>: View {
                 expanded.toggle()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
+                    Image(systemName: symbol).font(.system(size: 12, weight: .bold))
                         .frame(width: 14)
                         .accessibilityHidden(true)
                     label
