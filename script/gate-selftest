@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Proves the gate's boundary and privacy checks fail on violations and pass on a clean tree.
+set -uo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failures=0
+
+fresh() {
+    rm -rf "$tmp/r"; mkdir -p "$tmp/r/Sources/DerbyCore" "$tmp/r/Sources/DerbyStore" "$tmp/r/docs/screens"
+    git -C "$tmp/r" init -q
+    echo 'import Foundation' > "$tmp/r/Sources/DerbyCore/A.swift"
+    echo 'import GRDB' > "$tmp/r/Sources/DerbyStore/B.swift"
+}
+expect() { # name want(0|1) script
+    local out; out=$("$root/script/$3" "$tmp/r" 2>&1); local rc=$?
+    if { [ "$2" = 0 ] && [ $rc -eq 0 ]; } || { [ "$2" = 1 ] && [ $rc -eq 1 ]; }; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1 (rc=$rc)"; echo "$out"; failures=$((failures + 1))
+    fi
+}
+track() { git -C "$tmp/r" add -A -f; }
+
+fresh; track
+expect "clean tree passes boundaries" 0 check-boundaries
+expect "clean tree passes privacy" 0 check-privacy
+
+for mod in SwiftUI AppKit Cocoa GRDB; do
+    fresh; echo "import $mod" > "$tmp/r/Sources/DerbyCore/Bad.swift"; track
+    expect "DerbyCore importing $mod fails" 1 check-boundaries
+done
+fresh; echo '@preconcurrency import SwiftUI' > "$tmp/r/Sources/DerbyCore/Bad.swift"
+expect "DerbyCore @preconcurrency import SwiftUI fails" 1 check-boundaries
+fresh; echo 'import SwiftUI' > "$tmp/r/Sources/DerbyStore/Bad.swift"
+expect "DerbyStore importing SwiftUI fails" 1 check-boundaries
+fresh; echo '// import SwiftUI' > "$tmp/r/Sources/DerbyCore/C.swift"
+expect "commented import is ignored" 0 check-boundaries
+
+for f in event.sqlite Race.derby docs/screens/../x.sqlite Sources/DerbyCore/photo.jpg Sources/DerbyCore/trail-logo.svg; do
+    fresh; mkdir -p "$(dirname "$tmp/r/$f")"; : > "$tmp/r/$f"; track
+    expect "tracked $f fails privacy" 1 check-privacy
+done
+fresh; : > "$tmp/r/docs/screens/mock.png"; track
+expect "png under docs/screens passes privacy" 0 check-privacy
+fresh; mkdir -p "$tmp/r/Tests/X/Fixtures/synthetic"; : > "$tmp/r/Tests/X/Fixtures/synthetic/logo.png"; track
+expect "synthetic fixture logo passes privacy" 0 check-privacy
+
+[ $failures -eq 0 ] && echo "gate-selftest: OK" || { echo "gate-selftest: $failures failure(s)"; exit 1; }
