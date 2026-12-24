@@ -20,6 +20,8 @@ struct RosterListView: View {
                 } select: {
                     model.perform(.edit, on: row.id)
                 }
+                .disabled(model.busyReason != nil)
+                .help(model.busyReason ?? "")
             }
         }
     }

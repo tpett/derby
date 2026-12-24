@@ -31,14 +31,15 @@ struct RosterScreen: View {
             Spacer()
             Button("Assign numbers") { model.assignNumbers() }
                 .buttonStyle(RosterButtonStyle())
-                .disabled(model.assignNumbersBlocker != nil)
+                .disabled(model.assignNumbersBlocker != nil || model.busyReason != nil)
                 .help(
-                    model.assignNumbersBlocker
+                    model.busyReason ?? model.assignNumbersBlocker
                         ?? "Give every car without a number the lowest unused number, from 1")
             Button("Add racer") { model.newRacer() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .help("Start a blank racer form (Shift-Command-N)")
+                .disabled(model.busyReason != nil)
+                .help(model.busyReason ?? "Start a blank racer form (Shift-Command-N)")
         }
     }
 }

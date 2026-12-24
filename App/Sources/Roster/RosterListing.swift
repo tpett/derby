@@ -13,7 +13,6 @@ struct RosterTiles: Equatable {
         self.stillToArrive = stillToArrive
     }
 
-    /// Withdrawn and removed cars are left out of every count.
     init(roster: [Entry], weightLimit: Weight) {
         let active = roster.filter { !$0.isWithdrawn && !$0.isRemoved }
         self.init(
@@ -90,8 +89,6 @@ struct RosterRow: Identifiable, Equatable {
 }
 
 enum RosterListing {
-    /// Numbered cars first by number, then unnumbered cars in registration order. Removed cars
-    /// are hidden; withdrawn ones stay so they can be reinstated.
     static func rows(
         roster: [Entry], levels: [Level], weightLimit: Weight, filter: RosterFilter
     ) -> [RosterRow] {

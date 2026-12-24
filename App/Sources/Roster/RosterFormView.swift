@@ -11,12 +11,12 @@ struct RosterFormView: View {
 
     var body: some View {
         RosterCard {
-            HStack(alignment: .top, spacing: 24) {
-                RosterPhotoView(model: model)
-                    .frame(width: 220)
-                fields
-            }
-            if let message = model.message {
+            fields
+            if let busy = model.busyReason {
+                Text(busy)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.color(.inkMuted))
+            } else if let message = model.message {
                 Text(message.text)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
@@ -58,25 +58,34 @@ struct RosterFormView: View {
                 levelPicker
                 classPicker
                 bodyPicker
-                weightField.frame(width: 130)
-                inspectionPicker
             }
-            if model.draftChip == .overLimit {
-                HStack(spacing: 8) {
-                    StatusChipView(chip: .overLimit)
-                    Text("Over the weight limit. Saving is still allowed.")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.color(.inkMuted))
+            HStack(alignment: .top, spacing: 24) {
+                RosterPhotoView(model: model)
+                    .frame(width: 220)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top, spacing: 14) {
+                        weightField.frame(width: 130)
+                        inspectionPicker
+                    }
+                    if model.draftChip == .overLimit {
+                        HStack(spacing: 8) {
+                            StatusChipView(chip: .overLimit)
+                            Text("Over the weight limit. Saving is still allowed.")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.color(.inkMuted))
+                        }
+                    }
+                    moveToOpen
+                    Text(
+                        "Leave the car number blank to register the car now and use Assign numbers later. Duplicates are refused."
+                    )
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.color(.inkMuted))
                 }
             }
-            moveToOpen
-            Text(
-                "Leave the car number blank to register the car now and use Assign numbers later. Duplicates are refused."
-            )
-            .font(.system(size: 14))
-            .foregroundStyle(Theme.color(.inkMuted))
             actions
         }
+        .disabled(model.busyReason != nil)
     }
 
     private var numberField: some View {
