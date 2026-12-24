@@ -16,11 +16,11 @@ A small AppKit window (no product code, no GRDB):
 - **Lock focus + exposure** checkbox: sets `.locked` focus and exposure where supported.
 - A log on screen, on stdout and in `out/harness.log`. It records authorization changes, device connect and disconnect, `isSuspended` and `isConnected` changes, session start, stop, interruption and runtime error notifications, the active format, supported focus and exposure modes, and for each capture the file name, byte size, type, pixel size and EXIF orientation.
 
-Files go to `out/` (gitignored). Set `CAMERA_OUT=/some/dir` to change it. File names are `capture-<UTC yyyyMMddTHHmmssZ>-<seq>.jpg` and `...-<seq>-4x3.jpg`. Captures are synthetic test shots; do not commit them.
+Files go to the folder holding the `.app` (`out/`, gitignored). Set `CAMERA_OUT=/some/dir` to override. If the folder or log cannot be created, the harness shows an alert and exits. File names are `capture-<UTC yyyyMMddTHHmmssZ>-<seq>.jpg` and `...-<seq>-4x3.jpg`. Captures are synthetic test shots; do not commit them.
 
 ### Pure helpers (unit-tested)
 
-`swift test` in `spikes/m0-4a-camera/` runs 24 tests, which pass. They cover:
+`swift test` in `spikes/m0-4a-camera/` runs 32 tests, which pass. They cover:
 
 | Helper | Behavior |
 |---|---|
@@ -30,6 +30,8 @@ Files go to `out/` (gitignored). Set `CAMERA_OUT=/some/dir` to change it. File n
 | `Crop.centered4x3` | Integer centered 4:3 crop of a source size (1920x1080 gives 1440x1080 at x=240). |
 | `PreviewFrame.fit4x3` | Largest centered 4:3 rect inside a container. |
 | `CaptureFileName.make` | Deterministic UTC file name with sequence and variant. |
+| `PhotoSizing.largest` | Largest supported photo size within a limit; used for `maxPhotoDimensions` on the output and per capture. |
+| `OutputDirectory.resolve` | `CAMERA_OUT` override, else the folder holding the `.app`, else `camera-out` beside the executable. |
 
 Screen selection is not part of this harness; the projector spike owns that.
 
