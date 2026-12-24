@@ -48,7 +48,7 @@ Use Swift packages so the logic builds and tests without the app.
 - Prefer the borderless window to native full screen. [INFERENCE] Native full screen depends on the "Displays have separate Spaces" setting and can blank the laptop display. Milestone 0 compares both and records the choice.
 - Remember the display by its UUID, not its index.
 - The race projector is an AirPlay display used as an extended display (Displays: Use as Separate Display). It appears as another `NSScreen`, so the window code is the same as for a cable. Research and the on-site checklist are in [the M0.5a spike](spikes/m0-5a-projector.md#airplay-extended-display).
-- Watch `NSApplication.didChangeScreenParametersNotification` and `NSWorkspace.didWakeNotification`. If the projector disappears, hide the window at once (AppKit may already have moved it onto the laptop), keep racing, and warn on Race Control. Show or move the window only after the screen list has been quiet for one second, because AirPlay posts bursts of notifications while it connects.
+- Watch `NSApplication.didChangeScreenParametersNotification` and `NSWorkspace.didWakeNotification`. If the projector disappears, hide the window at once (AppKit may already have moved it onto the laptop), keep racing, and warn on Race Control. Show or move the window only after the screen list has been quiet for one second, in case AirPlay posts bursts of notifications while it connects (unverified).
 - A display that returns with a new UUID but the same name and size is offered to the operator in the warning ("Use ..."), never used silently.
 - If mirroring is on, tell the operator to switch to an extended display.
 - Lay the public view out at 1920×1080 and scale it to fit, with bars in the background color for other ratios.
