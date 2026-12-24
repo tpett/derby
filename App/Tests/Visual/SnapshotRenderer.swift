@@ -46,7 +46,7 @@ enum SnapshotRenderer {
     }
 
     private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: view.appDefaultFont().frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
@@ -171,6 +171,32 @@ struct NativeControl: CustomStringConvertible {
                             size: CGSize(width: control.frame.width, height: targetHeight(control)))))
             }
             view.subviews.forEach(visit)
+        }
+        visit(root)
+        return found + hostedRegions(in: root)
+    }
+
+    private static let interactiveRoles: Set<String> = [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField",
+        "AXComboBox", "AXSlider", "AXIncrementor",
+    ]
+
+    /// SwiftUI draws plain-style buttons itself, with no NSControl; its accessibility proxies carry their hit frames.
+    @MainActor
+    private static func hostedRegions(in root: NSView) -> [NativeControl] {
+        func read(_ element: NSObject, _ key: String) -> Any? {
+            element.responds(to: NSSelectorFromString(key)) ? element.value(forKey: key) : nil
+        }
+        var found: [NativeControl] = []
+        func visit(_ element: NSObject) {
+            if String(describing: type(of: element)).contains("AccessibilityNode"),
+                let role = read(element, "accessibilityRole") as? String, interactiveRoles.contains(role),
+                let frame = (read(element, "accessibilityFrame") as? NSValue)?.rectValue
+            {
+                let label = read(element, "accessibilityLabel") as? String ?? ""
+                found.append(NativeControl(kind: role, label: label, frame: frame))
+            }
+            for child in read(element, "accessibilityChildren") as? [NSObject] ?? [] { visit(child) }
         }
         visit(root)
         return found

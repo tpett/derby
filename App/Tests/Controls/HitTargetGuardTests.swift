@@ -5,22 +5,27 @@ import XCTest
 
 @MainActor
 final class HitTargetGuardTests: XCTestCase {
-    private func shortControls(_ shotNames: [String]) async throws -> (measured: Int, short: [String]) {
+    private typealias Measured = (measured: Int, short: [String], kinds: Set<String>)
+
+    private func shortControls(_ shotNames: [String]) async throws -> Measured {
         let scenario = try await VisualQAScenario.make()
         var measured = 0
         var short: [String] = []
+        var kinds = Set<String>()
         for shot in scenario.shots() where shotNames.contains(shot.name) {
             let controls = await SnapshotRenderer.nativeControls(in: shot.view, size: shot.size)
             measured += controls.count
+            kinds.formUnion(controls.map(\.kind))
             short += controls.filter { $0.frame.height < TargetControl.minHeight }.map { "\(shot.name): \($0)" }
         }
         await scenario.close()
-        return (measured, short)
+        return (measured, short, kinds)
     }
 
     func testRaceControlHasNoShortNativeControl() async throws {
         let result = try await shortControls(["admin-race-control", "admin-race-control-finished"])
         XCTAssertEqual(result.short, [])
+        XCTAssertTrue(result.kinds.contains("AXButton"), "SwiftUI-drawn buttons should be measured: \(result.kinds)")
         XCTAssertGreaterThan(result.measured, 0, "the heat's time fields should be measured")
     }
 

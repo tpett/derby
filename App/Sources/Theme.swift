@@ -77,5 +77,7 @@ enum Theme {
 }
 
 extension View {
-    func appDefaultFont(size: CGFloat = Theme.defaultTextSize) -> some View { self }
+    func appDefaultFont(size: CGFloat = Theme.defaultTextSize) -> some View {
+        font(Theme.font(size: size))
+    }
 }

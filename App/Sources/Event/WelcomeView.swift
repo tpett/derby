@@ -37,7 +37,7 @@ struct RecentEventsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Recent events")
-                .font(.headline)
+                .font(Theme.font(size: 13, weight: .bold))
                 .foregroundStyle(Theme.color(.ink))
             if session.recents.urls.isEmpty {
                 Text("No recent events yet.")
@@ -50,12 +50,12 @@ struct RecentEventsList: View {
                     VStack(alignment: .leading) {
                         Text(url.deletingPathExtension().lastPathComponent)
                         Text(url.deletingLastPathComponent().path)
-                            .font(.caption)
+                            .font(Theme.font(size: 12))
                             .foregroundStyle(Theme.color(.inkMuted))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TargetRowButtonStyle())
                 .help("Open \(url.path)")
             }
         }

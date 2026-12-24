@@ -10,6 +10,7 @@ struct DerbyApp: App {
         WindowGroup("Worthy Derby", id: "management") {
             ManagementView(navigation: navigation, session: session, projector: projector)
                 .handlesExternalEvents(preferring: ["management"], allowing: ["*"])
+                .appDefaultFont()
         }
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["management"])

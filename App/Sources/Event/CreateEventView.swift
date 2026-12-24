@@ -19,7 +19,7 @@ struct CreateEventView: View {
                 .rosterField()
                 .accessibilityLabel("Event name")
             VStack(alignment: .leading, spacing: 4) {
-                Text("Location").font(.headline)
+                Text("Location").font(Theme.font(size: 13, weight: .bold))
                 HStack {
                     Text(form.parent.path)
                         .lineLimit(1)
@@ -35,7 +35,7 @@ struct CreateEventView: View {
                 }
                 if let folder = form.folderURL {
                     Text(folder.lastPathComponent)
-                        .font(.caption)
+                        .font(Theme.font(size: 12))
                         .foregroundStyle(Theme.color(.inkMuted))
                 }
             }

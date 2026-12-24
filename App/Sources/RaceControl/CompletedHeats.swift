@@ -41,10 +41,14 @@ struct CompletedHeatRow: Identifiable, Equatable {
 }
 
 extension CompletedHeatRow {
-    func disclosureValue(expanded: Bool) -> String { expanded ? "Lanes shown" : summary }
+    func disclosureValue(expanded: Bool) -> String {
+        let parts = [status.rawValue, counts ? nil : "Does not count", expanded ? "Expanded" : "Collapsed"]
+        return (parts.compactMap { $0 } + (expanded ? [] : [summary])).joined(separator: ", ")
+    }
 
     func disclosureHint(expanded: Bool, busy: Bool) -> String? {
-        expanded ? "Hides the lanes" : "Shows each lane's car, time and place"
+        if busy { return nil }
+        return expanded ? "Hides the lanes" : "Shows each lane's car, time and place"
     }
 }
 
