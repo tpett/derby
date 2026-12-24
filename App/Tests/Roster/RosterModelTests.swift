@@ -600,4 +600,80 @@ final class RosterModelTests: XCTestCase {
             XCTAssertEqual(m.tiles.registered, 2)
         }
     }
+
+    func testAnOverrideIsOfferedOnlyOnceACarIsLoaded() async throws {
+        try await withSettingsFixture { f in
+            let m = RosterModel(engine: f.engine)
+            XCTAssertEqual(m.overrideOffer, .unavailable("Load a racer first."))
+        }
+    }
+
+    func testMarkingACarReadyDespiteAFailedCheckRecordsTheReasonAndOffersToClearIt() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            XCTAssertEqual(m.overrideOffer, .mark)
+            m.setOverrideReady(true, reason: "  Judge OK'd the weight  ")
+            let car = entry(f, number: 7)
+            XCTAssertTrue(car.overrideReady)
+            XCTAssertEqual(car.schedulingEligibility(weightLimit: m.weightLimit), .overridden)
+            XCTAssertEqual(m.overrideOffer, .clear)
+            XCTAssertEqual(m.message, RosterModel.Message(text: "Marked ready by override.", isError: false))
+        }
+    }
+
+    func testAnOverrideWithoutAReasonIsRefusedAndChangesNothing() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            m.setOverrideReady(true, reason: "   ")
+            XCTAssertFalse(entry(f, number: 7).overrideReady)
+            XCTAssertEqual(
+                m.message,
+                RosterModel.Message(text: "Enter a reason for the override.", isError: true))
+        }
+    }
+
+    func testClearingAnOverrideNeedsAReasonAndRestoresTheCheckInRule() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            try f.engine.setOverrideReady(id, true, reason: "Judge")
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            m.setOverrideReady(false, reason: "")
+            XCTAssertTrue(entry(f, number: 7).overrideReady)
+            m.setOverrideReady(false, reason: "Reweighed")
+            let car = entry(f, number: 7)
+            XCTAssertFalse(car.overrideReady)
+            XCTAssertEqual(car.schedulingEligibility(weightLimit: m.weightLimit), .ineligible)
+            XCTAssertEqual(m.overrideOffer, .mark)
+            XCTAssertEqual(m.message, RosterModel.Message(text: "Override cleared.", isError: false))
+        }
+    }
+
+    func testACarThatAlreadyMeetsTheCheckInRuleHasNothingToOverride() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.saveCheckIn(
+                nil,
+                CheckInSave(
+                    details: details(), carNumber: 7, weight: Weight(hundredths: 400),
+                    inspection: .passed))
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            XCTAssertEqual(
+                m.overrideOffer, .unavailable("This car already meets the check-in rules."))
+        }
+    }
+
+    func testAWithdrawnCarCannotBeOverridden() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            try f.engine.withdraw(id)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            XCTAssertEqual(m.overrideOffer, .unavailable("Reinstate this car first."))
+        }
+    }
 }

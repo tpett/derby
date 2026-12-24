@@ -80,3 +80,61 @@ final class RaceControlTiesTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class RaceControlJudgeLaneTests: XCTestCase {
+    private func raceAllEven(_ m: RaceControlModel) async {
+        for _ in 0..<4 { await m.stageAndAccept(["3.0", "3.0", "3.0", "3.0"]) }
+    }
+
+    func testTheRaceJudgeCanPickEachTiedCarsLane() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await raceAllEven(m)
+            let row = try XCTUnwrap(m.ties.first)
+            XCTAssertNil(m.judgeLanesBlocker(row))
+            let cars = row.tie.entries
+            let picks = Dictionary(uniqueKeysWithValues: zip(cars, [4, 3, 2, 1]))
+            m.buildRunOff(row, judgeLanes: picks)
+            let heat = try XCTUnwrap(f.heats.first { $0.stage == .runoff })
+            XCTAssertEqual(heat.lanes, [cars[3], cars[2], cars[1], cars[0]])
+            XCTAssertEqual(m.message?.isError, false)
+        }
+    }
+
+    func testALaneChosenTwiceIsRefusedByTheEngineAndNothingIsBuilt() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await raceAllEven(m)
+            let row = try XCTUnwrap(m.ties.first)
+            let picks = Dictionary(uniqueKeysWithValues: zip(row.tie.entries, [1, 1, 2, 3]))
+            m.buildRunOff(row, judgeLanes: picks)
+            XCTAssertEqual(m.message?.isError, true)
+            XCTAssertNil(f.heats.first { $0.stage == .runoff })
+        }
+    }
+
+    func testACarLeftWithoutALaneIsRefusedAndNothingIsBuilt() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await raceAllEven(m)
+            let row = try XCTUnwrap(m.ties.first)
+            let picks = Dictionary(uniqueKeysWithValues: zip(row.tie.entries.dropLast(), [1, 2, 3]))
+            m.buildRunOff(row, judgeLanes: picks)
+            XCTAssertEqual(m.message, RaceControlModel.Message(text: "Choose a lane for every tied car.", isError: true))
+            XCTAssertNil(f.heats.first { $0.stage == .runoff })
+        }
+    }
+
+    func testMoreTiedCarsThanLanesLeavesTheDrawAsTheOnlyChoice() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await raceAllEven(m)
+            var row = try XCTUnwrap(m.ties.first)
+            row.tie.entries.append(EntryID(900))
+            XCTAssertEqual(
+                m.judgeLanesBlocker(row),
+                "More cars are tied than there are lanes. Use the random draw.")
+        }
+    }
+}
