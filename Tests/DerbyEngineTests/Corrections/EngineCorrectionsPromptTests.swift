@@ -146,7 +146,7 @@ struct EngineCorrectionsPromptTests {
         }
     }
 
-    @Test func removingBeforeAcceptanceRetriesTheSameHeatWithoutOneOff() async throws {
+    @Test func removingBeforeAcceptanceBuildsTheOneOffTheDocsDescribe() async throws {
         try await withEngine { h in
             let heat = try pending(h)
             try h.engine.confirm(try #require(try h.engine.runPrompts(heat: heat.id).first))
@@ -162,10 +162,15 @@ struct EngineCorrectionsPromptTests {
             let proposal = try #require(try h.engine.runPrompts(heat: heat.id).first)
             let outcome = try h.engine.confirm(proposal)
             #expect(outcome.removed == EntryID(heat.entries[2]!))
-            #expect(outcome.rerun == .discardedPending)
-            #expect(try h.rowCount("heat") == 1)
+            guard case .newHeat(let id) = outcome.rerun else {
+                Issue.record("\(String(describing: outcome.rerun))")
+                return
+            }
+            let others = [1, 2, 3, 4].map { $0 == 2 ? nil : heat.entries[$0] }
+            #expect(try h.laneRow(id) == others)
+            #expect(try h.rowCount("heat") == 2)
             #expect(try h.status(heat) == .staged)
-            #expect(try h.runs(heat).isEmpty)
+            #expect(try h.runs(heat).count == 4)
         }
     }
 
@@ -262,17 +267,26 @@ struct EngineCorrectionsPromptTests {
         }
     }
 
-    @Test func aFailedRerunLeavesTheCarInPlace() async throws {
+    @Test func aFailureAfterTheRemovalRollsBackTheCarTheHeatsAndTheAudit() async throws {
         try await withEngine { h in
-            let first = try h.seedHeat(lanes: [1, 2], results: [1: .jumped], acceptedAt: 10)
+            let first = try h.seedHeat(results: [2: .jumped], acceptedAt: 10)
             let second = try h.seedHeat(
-                sequence: 2, cars: first.entries, kind: .oneOff, results: [1: .jumped], acceptedAt: 20)
+                sequence: 2, cars: first.entries, kind: .oneOff, results: [2: .jumped], acceptedAt: 20)
+            let later = try h.raceHeat(.queued, sequence: 3)
             let proposal = try #require(try h.engine.runPrompts(heat: second.id).first)
-            try h.engine.withdraw(EntryID(first.entries[2]!))
+            try h.store.database.write {
+                try $0.execute(
+                    sql: "CREATE TRIGGER refuse_heat BEFORE INSERT ON heat BEGIN SELECT RAISE(ABORT, 'refused'); END"
+                )
+            }
             let audit = try h.auditRows().count
-            #expect(throws: EngineError.staleProposal) { try h.engine.confirm(proposal) }
+            let heats = try h.storedHeats()
+            #expect(throws: (any Error).self) { try h.engine.confirm(proposal) }
+            #expect(try h.entryRecord(first.entries[2]!).removedAt == nil)
+            #expect(try h.entryRecord(first.entries[2]!).removedReason == nil)
+            #expect(try h.storedHeats() == heats)
+            #expect(try h.heatRecord(later.id).sequence == 3)
             #expect(try h.auditRows().count == audit)
-            #expect(try h.entryRecord(first.entries[1]!).removedAt == nil)
         }
     }
 

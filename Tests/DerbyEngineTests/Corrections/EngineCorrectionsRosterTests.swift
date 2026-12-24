@@ -66,6 +66,28 @@ struct EngineCorrectionsRosterTests {
         }
     }
 
+    @Test(arguments: [HeatStatus.armed, .running])
+    func theConfirmedMakeUpsAreThePlansOwnWhileAnInPlayHeatKeepsTheCar(status: HeatStatus)
+        async throws
+    {
+        try await withEngine { h in
+            try h.addReadyCars(5)
+            try h.engine.buildSchedule(seed: 1)
+            let heats = try h.storedHeats()
+            let car = try #require(heats[0].lanes.compactMap { $0 }.first.map(EntryID.init))
+            let lane = try #require(heats[0].lanes.firstIndex(of: car.rawValue)) + 1
+            try h.engine.withdraw(car)
+            try h.setHeatStatus(heats[0].id, status)
+            let preview = try h.engine.previewReinstate(car)
+            #expect(preview.makeUps.count == 1)
+            let outcome = try h.engine.reinstate(car, scheduleMakeUps: true)
+            #expect(outcome.makeUpHeats.count == 1)
+            let made = try #require(try h.storedHeats().last)
+            #expect(made.lanes.firstIndex(of: car.rawValue) == lane - 1)
+            #expect(preview.makeUps.map(\.lanes) == [made.lanes.map { $0.map(EntryID.init) }])
+        }
+    }
+
     @Test func previewingWritesNothing() async throws {
         try await withEngine { h in
             let cars = try h.addReadyCars(5)
