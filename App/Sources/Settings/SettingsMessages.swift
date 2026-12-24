@@ -39,6 +39,14 @@ enum SettingsMessages {
                 + " \(count == 1 ? "it" : "them") before turning the level off."
         case .levelNotFound: "That level no longer exists."
         case .staleProposal: "Settings changed while you were deciding. Make the change again."
+        case .entryNotFound, .entryRemoved: "That car is no longer in the roster."
+        case .racerNameRequired: "Enter the racer's name."
+        case .invalidCarNumber, .duplicateCarNumber: "Choose a car number that no other car uses."
+        case .levelRequired: "Choose a level."
+        case .levelDisabled: "That level is turned off."
+        case .openClassDisabled: "The Open class is turned off."
+        case .invalidWeight: "Enter a weight such as 5.00."
+        case .overrideReasonRequired: "Enter a reason for the override."
         }
     }
 
