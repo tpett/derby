@@ -19,7 +19,6 @@ public enum LevelMove: Sendable, Equatable {
 }
 
 extension RaceEngine {
-    /// What Build schedule would do with the current roster and settings. Writes nothing.
     public func previewSchedule() throws -> SchedulePreview {
         let plan = try Self.plan(
             entries: snapshot.roster, levels: snapshot.levels, settings: snapshot.settings, seed: 0)
@@ -27,8 +26,6 @@ extension RaceEngine {
             totalHeats: plan.heats.count, excluded: plan.excluded, overridden: plan.overridden)
     }
 
-    /// Replaces the whole schedule. A nil seed draws a random one; the seed is saved so the same
-    /// roster and settings reproduce the same lineups.
     @discardableResult
     public func buildSchedule(seed: UInt64? = nil) throws -> ScheduleBuild {
         let seed = seed ?? UInt64.random(in: .min ... .max)
@@ -67,8 +64,7 @@ extension RaceEngine {
         }
     }
 
-    /// Moves a racing level one place among the racing levels. Queued scheduled heats follow
-    /// their level; heats already raced or in progress keep their place.
+    /// Queued scheduled heats follow their level; heats already raced keep their place.
     public func moveLevel(_ id: LevelID, _ move: LevelMove) throws {
         try execute("move-level") { tx in
             let levels = try tx.levelRecords()
@@ -113,7 +109,6 @@ extension RaceEngine {
         }
     }
 
-    /// Goes in as the next heat. Lanes are in lane order; a nil lane stays empty.
     @discardableResult
     public func addOneOffHeat(lanes: [EntryID?], counts: Bool = false) throws -> Int {
         try execute("add-one-off-heat") { tx in
@@ -140,44 +135,44 @@ extension RaceEngine {
 
     public func deleteHeat(_ id: Int) throws { try voidQueuedHeat(id, command: "delete-heat") }
 
-    /// The lane problems the lineup would create, without changing it.
     public func previewLaneEdit(heat id: Int, lanes: [EntryID?]) throws -> [LaneEditWarning] {
         let state = try store.loadScheduleState()
-        let check = try Self.checkedLaneEdit(
-            heat: id, lanes: lanes, heats: state.heats, laneRecords: state.lanes,
-            runs: try store.loadRunRecords(), entries: snapshot.roster,
+        let baseline = LaneEditBaseline(
+            heats: state.heats, lanes: state.lanes, runs: try store.loadRunRecords(),
             laneCount: snapshot.settings.laneCount)
-        return check.warnings
+        return try Self.checkedLaneEdit(
+            heat: id, lanes: lanes, baseline: baseline, entries: snapshot.roster
+        ).warnings
     }
 
-    /// Changes who runs in a queued heat. Warnings must be confirmed; a repeated car never can be.
-    public func editLanes(heat id: Int, lanes: [EntryID?], confirmWarnings: Bool = false) throws {
+    @discardableResult
+    public func editLanes(heat id: Int, lanes: [EntryID?]) throws -> LaneEditResult {
         try execute("edit-lanes") { tx in
+            let baseline = try Self.laneEditBaseline(in: tx)
             let check = try Self.checkedLaneEdit(
-                heat: id, lanes: lanes, heats: try tx.heatRecords(),
-                laneRecords: try tx.heatLaneRecords(), runs: try tx.runRecords(),
-                entries: try tx.entryRecords().map(Entry.init(record:)),
-                laneCount: try tx.settingsRecord().settings.laneCount)
-            if !check.warnings.isEmpty, !confirmWarnings {
-                throw EngineError.laneEditNeedsConfirmation(check.warnings)
+                heat: id, lanes: lanes, baseline: baseline,
+                entries: try tx.entryRecords().map(Entry.init(record:)))
+            if !check.warnings.isEmpty {
+                return .needsConfirmation(
+                    LaneEditProposal(
+                        heatID: id, lanes: lanes, warnings: check.warnings, baseline: baseline))
             }
-            let current = check.current
-            for index in lanes.indices where current[index] != lanes[index] {
-                if let old = current[index] {
-                    try tx.deleteLane(
-                        HeatLaneRecord(heatID: Int64(id), lane: index + 1, entryID: old.rawValue))
-                }
-            }
-            for index in lanes.indices where current[index] != lanes[index] {
-                if let new = lanes[index] {
-                    try tx.insertLane(
-                        HeatLaneRecord(heatID: Int64(id), lane: index + 1, entryID: new.rawValue))
-                }
-            }
+            try Self.applyLanes(lanes, to: id, current: check.current, in: tx)
+            return .applied
         }
     }
 
-    /// Counting one-off heats at the end of the schedule, one for each lane the car still needs.
+    public func confirm(_ proposal: LaneEditProposal) throws {
+        try execute("edit-lanes") { tx in
+            let baseline = try Self.laneEditBaseline(in: tx)
+            guard baseline == proposal.baseline else { throw EngineError.staleProposal }
+            let check = try Self.checkedLaneEdit(
+                heat: proposal.heatID, lanes: proposal.lanes, baseline: baseline,
+                entries: try tx.entryRecords().map(Entry.init(record:)))
+            try Self.applyLanes(proposal.lanes, to: proposal.heatID, current: check.current, in: tx)
+        }
+    }
+
     @discardableResult
     public func scheduleMakeUps(for id: EntryID) throws -> [Int] {
         try execute("schedule-make-ups") { tx in
@@ -300,26 +295,54 @@ extension RaceEngine {
         }
     }
 
+    private nonisolated static func laneEditBaseline(in tx: AuditTransaction) throws
+        -> LaneEditBaseline
+    {
+        LaneEditBaseline(
+            heats: try tx.heatRecords(), lanes: try tx.heatLaneRecords(),
+            runs: try tx.runRecords(), laneCount: try tx.settingsRecord().settings.laneCount)
+    }
+
+    private nonisolated static func applyLanes(
+        _ lanes: [EntryID?], to heatID: Int, current: [EntryID?], in tx: AuditTransaction
+    ) throws {
+        let changed = lanes.indices.filter { current[$0] != lanes[$0] }
+        for index in changed {
+            if let old = current[index] {
+                try tx.deleteLane(
+                    HeatLaneRecord(heatID: Int64(heatID), lane: index + 1, entryID: old.rawValue))
+            }
+        }
+        for index in changed {
+            if let new = lanes[index] {
+                try tx.insertLane(
+                    HeatLaneRecord(heatID: Int64(heatID), lane: index + 1, entryID: new.rawValue))
+            }
+        }
+    }
+
     private nonisolated static func checkedLaneEdit(
-        heat id: Int, lanes: [EntryID?], heats: [HeatRecord], laneRecords: [HeatLaneRecord],
-        runs: [RunRecord], entries: [Entry], laneCount: Int
+        heat id: Int, lanes: [EntryID?], baseline: LaneEditBaseline, entries: [Entry]
     ) throws -> (current: [EntryID?], warnings: [LaneEditWarning]) {
-        guard let record = heats.first(where: { $0.id == Int64(id) }) else {
+        guard let record = baseline.heats.first(where: { $0.id == Int64(id) }) else {
             throw EngineError.heatNotFound(Int64(id))
         }
         guard record.status == .queued else {
             throw EngineError.heatNotQueued(heatID: id, status: record.status)
         }
         let lineups = ScheduleDomain.lineups(
-            heats: heats, lanes: laneRecords, runs: runs, laneCount: laneCount)
+            heats: baseline.heats, lanes: baseline.lanes, runs: baseline.runs,
+            laneCount: baseline.laneCount)
         let source = lineups.first { $0.heat.id == id }!
         var current = source.lanes
-        current.append(contentsOf: [EntryID?](repeating: nil, count: max(0, lanes.count - current.count)))
-        try validate(lanes, replacing: source.lanes, laneCount: laneCount, entries: entries)
+        current.append(
+            contentsOf: [EntryID?](repeating: nil, count: max(0, lanes.count - current.count)))
+        try validate(lanes, replacing: source.lanes, laneCount: baseline.laneCount, entries: entries)
         return (
             current,
             LaneEdit.warnings(
-                editing: source, to: lanes, lineups: lineups, runs: runs.map(Run.init(record:)))
+                editing: source, to: lanes, lineups: lineups,
+                runs: baseline.runs.map(Run.init(record:)))
         )
     }
 }

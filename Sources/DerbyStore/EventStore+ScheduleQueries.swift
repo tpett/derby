@@ -3,7 +3,6 @@ import GRDB
 
 public struct ScheduleState: Sendable {
     public var schedule: ScheduleRecord?
-    /// By sequence, then id.
     public var heats: [HeatRecord]
     public var lanes: [HeatLaneRecord]
 }
@@ -34,7 +33,6 @@ extension AuditTransaction {
         try fetchAll(ScheduleRecord.order(Column("id")))
     }
 
-    /// By sequence, then id.
     public func heatRecords() throws -> [HeatRecord] {
         try fetchAll(HeatRecord.order(Column("sequence"), Column("id")))
     }

@@ -77,7 +77,6 @@ enum SettingsMessages {
         case .duplicateCarInHeat: "A car can only race once in a heat."
         case .entryWithdrawn: "That car is withdrawn."
         case .entryNotSchedulable: "That car is not ready to be scheduled."
-        case .laneEditNeedsConfirmation: "This lineup leaves a car without a lane or repeats one."
         }
     }
 

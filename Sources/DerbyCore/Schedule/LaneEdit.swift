@@ -17,52 +17,55 @@ public enum LaneEditWarning: Hashable, Sendable {
 }
 
 public enum LaneEdit {
-    /// Lane problems the edit creates for the cars it touches. A problem that already existed
-    /// before the edit is not reported again.
+    /// Problems the edit creates or worsens for the cars it touches, counted within the edited
+    /// heat's own stage. A lane that was already missed or repeated warns again only when the
+    /// edit makes it worse.
     public static func warnings(
         editing source: HeatLineup, to newLanes: [EntryID?], lineups: [HeatLineup], runs: [Run]
     ) -> [LaneEditWarning] {
-        guard source.heat.counts, source.heat.stage == .main else { return [] }
-        let touched = Set((source.lanes + newLanes).compactMap { $0 })
+        guard source.heat.counts else { return [] }
         let laneCount = max(source.lanes.count, newLanes.count)
         guard laneCount >= 1 else { return [] }
+        let touched = Set((source.lanes + newLanes).compactMap { $0 })
         var edited = source
         edited.lanes = newLanes
         let after = lineups.map { $0.heat.id == source.heat.id ? edited : $0 }
-        let existing = problems(touched, laneCount: laneCount, lineups: lineups, runs: runs)
-        return problems(touched, laneCount: laneCount, lineups: after, runs: runs)
-            .subtracting(existing)
-            .sorted { $0.sortKey < $1.sortKey }
+        let stage = source.heat.stage
+        let before = coverage(touched, stage: stage, lineups: lineups, runs: runs)
+        let now = coverage(touched, stage: stage, lineups: after, runs: runs)
+        var found: [LaneEditWarning] = []
+        for entry in touched {
+            for lane in 1...laneCount {
+                let was = before[entry]?[lane] ?? 0
+                let now_ = now[entry]?[lane] ?? 0
+                if now_ == 0, was > 0 {
+                    found.append(.missesLane(entry, lane: lane))
+                } else if now_ > 1, now_ > was {
+                    found.append(.repeatsLane(entry, lane: lane))
+                }
+            }
+        }
+        return found.sorted { $0.sortKey < $1.sortKey }
     }
 
     private static let upcoming: Set<HeatStatus> = [.queued, .staged, .armed, .running]
 
-    private static func problems(
-        _ entries: Set<EntryID>, laneCount: Int, lineups: [HeatLineup], runs: [Run]
-    ) -> Set<LaneEditWarning> {
+    private static func coverage(
+        _ entries: Set<EntryID>, stage: HeatStage, lineups: [HeatLineup], runs: [Run]
+    ) -> [EntryID: [Int: Int]] {
         var covered: [EntryID: [Int: Int]] = [:]
-        let counting = Scoring.countingRuns(runs: runs, heats: lineups.map(\.heat))
+        let counting = Scoring.countingRuns(runs: runs, heats: lineups.map(\.heat), stage: stage)
         for key in counting.keys where entries.contains(key.entry) {
             covered[key.entry, default: [:]][key.lane, default: 0] += 1
         }
         for lineup in lineups
-        where lineup.heat.counts && lineup.heat.stage == .main && upcoming.contains(lineup.heat.status) {
+        where lineup.heat.counts && lineup.heat.stage == stage && upcoming.contains(lineup.heat.status) {
             for (index, entry) in lineup.lanes.enumerated() {
                 if let entry, entries.contains(entry) {
                     covered[entry, default: [:]][index + 1, default: 0] += 1
                 }
             }
         }
-        var found = Set<LaneEditWarning>()
-        for entry in entries {
-            for lane in 1...laneCount {
-                switch covered[entry]?[lane] ?? 0 {
-                case 0: found.insert(.missesLane(entry, lane: lane))
-                case 1: break
-                default: found.insert(.repeatsLane(entry, lane: lane))
-                }
-            }
-        }
-        return found
+        return covered
     }
 }

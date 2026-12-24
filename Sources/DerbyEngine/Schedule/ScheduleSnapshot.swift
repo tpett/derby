@@ -14,9 +14,7 @@ public struct ScheduledHeat: Sendable, Equatable, Identifiable {
 }
 
 public struct ScheduleSnapshot: Sendable, Equatable {
-    /// The seed of the stored schedule; nil until a schedule is built.
     public var seed: UInt64?
-    /// By sequence.
     public var heats: [ScheduledHeat]
 
     init(state: ScheduleState, laneCount: Int) {
