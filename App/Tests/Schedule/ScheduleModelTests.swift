@@ -16,12 +16,15 @@ final class ScheduleModelTests: XCTestCase {
             let m = ScheduleModel(engine: f.engine)
             XCTAssertEqual(m.totalHeats, 0)
             try f.readyCars(5)
+            try f.readyCar(20, level: 2)
             XCTAssertEqual(m.totalHeats, try f.engine.previewSchedule().totalHeats)
-            XCTAssertGreaterThan(m.totalHeats, 0)
-            let four = m.totalHeats
-            m.setLaneCount(2)
+            let mixed = m.totalHeats
+            XCTAssertGreaterThan(mixed, 0)
+            m.setGrouping(.separate)
             XCTAssertEqual(m.totalHeats, try f.engine.previewSchedule().totalHeats)
-            XCTAssertNotEqual(m.totalHeats, four)
+            XCTAssertNotEqual(m.totalHeats, mixed)
+            try f.engine.withdraw(f.entryID(number: 20))
+            XCTAssertEqual(m.totalHeats, try f.engine.previewSchedule().totalHeats)
             XCTAssertTrue(m.sections.isEmpty)
         }
     }
@@ -30,7 +33,10 @@ final class ScheduleModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let m = ScheduleModel(engine: f.engine)
             try f.readyCars(4)
-            _ = try f.addEntry(number: 50)
+            try f.engine.addEntry(
+                EntryDetails(
+                    racerName: "Late", carName: "Car", levelID: LevelID(1), class: .official,
+                    bodyType: .wood), carNumber: 50)
             XCTAssertEqual(m.leftOutCount, 1)
         }
     }
@@ -120,6 +126,23 @@ final class ScheduleModelTests: XCTestCase {
             XCTAssertEqual(m.moveBlocker(LevelID(2), .up), "Already first.")
             m.moveLevel(LevelID(2), .down)
             XCTAssertEqual(m.sections.map(\.title), ["Foxes", "Hawks"])
+        }
+    }
+
+    func testMovingALevelStepsPastLevelsThatHaveNoHeats() async throws {
+        try await withSettingsFixture { f in
+            try separate(f)
+            try f.readyCars(2, level: 1)
+            try f.readyCars(2, level: 4, from: 10)
+            let m = ScheduleModel(engine: f.engine)
+            m.build()
+            XCTAssertEqual(m.sections.map(\.levelID), [LevelID(1), LevelID(4)])
+            m.moveLevel(LevelID(4), .up)
+            XCTAssertEqual(m.sections.map(\.levelID), [LevelID(4), LevelID(1)])
+            XCTAssertNil(m.message)
+            m.moveLevel(LevelID(1), .up)
+            XCTAssertEqual(m.sections.map(\.levelID), [LevelID(1), LevelID(4)])
+            XCTAssertEqual(m.moveBlocker(LevelID(2), .up), "That level has no heats.")
         }
     }
 
