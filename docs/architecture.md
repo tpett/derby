@@ -42,16 +42,26 @@ Use Swift packages so the logic builds and tests without the app.
 | Window | Notes |
 |---|---|
 | Management | `WindowGroup` limited to one window. Laid out for 1440 wide. |
-| Public | A single `Window`. "Open public screen" moves it to the chosen display as a borderless window sized to that `NSScreen`'s frame. |
+| Public | One `NSWindow` the app creates itself (`ProjectorHost`), not a SwiftUI scene. "Open Public Screen" in the Projector menu puts it on the chosen display as a borderless window sized to that `NSScreen`'s frame. |
 
-- SwiftUI cannot place a window on a given display. Reach the `NSWindow` through an `NSViewRepresentable`, remove its title bar, and set its frame from the chosen `NSScreen`.
+- SwiftUI cannot place a window on a given display, so the app creates the `NSWindow` directly (a borderless window needs a subclass that can become key) and hosts the SwiftUI public view in it. This is the arrangement the M0.5a harness exercised; changing the style mask of a SwiftUI `Window` scene was never tested.
 - Prefer the borderless window to native full screen. [INFERENCE] Native full screen depends on the "Displays have separate Spaces" setting and can blank the laptop display. Milestone 0 compares both and records the choice.
 - Remember the display by its UUID, not its index.
 - An AirPlay display used as a separate display appears as another `NSScreen`, so it needs no special code. Prefer HDMI or USB-C for the event; AirPlay adds delay and depends on the venue network.
 - Watch `NSApplication.didChangeScreenParametersNotification`. If the projector disappears, keep racing, warn on Race Control, and put the window back when the display returns.
 - If mirroring is on, tell the operator to switch to an extended display.
 - Lay the public view out at 1920×1080 and scale it to fit, with bars in the background color for other ratios.
+- The projector panel and test pattern are in the Projector menu. A projector that is lost, never found, or mirrored hides the window and shows a warning on Race Control; racing is unaffected.
 - Hide the pointer over the public window. Hold a `ProcessInfo` activity that blocks display and system sleep while it is open.
+
+## Public scene sequencing
+
+`PublicDisplayController` runs the scene sequence for the open event whether or not the public window is open, and stores the result with `setDisplayScene`. Operator picks go through its `pick(_:)`.
+
+- The engine's `displayEvent` is a one-slot mailbox. The controller reads it after each main-actor turn, so events published in the same turn collapse to the newest one (accepting and staging in one turn shows Now Racing, not the result). A serial already applied is never applied again, and a controller starts after the engine's current serial, so opening an event does not replay an old event.
+- Picking a podium with an unresolved tie, or a design awards group with undecided awards, asks first; Race Control shows the warning with Show Anyway and Cancel. The confirmation remembers the standings or awards it warned about: if they changed it asks again with the new warning, and any staging or accept event drops it.
+- Photos are decoded off the main actor into at most 960 px images and become available when ready; scenes never read disk.
+- On a podium, Space, Return and the right and down arrows reveal the next place (last place first); the left and up arrows hide them again. On design awards the same keys move between groups. Race Control passes these keys on when no time field has focus. Return goes to a focused time field first, then to a podium or design awards scene, and otherwise accepts the result.
 
 ## Car photos
 

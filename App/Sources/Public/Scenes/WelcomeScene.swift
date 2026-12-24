@@ -36,7 +36,7 @@ struct WelcomeScene: View {
     private func panel(entry: EntryID?) -> some View {
         ZStack {
             if let entry {
-                PhotoTile(data: photos.photoData(for: entry), size: WelcomeLayout.photoSize)
+                PhotoTile(image: photos.photoImage(for: entry), size: WelcomeLayout.photoSize)
                 if let caption = captions[entry] {
                     WelcomeCaptionView(caption: caption)
                         .frame(height: CGFloat(WelcomeLayout.captionHeight))

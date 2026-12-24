@@ -85,7 +85,7 @@ private struct AwardCard: View {
     var body: some View {
         HStack(alignment: .center, spacing: CGFloat(DesignAwardsLayout.photoGap)) {
             if let photo = layout.photo {
-                PhotoTile(data: photos.photoData(for: layout.winner), size: photo)
+                PhotoTile(image: photos.photoImage(for: layout.winner), size: photo)
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text(title.uppercased())

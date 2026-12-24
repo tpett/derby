@@ -102,7 +102,7 @@ private struct NowRacingRow: View {
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.color(.navyLine), lineWidth: 3))
             if lane.showsPhoto, let entry = lane.entry {
                 PhotoTile(
-                    data: photos.photoData(for: entry), size: PhotoSize(fittingWidth: NowRacingLayout.photoWidth))
+                    image: photos.photoImage(for: entry), size: PhotoSize(fittingWidth: NowRacingLayout.photoWidth))
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(racer)

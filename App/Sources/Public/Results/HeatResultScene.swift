@@ -15,7 +15,7 @@ struct HeatResultScene: View {
             header
             VStack(spacing: CGFloat(HeatResultLayout.rowGap)) {
                 ForEach(model.rows, id: \.lane) { row in
-                    HeatResultRowView(row: row, photoData: photoData(for: row), timeColumnWidth: timeColumnWidth)
+                    HeatResultRowView(row: row, photo: photo(for: row), timeColumnWidth: timeColumnWidth)
                 }
             }
             .padding(.top, CGFloat(HeatResultLayout.topPadding))
@@ -60,16 +60,16 @@ struct HeatResultScene: View {
         return time.max() ?? 0
     }
 
-    private func photoData(for row: HeatResultRow) -> Data? {
+    private func photo(for row: HeatResultRow) -> NSImage? {
         guard PublicFit.showsPhotoTile(photosEnabled: showPhotos, hasPhoto: photos.hasPhoto(for: row.car.entry))
         else { return nil }
-        return photos.photoData(for: row.car.entry)
+        return photos.photoImage(for: row.car.entry)
     }
 }
 
 private struct HeatResultRowView: View {
     let row: HeatResultRow
-    let photoData: Data?
+    let photo: NSImage?
     let timeColumnWidth: Int
 
     private var placeFill: Color {
@@ -92,7 +92,7 @@ private struct HeatResultRowView: View {
     }
 
     var body: some View {
-        let hasPhoto = photoData != nil
+        let hasPhoto = photo != nil
         let columnWidth = max(timeColumnWidth, labelWidth)
         let box = HeatResultLayout.nameBoxWidth(showsPhoto: hasPhoto, timeColumnWidth: columnWidth)
         let base = NameSize.heatResult
@@ -107,8 +107,8 @@ private struct HeatResultRowView: View {
                     .foregroundStyle(Theme.color(.navyDeep))
                     .frame(width: CGFloat(HeatResultLayout.laneBadge), height: CGFloat(HeatResultLayout.laneBadge))
                     .background(laneFill, in: Circle())
-                if let photoData {
-                    PhotoTile(data: photoData, size: PhotoSize(fittingWidth: HeatResultLayout.photoWidth))
+                if let photo {
+                    PhotoTile(image: photo, size: PhotoSize(fittingWidth: HeatResultLayout.photoWidth))
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(row.car.racerName)

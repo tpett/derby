@@ -101,7 +101,7 @@ private struct PodiumCarLabel: View {
             boxWidth: PodiumLayout.nameBox(slotWidth: slot.slotWidth))
         VStack(spacing: 6) {
             if let photo = slot.photo {
-                PhotoTile(data: photos.photoData(for: car.entry), size: photo)
+                PhotoTile(image: photos.photoImage(for: car.entry), size: photo)
                     .padding(.bottom, CGFloat(PodiumLayout.photoGap - 6))
             }
             Text(car.racerName)
@@ -125,12 +125,12 @@ private struct PodiumCarLabel: View {
 }
 
 struct PhotoTile: View {
-    let data: Data?
+    let image: NSImage?
     let size: PhotoSize
 
     var body: some View {
         Group {
-            if let data, let image = NSImage(data: data) {
+            if let image {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 Theme.color(.photoA)

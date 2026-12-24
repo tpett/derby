@@ -1,0 +1,127 @@
+import DerbyCore
+import DerbyEngine
+import DerbyStore
+import XCTest
+
+@testable import DerbyApp
+
+@MainActor
+final class PublicDisplayProductionTests: XCTestCase {
+    private func settle(_ condition: () -> Bool) async {
+        for _ in 0..<2000 where !condition() { await Task.yield() }
+    }
+
+    private func schedule(_ f: SettingsFixture) throws -> Int {
+        try f.readyCars(4)
+        try f.engine.updateSettings { $0.laneCount = 4 }
+        try f.engine.buildSchedule(seed: 1)
+        return f.heats[0].id
+    }
+
+    func testAnEventIsAppliedAfterTheCommandReturnsNotInsideIt() async throws {
+        try await withSettingsFixture { f in
+            let heat = try schedule(f)
+            let controller = PublicDisplayController(engine: f.engine)
+            defer { controller.stop() }
+            _ = try await f.engine.stageHeat(heat)
+            await settle { controller.scene == .nowRacing }
+            XCTAssertEqual(controller.scene, .nowRacing)
+            try f.engine.unstage(heat: heat)
+            XCTAssertEqual(controller.scene, .nowRacing)
+            await settle { controller.scene == .welcome }
+            XCTAssertEqual(controller.scene, .welcome)
+        }
+    }
+
+    func testPersistingTheSceneDoesNotLoopThroughObservation() async throws {
+        try await withSettingsFixture { f in
+            let heat = try schedule(f)
+            let controller = PublicDisplayController(engine: f.engine)
+            defer { controller.stop() }
+            let before = try f.auditCount()
+            _ = try await f.engine.stageHeat(heat)
+            await settle { f.engine.snapshot.display.scene == "now_racing" }
+            for _ in 0..<200 { await Task.yield() }
+            let groups = Set(
+                try f.store.auditEntries().filter { $0.command == "set-display-scene" }.map(\.groupID))
+            XCTAssertEqual(groups.count, 1)
+            XCTAssertGreaterThan(try f.auditCount(), before)
+            XCTAssertEqual(f.engine.snapshot.display.scene, "now_racing")
+        }
+    }
+
+    func testAnEventPublishedBeforeTheControllerStartedIsNotReplayedButTheNextOneIs() async throws {
+        try await withSettingsFixture { f in
+            let heat = try schedule(f)
+            _ = try await f.engine.stageHeat(heat)
+            let controller = PublicDisplayController(engine: f.engine)
+            defer { controller.stop() }
+            for _ in 0..<100 { await Task.yield() }
+            XCTAssertEqual(controller.scene, .welcome)
+            try f.engine.unstage(heat: heat)
+            _ = try await f.engine.stageHeat(heat)
+            await settle { controller.scene == .nowRacing }
+            XCTAssertEqual(controller.scene, .nowRacing)
+        }
+    }
+
+    func testAControllerForAFreshEngineTakesItsFirstEventDespiteAnotherEnginesHigherSerial() async throws {
+        try await withSettingsFixture { first in
+            let firstHeat = try schedule(first)
+            let old = PublicDisplayController(engine: first.engine)
+            defer { old.stop() }
+            _ = try await first.engine.stageHeat(firstHeat)
+            try first.engine.unstage(heat: firstHeat)
+            _ = try await first.engine.stageHeat(firstHeat)
+            XCTAssertGreaterThan(first.engine.displayEvent?.serial ?? 0, 1)
+            try await withSettingsFixture { second in
+                let heat = try schedule(second)
+                let fresh = PublicDisplayController(engine: second.engine)
+                defer { fresh.stop() }
+                _ = try await second.engine.stageHeat(heat)
+                await settle { fresh.scene == .nowRacing }
+                XCTAssertEqual(fresh.scene, .nowRacing)
+            }
+        }
+    }
+
+    func testAStoppedControllerIgnoresLaterEvents() async throws {
+        try await withSettingsFixture { f in
+            let heat = try schedule(f)
+            let controller = PublicDisplayController(engine: f.engine)
+            controller.stop()
+            _ = try await f.engine.stageHeat(heat)
+            for _ in 0..<200 { await Task.yield() }
+            XCTAssertEqual(controller.scene, .welcome)
+            XCTAssertEqual(f.engine.snapshot.display.scene, "welcome")
+        }
+    }
+
+    func testClosingTheEventStopsAndDropsItsController() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: "derby-display-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "Event.derby")
+        let store = try EventStore.create(at: folder)
+        try store.close()
+        let session = EventSession(
+            recents: RecentEvents(storage: PublicDisplayProductionTests.NoRecents()), home: root)
+        try session.open(folder)
+        let first = try XCTUnwrap(session.display)
+        XCTAssertTrue(first.isRunning)
+        try session.open(folder)
+        XCTAssertFalse(first.isRunning)
+        XCTAssertFalse(first === session.display)
+        let second = try XCTUnwrap(session.display)
+        session.close()
+        XCTAssertNil(session.display)
+        XCTAssertFalse(second.isRunning)
+        await session.waitForRetirement()
+    }
+
+    private final class NoRecents: RecentEventsStoring, @unchecked Sendable {
+        func load() -> [String] { [] }
+        func save(_ paths: [String]) {}
+    }
+}

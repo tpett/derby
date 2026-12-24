@@ -4,10 +4,11 @@ import SwiftUI
 struct DerbyApp: App {
     @State private var navigation = AppNavigation()
     @State private var session = EventSession.live
+    @State private var projector = ProjectorHost.live(session: EventSession.live)
 
     var body: some Scene {
         WindowGroup("Worthy Derby", id: "management") {
-            ManagementView(navigation: navigation, session: session)
+            ManagementView(navigation: navigation, session: session, projector: projector)
         }
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["management"])
@@ -54,16 +55,13 @@ struct DerbyApp: App {
                 .keyboardShortcut("p")
                 .disabled({ if case .unavailable = command { true } else { false } }())
             }
+            ProjectorCommands(host: projector, session: session)
             CommandMenu("Go") {
                 ForEach(SidebarScreen.allCases) { screen in
                     Button(screen.title) { navigation.selection = screen }
                         .keyboardShortcut(screen.shortcutKey, modifiers: [.option, .command])
                 }
             }
-        }
-
-        Window("Public Screen", id: "public") {
-            PublicWindowPlaceholder()
         }
     }
 }

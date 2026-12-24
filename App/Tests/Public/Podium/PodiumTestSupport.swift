@@ -1,3 +1,4 @@
+import AppKit
 import DerbyCore
 import Foundation
 
@@ -46,7 +47,7 @@ struct InMemoryPhotoProvider: PhotoProvider {
     var photos: [EntryID: Data] = [:]
 
     func hasPhoto(for entry: EntryID) -> Bool { photos[entry] != nil }
-    func photoData(for entry: EntryID) -> Data? { photos[entry] }
+    func photoImage(for entry: EntryID) -> NSImage? { photos[entry].flatMap { NSImage(data: $0) } }
 }
 
 func podiumStep(_ place: Int, cars ids: [Int64]) -> PodiumStep {

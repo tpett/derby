@@ -131,7 +131,7 @@ public struct SceneSequencer: Hashable, Sendable {
         }
     }
 
-    static func automaticStandings(raced: DisplayGroup, grouping: Grouping) -> DisplayGroup {
+    public static func automaticStandings(raced: DisplayGroup, grouping: Grouping) -> DisplayGroup {
         switch (raced, grouping) {
         case (.level, .mixed): .allLevels
         default: raced
