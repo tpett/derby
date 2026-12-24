@@ -100,12 +100,30 @@ struct EventPackageTests {
     }
 
     @Test func singletonTablesRejectASecondRow() throws {
+        let settingsColumns = """
+            lane_count, grouping, drop_slowest, weight_limit, awards_per_level, merge_body_types,
+            merge_levels, open_class_enabled, champion_enabled, finalists_per_level, show_photos,
+            standings_top_n, stage_and_arm, auto_show_result, result_seconds, standings_seconds,
+            backup_folder, camera_device, timer_settings, display_settings
+            """
+        let inserts = [
+            "INSERT INTO event (id, title) VALUES (2, 'second')",
+            "INSERT INTO settings (id, \(settingsColumns)) SELECT 2, \(settingsColumns) FROM settings",
+            "INSERT INTO display_state (id, scene) VALUES (2, 'welcome')",
+        ]
         try withStore { store in
-            for table in ["event", "settings", "display_state"] {
-                #expect(throws: DatabaseError.self) {
-                    try store.database.write { db in
-                        try db.execute(sql: "INSERT INTO \(table) (id) VALUES (2)")
-                    }
+            for sql in inserts {
+                do {
+                    try store.database.write { try $0.execute(sql: sql) }
+                    Issue.record("insert of a second row succeeded: \(sql)")
+                } catch let error as DatabaseError {
+                    #expect(error.extendedResultCode == .SQLITE_CONSTRAINT_CHECK)
+                }
+            }
+            try store.database.read { db in
+                for table in ["event", "settings", "display_state"] {
+                    let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(table)")
+                    #expect(count == 1)
                 }
             }
         }

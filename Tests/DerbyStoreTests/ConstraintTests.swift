@@ -214,6 +214,11 @@ struct ConstraintTests {
                     counts: true, status: .queued, scheduleID: nil)
                 try heat.insert(db)
                 let heatID = try #require(heat.id)
+                var other = EntryRecord(
+                    racerName: "C", carName: "D", carNumber: 2, levelID: nil, class: .open,
+                    bodyType: .wood)
+                try other.insert(db)
+                let otherID = try #require(other.id)
                 try HeatLaneRecord(heatID: heatID, lane: 1, entryID: entry).insert(db)
                 #expect(throws: DatabaseError.self) {
                     try db.inSavepoint {
@@ -223,9 +228,36 @@ struct ConstraintTests {
                 }
                 #expect(throws: DatabaseError.self) {
                     try db.inSavepoint {
-                        try HeatLaneRecord(heatID: heatID, lane: 1, entryID: entry).insert(db)
+                        try HeatLaneRecord(heatID: heatID, lane: 1, entryID: otherID).insert(db)
                         return .commit
                     }
+                }
+            }
+        }
+    }
+
+    @Test func officialEntryRequiresALevel() throws {
+        try withStore { store in
+            #expect(throws: DatabaseError.self) {
+                try store.database.write { db in
+                    var entry = EntryRecord(
+                        racerName: "A", carName: "B", carNumber: 1, levelID: nil,
+                        class: .official, bodyType: .wood)
+                    try entry.insert(db)
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [0, 2, -1])
+    func reservedHeatRoundMustBeOne(round: Int) throws {
+        try withStore { store in
+            #expect(throws: DatabaseError.self) {
+                try store.database.write { db in
+                    var heat = HeatRecord(
+                        stage: .main, groupKey: "g", round: round, sequence: 1,
+                        kind: .scheduled, counts: true, status: .queued, scheduleID: nil)
+                    try heat.insert(db)
                 }
             }
         }

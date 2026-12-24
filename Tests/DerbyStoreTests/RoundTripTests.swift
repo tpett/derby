@@ -238,9 +238,25 @@ struct RoundTripTests {
         }
     }
 
-    @Test func timestampConvertsToDateWithoutLosingTheMicrosecond() {
-        let ts = Timestamp(Date(timeIntervalSince1970: 1_700_000_000.123456))
+    @Test func timestampConvertsToDateWithoutLosingTheMicrosecond() throws {
+        let ts = try #require(Timestamp(Date(timeIntervalSince1970: 1_700_000_000.123456)))
         #expect(ts.microsecondsSinceEpoch == 1_700_000_000_123_456)
         #expect(Timestamp(ts.date) == ts)
+    }
+
+    @Test func timestampRejectsDatesItCannotRepresent() {
+        let unrepresentable = [
+            Date(timeIntervalSince1970: .nan), Date(timeIntervalSince1970: .infinity),
+            Date(timeIntervalSince1970: -.infinity), Date(timeIntervalSince1970: 9.3e12),
+            Date(timeIntervalSince1970: -9.3e12), Timestamp(microsecondsSinceEpoch: .max).date,
+        ]
+        for date in unrepresentable { #expect(Timestamp(date) == nil) }
+    }
+
+    @Test func timestampAcceptsDatesNearTheLimits() throws {
+        let high = try #require(Timestamp(Date(timeIntervalSince1970: 9.2e12)))
+        let low = try #require(Timestamp(Date(timeIntervalSince1970: -9.2e12)))
+        #expect(high.microsecondsSinceEpoch == 9_200_000_000_000_000_000)
+        #expect(low.microsecondsSinceEpoch == -9_200_000_000_000_000_000)
     }
 }
