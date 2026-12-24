@@ -11,6 +11,10 @@ public enum BackupError: Error, Equatable {
     case missingAsset(path: String)
     case assetMismatch(String)
     case destinationBusy(URL)
+    case newerSchema(Timestamp)
+    case corruptSnapshot(Timestamp)
+    case restoreTargetInsideBackup(URL)
+    case exclusiveRenameUnsupported(URL)
 }
 
 extension BackupError: LocalizedError {
@@ -28,6 +32,13 @@ extension BackupError: LocalizedError {
         case .assetMismatch(let name):
             "The backed-up copy of \(name) differs from the original, so it was not overwritten."
         case .destinationBusy(let url): "Another backup to \(url.path) is already running."
+        case .newerSchema: "This backup was made by a newer version of Derby."
+        case .corruptSnapshot: "This backup's database cannot be read."
+        case .exclusiveRenameUnsupported(let url):
+            "\(url.deletingLastPathComponent().path) cannot safely receive a restored event,"
+                + " so nothing was restored."
+        case .restoreTargetInsideBackup(let url):
+            "\(url.path) is inside the backup folder, so nothing was restored."
         }
     }
 
@@ -36,6 +47,11 @@ extension BackupError: LocalizedError {
         case .missingAsset:
             "Put the file back in the event folder, or remove its photo record, then back up again."
         case .destinationBusy: "Wait for the other backup to finish and try again."
+        case .newerSchema: "Update Derby, or restore an older backup."
+        case .corruptSnapshot: "Restore a different backup; this one is damaged."
+        case .restoreTargetInsideBackup: "Choose a location outside the backup folder."
+        case .exclusiveRenameUnsupported:
+            "Restore to a location on a disk that supports safe renames, such as the Mac's own disk."
         default: nil
         }
     }
@@ -77,6 +93,13 @@ public struct BackupDestination: Hashable, Sendable {
             else { return nil }
             return BackupSnapshot(timestamp: stamp, folder: url, destination: self)
         }.sorted { $0.timestamp < $1.timestamp }
+    }
+
+    /// True when `url` is the backup folder or anything under it, through symlinks.
+    public func contains(_ url: URL) -> Bool {
+        let root = BackupLocation.canonical(folder).pathComponents.map { $0.lowercased() }
+        let candidate = BackupLocation.canonical(url).pathComponents.map { $0.lowercased() }
+        return candidate.starts(with: root)
     }
 
     func prepare() throws {
@@ -205,22 +228,31 @@ public struct BackupSnapshot: Hashable, Sendable {
         self.destination = destination
     }
 
-    /// Rebuilds a full event folder from the database and exactly the photo and branding files the
-    /// snapshot references, so recovery needs nothing from the source laptop. Every referenced
-    /// file is checked before anything is written.
+    /// Rebuilds a full event folder from the snapshot and exactly the assets it references,
+    /// never writing into the backup. Fails closed rather than publish without an exclusive
+    /// rename; cancelling the calling task stops it before publication.
     public func restore(to target: URL) throws {
+        try restore(to: target, hooks: RestoreHooks())
+    }
+
+    func restore(to target: URL, hooks: RestoreHooks) throws {
         let fm = FileManager.default
+        try Task.checkCancellation()
+        guard !destination.contains(target) else {
+            throw BackupError.restoreTargetInsideBackup(target)
+        }
         guard !fm.fileExists(atPath: target.path) else {
             throw BackupError.restoreTargetExists(target)
         }
-        let database = folder.appendingPathComponent(EventStore.databaseFileName)
-        let references = try BackupAssets.references(inSnapshotAt: database)
+        try requireRestorableDatabase()
+        let references = try BackupAssets.references(inSnapshotAt: databaseFile)
         let photos = try references.photos.map {
             try BackupAssets.validatedSource(named: $0, in: destination.photosFolder)
         }
         let branding = try references.branding.map {
             try BackupAssets.validatedSource(named: $0, in: destination.brandingFolder)
         }
+        try Task.checkCancellation()
 
         let parent = target.deletingLastPathComponent()
         try fm.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -228,7 +260,9 @@ public struct BackupSnapshot: Hashable, Sendable {
         try fm.createDirectory(at: staging, withIntermediateDirectories: false)
         do {
             try fm.copyItem(
-                at: database, to: staging.appendingPathComponent(EventStore.databaseFileName))
+                at: databaseFile, to: staging.appendingPathComponent(EventStore.databaseFileName))
+            try hooks.afterDatabaseCopied(staging)
+            try Task.checkCancellation()
             for (folderName, files) in [
                 (EventStore.photosFolderName, photos), (EventStore.brandingFolderName, branding),
             ] {
@@ -236,14 +270,32 @@ public struct BackupSnapshot: Hashable, Sendable {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: false)
                 for file in files {
                     try fm.copyItem(at: file, to: folder.appendingPathComponent(file.lastPathComponent))
+                    try Task.checkCancellation()
                 }
             }
-            try fm.moveItem(at: staging, to: target)
+            try hooks.beforePublish(staging)
+            try Task.checkCancellation()
+            try Self.publish(staging, as: target, hooks: hooks)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
         }
     }
+
+    private static func publish(_ staging: URL, as target: URL, hooks: RestoreHooks) throws {
+        if hooks.exclusiveRename(staging.path, target.path) == 0 { return }
+        switch errno {
+        case EEXIST: throw BackupError.restoreTargetExists(target)
+        case ENOTSUP, EINVAL: throw BackupError.exclusiveRenameUnsupported(target)
+        default: throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+}
+
+struct RestoreHooks {
+    var afterDatabaseCopied: (URL) throws -> Void = { _ in }
+    var beforePublish: (URL) throws -> Void = { _ in }
+    var exclusiveRename: (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }
 }
 
 public struct BackupReport: Hashable, Sendable {
@@ -281,27 +333,23 @@ enum BackupAssets {
 
     /// Asset file names, not stored paths: every folder holds its files flat.
     static func references(inSnapshotAt file: URL) throws -> (photos: [String], branding: [String]) {
-        var configuration = Configuration()
-        configuration.readonly = true
-        let queue = try DatabaseQueue(path: file.path, configuration: configuration)
-        defer { try? queue.close() }
-        return try queue.read { db in
-            let photos = try String.fetchAll(
-                db,
-                sql: """
+        let (photos, branding) = try SnapshotDatabase.read(file) { database in
+            (
+                try database.firstColumn(
+                    """
                     SELECT original_file FROM photo
                     UNION SELECT crop_file FROM photo WHERE crop_file IS NOT NULL
                     ORDER BY 1
-                    """)
-            let branding = try String.fetchAll(
-                db, sql: "SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
-            return (
-                try photos.map { try assetName(forStoredPath: $0, in: EventStore.photosFolderName) },
-                try branding.map {
-                    try assetName(forStoredPath: $0, in: EventStore.brandingFolderName)
-                }
+                    """
+                ).compactMap { $0 },
+                try database.firstColumn("SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
+                    .compactMap { $0 }
             )
         }
+        return (
+            try photos.map { try assetName(forStoredPath: $0, in: EventStore.photosFolderName) },
+            try branding.map { try assetName(forStoredPath: $0, in: EventStore.brandingFolderName) }
+        )
     }
 }
 

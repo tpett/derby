@@ -8,6 +8,7 @@ enum EventSessionError: Error, Equatable {
     case alreadyExists(URL)
     case notAnEvent(URL)
     case newerSchema(URL)
+    case syncedLocationNotConfirmed
     case failed(String)
 
     var message: String {
@@ -17,6 +18,8 @@ enum EventSessionError: Error, Equatable {
         case .notAnEvent(let url): "\(url.lastPathComponent) is not a Derby event folder."
         case .newerSchema(let url):
             "\(url.lastPathComponent) was created by a newer version of Derby. Update the app to open it."
+        case .syncedLocationNotConfirmed:
+            "This location syncs to the cloud. Confirm it before restoring here."
         case .failed(let detail): "The event could not be opened: \(detail)"
         }
     }
@@ -48,12 +51,14 @@ final class EventSession {
     private(set) var timerHub: TimerHub?
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
+    var isRestoringBackup = false
     var lastError: EventSessionError?
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
     private let makeBackupTicker: @MainActor () -> any BackupTicker
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private let restoreWorker: @Sendable (BackupSnapshot, URL) throws -> Void
 
     init(
         recents: RecentEvents,
@@ -61,10 +66,12 @@ final class EventSession {
         makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
         makeBackupCoordinator:
             @escaping (EventStore, BackupDestination, BackupSchedule) ->
-            any BackupTriggering = RaceEngine.liveBackupCoordinator
+            any BackupTriggering = RaceEngine.liveBackupCoordinator,
+        restoreWorker: @escaping @Sendable (BackupSnapshot, URL) throws -> Void = { try $0.restore(to: $1) }
     ) {
         self.recents = recents
         self.home = home
+        self.restoreWorker = restoreWorker
         self.makeBackupTicker = makeBackupTicker
         self.makeBackupCoordinator = makeBackupCoordinator
     }
@@ -87,8 +94,29 @@ final class EventSession {
         await retirements[ObjectIdentifier(engine)]?.value
     }
 
+    /// Rebuilds the snapshot into a new event folder off the main actor, then opens it. A synced
+    /// location must be confirmed first: nothing is created without it. Cancelling the calling
+    /// task stops the copy before publication, and the open event stays open on any failure.
+    func restore(_ snapshot: BackupSnapshot, to target: URL, allowSyncedLocation: Bool) async throws {
+        if !allowSyncedLocation, locationWarning(for: target) != nil {
+            throw EventSessionError.syncedLocationNotConfirmed
+        }
+        let worker = restoreWorker
+        let work = Task.detached { try worker(snapshot, target) }
+        try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        try open(target)
+    }
+
+    func locationWarning(for folder: URL) -> EventLocationWarning? {
+        EventLocationWarning.check(folder: folder, home: home)
+    }
+
     func requestOpen(_ folder: URL) {
-        if let warning = EventLocationWarning.check(folder: folder, home: home) {
+        if let warning = locationWarning(for: folder) {
             pendingOpen = PendingOpen(folder: folder, warning: warning)
         } else {
             attemptOpen(folder)

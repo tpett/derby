@@ -14,6 +14,7 @@ struct ManagementView: View {
         }
         .navigationTitle(session.branding.windowTitle)
         .sheet(isPresented: $session.isCreatingEvent) { CreateEventView(session: session) }
+        .sheet(isPresented: $session.isRestoringBackup) { RestoreBackupView(session: session) }
         .alert(
             "Synced location",
             isPresented: Binding(

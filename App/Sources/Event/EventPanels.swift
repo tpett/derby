@@ -1,4 +1,5 @@
 import AppKit
+import DerbyStore
 
 struct EventPanelConfiguration: Equatable {
     var canChooseFiles: Bool
@@ -13,6 +14,10 @@ struct EventPanelConfiguration: Equatable {
 
     static let eventLocation = EventPanelConfiguration(
         canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: true,
+        treatsFilePackagesAsDirectories: false)
+
+    static let backupFolder = EventPanelConfiguration(
+        canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: false,
         treatsFilePackagesAsDirectories: false)
 
     @MainActor
@@ -35,6 +40,16 @@ enum EventPanels {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    static func chooseBackupFolder(startingAt start: URL?) -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Backup Folder"
+        panel.message = "Choose the folder that contains the “snapshots” folder."
+        panel.prompt = "Choose"
+        panel.directoryURL = start
+        EventPanelConfiguration.backupFolder.apply(to: panel)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     static func chooseParentFolder(startingAt start: URL) -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose Event Location"
@@ -50,6 +65,16 @@ extension EventSession {
 
     func chooseAndOpenEvent() {
         if let folder = EventPanels.chooseEventFolder() { requestOpen(folder) }
+    }
+
+    func makeRestoreModel() -> RestoreModel {
+        let support =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        let configured = engine?.snapshot.settings.backupFolder.flatMap { try? BackupDestination(path: $0) }
+        return RestoreModel(
+            session: self, destination: configured,
+            parent: EventFolder.defaultParent(applicationSupport: support))
     }
 
     func makeCreateForm() -> CreateEventForm {
