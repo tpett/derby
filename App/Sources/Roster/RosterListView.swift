@@ -102,9 +102,9 @@ struct RosterRowView: View {
                     cells
                     Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
+                .frame(minHeight: 56)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TargetRowButtonStyle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Open \(row.racerName) for editing")
             .accessibilityValue(summary)
