@@ -12,14 +12,15 @@ struct EngineTimerGateCancellationTests {
             let latch = Latch()
             rig.timer.resetLatch = latch
             let holder = Task { try await rig.engine.startTestRun() }
-            #expect(await until { rig.timer.calls.contains(.reset) })
+            await rig.timer.waitForCall(.reset)
             let waiting = Task { try await rig.engine.armTimer(heat: seeded.heat) }
-            await flush()
+            await rig.engine.waitForTimerCommandWaiters(1)
             waiting.cancel()
-            latch.open()
-            try await holder.value
             let outcome = await waiting.result
             #expect(throws: CancellationError.self) { try outcome.get() }
+            #expect(rig.timer.calls == [.connect, .reset])
+            latch.open()
+            try await holder.value
             #expect(rig.timer.calls == [.connect, .reset, .arm([1, 2, 3, 4])])
         }
     }
@@ -46,13 +47,13 @@ struct EngineTimerGateCancellationTests {
             let latch = Latch()
             rig.timer.resetLatch = latch
             let holder = Task { try await rig.engine.startTestRun() }
-            #expect(await until { rig.timer.calls.contains(.reset) })
+            await rig.timer.waitForCall(.reset)
             let waiting = Task { try await rig.engine.armTimer(heat: seeded.heat) }
-            await flush()
+            await rig.engine.waitForTimerCommandWaiters(1)
             waiting.cancel()
+            _ = await waiting.result
             latch.open()
             try await holder.value
-            _ = await waiting.result
             try await rig.engine.armTimer(heat: seeded.heat)
             #expect(rig.timer.calls.suffix(2) == [.reset, .arm([1, 2, 3, 4])])
         }

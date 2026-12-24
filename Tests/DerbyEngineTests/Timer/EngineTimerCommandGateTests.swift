@@ -12,7 +12,7 @@ struct EngineTimerCommandGateTests {
             let latch = Latch()
             rig.timer.resetLatch = latch
             let starting = Task { try await rig.engine.startTestRun() }
-            #expect(await until { rig.timer.calls.contains(.reset) })
+            await rig.timer.waitForCall(.reset)
             try rig.h.setHeatStatus(seeded.heat, .armed)
             latch.open()
             let outcome = await starting.result
@@ -27,9 +27,9 @@ struct EngineTimerCommandGateTests {
             let latch = Latch()
             rig.timer.resetLatch = latch
             let starting = Task { try await rig.engine.startTestRun() }
-            #expect(await until { rig.timer.calls.contains(.reset) })
+            await rig.timer.waitForCall(.reset)
             let arming = Task { try await rig.engine.armTimer(heat: seeded.heat) }
-            await flush()
+            await rig.engine.waitForTimerCommandWaiters(1)
             #expect(rig.timer.calls == [.connect, .reset])
             latch.open()
             try await starting.value
@@ -48,9 +48,9 @@ struct EngineTimerCommandGateTests {
             let latch = Latch()
             rig.timer.resetLatch = latch
             let starting = Task { try await rig.engine.startTestRun() }
-            #expect(await until { rig.timer.calls.contains(.reset) })
+            await rig.timer.waitForCall(.reset)
             let arming = Task { try await rig.engine.armTimer(heat: seeded.heat) }
-            await flush()
+            await rig.engine.waitForTimerCommandWaiters(1)
             try rig.h.setHeatStatus(seeded.heat, .armed)
             latch.open()
             _ = await starting.result

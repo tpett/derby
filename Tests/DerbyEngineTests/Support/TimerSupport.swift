@@ -229,8 +229,27 @@ final class Latch {
 final class TerminationFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
     var isSet: Bool { lock.withLock { value } }
-    func set() { lock.withLock { value = true } }
+
+    func set() {
+        let pending = lock.withLock {
+            value = true
+            defer { waiters = [] }
+            return waiters
+        }
+        for waiter in pending { waiter.resume() }
+    }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let done = lock.withLock {
+                if !value { waiters.append(continuation) }
+                return value
+            }
+            if done { continuation.resume() }
+        }
+    }
 }
 
 /// An adapter on the main actor whose calls never hop, so a test decides when each one suspends.
@@ -240,7 +259,10 @@ final class ControlledTimer: TimerAdapter {
     nonisolated let supportsForceEnd = true
     private let continuation: AsyncStream<TimerEvent>.Continuation
     private let termination = TerminationFlag()
-    private(set) var calls: [TimerCall] = []
+    private(set) var calls: [TimerCall] = [] {
+        didSet { resumeCallWaiters() }
+    }
+    private var callWaiters: [(call: TimerCall, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     var resetHook: (@MainActor () -> Void)?
     var connectLatch: Latch?
     var resetLatch: Latch?
@@ -254,6 +276,19 @@ final class ControlledTimer: TimerAdapter {
         self.continuation = continuation
         let flag = termination
         continuation.onTermination = { _ in flag.set() }
+    }
+
+    func waitForCall(_ call: TimerCall, count: Int = 1) async {
+        if calls.filter({ $0 == call }).count >= count { return }
+        await withCheckedContinuation { callWaiters.append((call, count, $0)) }
+    }
+
+    func waitForTermination() async { await termination.wait() }
+
+    private func resumeCallWaiters() {
+        let ready = callWaiters.filter { w in calls.filter { $0 == w.call }.count >= w.count }
+        callWaiters.removeAll { w in calls.filter { $0 == w.call }.count >= w.count }
+        for waiter in ready { waiter.continuation.resume() }
     }
 
     func emit(_ event: TimerEvent) { continuation.yield(event) }
@@ -288,20 +323,6 @@ final class ControlledTimer: TimerAdapter {
 }
 
 @MainActor
-func flush() async {
-    for _ in 0..<20 { await Task.yield() }
-}
-
-@MainActor
-func until(_ condition: @MainActor () -> Bool) async -> Bool {
-    for _ in 0..<5_000 {
-        if condition() { return true }
-        await Task.yield()
-    }
-    return false
-}
-
-@MainActor
 struct ControlledRig {
     let h: EngineHarness
     let timer: ControlledTimer
@@ -309,6 +330,12 @@ struct ControlledRig {
 
     var engine: RaceEngine { h.engine }
     var warnings: [TimerWarning] { engine.timerState.notices.map(\.warning) }
+
+    func emitAndWait(_ event: TimerEvent) async {
+        let target = engine.handledTimerEvents + 1
+        timer.emit(event)
+        await engine.waitForTimerEvents(handled: target)
+    }
 }
 
 @MainActor

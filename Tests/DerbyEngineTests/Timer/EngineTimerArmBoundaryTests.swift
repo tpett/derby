@@ -14,7 +14,7 @@ struct EngineTimerArmBoundaryTests {
             rig.timer.resetHook = { [timer = rig.timer] in timer.emit(.result(staleResult)) }
             try await rig.engine.armTimer(heat: seeded.heat)
             try rig.h.setHeatStatus(seeded.heat, .armed)
-            await flush()
+            await rig.engine.waitForTimerEvents(handled: 1)
             let runs = try rig.h.runs(heat: seeded.heat)
             #expect(runs.isEmpty)
             #expect(rig.warnings == [.heat(.resultDiscardedBeforeArmed)])
@@ -27,8 +27,7 @@ struct EngineTimerArmBoundaryTests {
             rig.timer.resetHook = { [timer = rig.timer] in timer.emit(.result(staleResult)) }
             try await rig.engine.armTimer(heat: seeded.heat)
             try rig.h.setHeatStatus(seeded.heat, .armed)
-            rig.timer.emit(.result(staleResult))
-            await flush()
+            await rig.emitAndWait(.result(staleResult))
             let runs = try rig.h.runs(heat: seeded.heat)
             #expect(runs.count == 4)
             #expect(rig.warnings == [.heat(.resultDiscardedBeforeArmed)])
@@ -44,8 +43,9 @@ struct EngineTimerArmBoundaryLimitTests {
             let seeded = try rig.h.addHeat(status: .staged)
             try await rig.engine.armTimer(heat: seeded.heat)
             try rig.h.setHeatStatus(seeded.heat, .armed)
-            rig.timer.emit(.result(staleResult))
-            #expect(await until { (try? rig.h.runs(heat: seeded.heat).count) == 4 })
+            await rig.emitAndWait(.result(staleResult))
+            let runs = try rig.h.runs(heat: seeded.heat)
+            #expect(runs.count == 4)
             #expect(rig.warnings.isEmpty)
         }
     }

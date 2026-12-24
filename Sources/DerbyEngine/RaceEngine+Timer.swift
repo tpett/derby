@@ -34,7 +34,7 @@ extension RaceEngine {
                 session?.pumpWaiting = false
                 guard let event, let self, let session else { break }
                 if self.timerSession === session { self.handleTimerEvent(event) }
-                session.handledEvents += 1
+                session.eventHandled()
             }
             session?.pumpEnded = true
             if !Task.isCancelled, let self, let session { self.endTimerSession(session) }
@@ -163,6 +163,16 @@ extension RaceEngine {
     }
 
     /// Best effort: waits for the pump to handle events already delivered to it, not ones the adapter has yet to deliver.
+    var handledTimerEvents: Int { timerSession?.handledEvents ?? 0 }
+
+    func waitForTimerEvents(handled count: Int) async {
+        await timerSession?.waitForHandled(count)
+    }
+
+    func waitForTimerCommandWaiters(_ count: Int) async {
+        await timerSession?.gate.waitForWaiters(count)
+    }
+
     func drainTimerEvents() async {
         guard let session = timerSession else { return }
         var quiet = 0

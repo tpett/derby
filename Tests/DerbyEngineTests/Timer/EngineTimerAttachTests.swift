@@ -11,7 +11,7 @@ struct EngineTimerAttachTests {
             let latch = Latch()
             rig.timer.connectLatch = latch
             let attaching = Task { try await rig.engine.attachTimer(rig.timer, scheduler: rig.scheduler) }
-            #expect(await until { rig.timer.calls.contains(.connect) })
+            await rig.timer.waitForCall(.connect)
             await rig.engine.detachTimer()
             latch.open()
             let outcome = await attaching.result
@@ -26,7 +26,7 @@ struct EngineTimerAttachTests {
             let stale = ControlledTimer()
             stale.connectLatch = latch
             let attaching = Task { try await rig.engine.attachTimer(stale, scheduler: rig.scheduler) }
-            #expect(await until { stale.calls.contains(.connect) })
+            await stale.waitForCall(.connect)
             try await rig.engine.attachTimer(rig.timer, scheduler: rig.scheduler)
             latch.open()
             let outcome = await attaching.result
@@ -42,7 +42,7 @@ struct EngineTimerAttachTests {
             stale.connectLatch = latch
             stale.connectError = TimerRefused()
             let attaching = Task { try await rig.engine.attachTimer(stale, scheduler: rig.scheduler) }
-            #expect(await until { stale.calls.contains(.connect) })
+            await stale.waitForCall(.connect)
             try await rig.engine.attachTimer(rig.timer, scheduler: rig.scheduler)
             latch.open()
             _ = await attaching.result

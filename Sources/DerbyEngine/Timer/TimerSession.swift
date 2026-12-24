@@ -9,7 +9,9 @@ final class TimerSession {
     var retry: TimerScheduledTask?
     var retryGeneration = 0
     var timeout: TimerScheduledTask?
-    var handledEvents = 0
+    private(set) var handledEvents = 0
+    private(set) var isEnded = false
+    private var handledWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     var pumpWaiting = false
     var pumpEnded = false
 
@@ -21,8 +23,26 @@ final class TimerSession {
     isolated deinit { end() }
 
     func end() {
+        isEnded = true
         pump?.cancel()
         cancelScheduled()
+        resumeHandledWaiters(upTo: Int.max)
+    }
+
+    func eventHandled() {
+        handledEvents += 1
+        resumeHandledWaiters(upTo: handledEvents)
+    }
+
+    func waitForHandled(_ count: Int) async {
+        if handledEvents >= count || isEnded { return }
+        await withCheckedContinuation { handledWaiters.append((count, $0)) }
+    }
+
+    private func resumeHandledWaiters(upTo handled: Int) {
+        let ready = handledWaiters.filter { $0.count <= handled }
+        handledWaiters.removeAll { $0.count <= handled }
+        for waiter in ready { waiter.continuation.resume() }
     }
 
     func cancelScheduled() {
@@ -38,6 +58,12 @@ final class TimerCommandGate {
     private var busy = false
     private var nextID = 0
     private var waiters: [(id: Int, continuation: CheckedContinuation<Void, any Error>)] = []
+    private var watchers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+    func waitForWaiters(_ count: Int) async {
+        if waiters.count >= count { return }
+        await withCheckedContinuation { watchers.append((count, $0)) }
+    }
 
     func run<T>(_ body: () async throws -> T) async throws -> T {
         try Task.checkCancellation()
@@ -45,7 +71,10 @@ final class TimerCommandGate {
             let id = nextID
             nextID += 1
             try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+                try await withCheckedThrowingContinuation {
+                    waiters.append((id, $0))
+                    resumeWatchers()
+                }
             } onCancel: {
                 Task { @MainActor in self.cancelWaiter(id) }
             }
@@ -57,6 +86,12 @@ final class TimerCommandGate {
         }
         try Task.checkCancellation()
         return try await body()
+    }
+
+    private func resumeWatchers() {
+        let ready = watchers.filter { $0.count <= waiters.count }
+        watchers.removeAll { $0.count <= waiters.count }
+        for watcher in ready { watcher.continuation.resume() }
     }
 
     private func cancelWaiter(_ id: Int) {

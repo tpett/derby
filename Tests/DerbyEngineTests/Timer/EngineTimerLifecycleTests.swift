@@ -36,10 +36,10 @@ struct EngineTimerLifecycleTests {
             weakEngine.engine = engine
             try await engine.attachTimer(timer, scheduler: scheduler)
             timer.emit(.disconnected(reason: nil))
-            await flush()
+            await engine.waitForTimerEvents(handled: 1)
             #expect(scheduler.pendingDelays == [2])
         }
-        await flush()
+        await timer.waitForTermination()
         #expect(weakEngine.engine == nil)
         #expect(scheduler.pendingDelays.isEmpty)
         #expect(timer.eventsTerminated)
@@ -58,12 +58,12 @@ struct EngineTimerLifecycleTests {
             weakEngine.engine = engine
             try await engine.attachTimer(timer, scheduler: scheduler)
             timer.emit(.disconnected(reason: nil))
-            await flush()
+            await engine.waitForTimerEvents(handled: 1)
             timer.connectLatch = latch
             advancing = Task { await scheduler.advance(seconds: 2) }
-            #expect(await until { timer.calls.filter { $0 == .connect }.count == 2 })
+            await timer.waitForCall(.connect, count: 2)
         }
-        #expect(await until { timer.eventsTerminated })
+        await timer.waitForTermination()
         #expect(weakEngine.engine == nil)
         #expect(scheduler.cancelCount > 0)
         latch.open()
@@ -73,12 +73,12 @@ struct EngineTimerLifecycleTests {
     @Test func aClosedEventStreamEndsTheSession() async throws {
         try await withControlledRig { rig in
             try rig.h.addHeat(status: .armed)
-            rig.timer.emit(.gateOpened)
-            rig.timer.emit(.disconnected(reason: nil))
-            await flush()
+            await rig.emitAndWait(.gateOpened)
+            await rig.emitAndWait(.disconnected(reason: nil))
             #expect(rig.scheduler.pendingDelays == [2, 30])
+            let pump = try #require(rig.engine.timerSession?.pump)
             rig.timer.finish()
-            await flush()
+            await pump.value
             #expect(rig.scheduler.pendingDelays.isEmpty)
             #expect(rig.engine.timerState.connection == .detached)
         }
@@ -87,11 +87,10 @@ struct EngineTimerLifecycleTests {
     @Test func detachingDuringASuspendedReconnectCancelsItAndStaysDetached() async throws {
         try await withControlledRig { rig in
             let latch = Latch()
-            rig.timer.emit(.disconnected(reason: nil))
-            await flush()
+            await rig.emitAndWait(.disconnected(reason: nil))
             rig.timer.connectLatch = latch
             let advancing = Task { await rig.scheduler.advance(seconds: 2) }
-            #expect(await until { rig.timer.calls.filter { $0 == .connect }.count == 2 })
+            await rig.timer.waitForCall(.connect, count: 2)
             await rig.engine.detachTimer()
             #expect(rig.scheduler.cancelCount > 0)
             latch.open()
