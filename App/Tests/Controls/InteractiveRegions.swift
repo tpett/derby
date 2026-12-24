@@ -12,7 +12,46 @@ enum InteractiveRegions {
         var description: String { "\(label) \(Int(frame.width))x\(Int(frame.height))" }
     }
 
+    /// The selectable rows of every native list in the view, at the size AppKit lays them out.
+    static func tableRows<V: View>(_ view: V, size: CGSize) async -> [Region] {
+        let (host, window) = await hosted(view, size: size)
+        defer { window.orderOut(nil) }
+        var rows: [Region] = []
+        func visit(_ view: NSView) {
+            if let table = view as? NSTableView {
+                for row in 0..<table.numberOfRows {
+                    rows.append(Region(label: "row \(row)", frame: table.rect(ofRow: row)))
+                }
+            }
+            view.subviews.forEach(visit)
+        }
+        visit(host)
+        return rows
+    }
+
     static func measure<V: View>(_ view: V, size: CGSize, roles: Set<NSAccessibility.Role>) async -> [Region] {
+        let (host, window) = await hosted(view, size: size)
+        defer { window.orderOut(nil) }
+        var found: [Region] = []
+        func read(_ object: NSObject, _ key: String) -> Any? {
+            object.responds(to: NSSelectorFromString(key)) ? object.value(forKey: key) : nil
+        }
+        func visit(_ object: NSObject) {
+            if let role = read(object, "accessibilityRole") as? NSAccessibility.Role,
+                roles.contains(role),
+                let frame = (read(object, "accessibilityFrame") as? NSValue)?.rectValue
+            {
+                found.append(
+                    Region(label: read(object, "accessibilityLabel") as? String ?? "", frame: frame))
+            }
+            let children = read(object, "accessibilityChildren") as? [NSObject] ?? []
+            children.forEach(visit)
+        }
+        visit(host)
+        return found
+    }
+
+    private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(
@@ -21,27 +60,13 @@ enum InteractiveRegions {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
         for _ in 0..<8 {
             host.layoutSubtreeIfNeeded()
             host.displayIfNeeded()
             await Task.yield()
             turnRunLoop()
         }
-        var found: [Region] = []
-        func visit(_ object: NSObject) {
-            if let role = object.value(forKey: "accessibilityRole") as? NSAccessibility.Role,
-                roles.contains(role),
-                let frame = (object.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue
-            {
-                found.append(
-                    Region(label: object.value(forKey: "accessibilityLabel") as? String ?? "", frame: frame))
-            }
-            let children = object.value(forKey: "accessibilityChildren") as? [NSObject] ?? []
-            children.forEach(visit)
-        }
-        visit(host)
-        return found
+        return (host, window)
     }
 
     private static func turnRunLoop() {
