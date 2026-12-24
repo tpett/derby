@@ -32,7 +32,7 @@ Three consecutive runs all passed (23 PASS lines each).
 
 ### Noise to expect
 
-On a pty, ORSSerialPort's 10 ms modem-line poll fails with `ENOTTY` (25) and sends `didEncounterError` every time, roughly 100 a second. A real USB serial port does not do this. The spike logs each distinct code once.
+On a pty, ORSSerialPort's 10 ms modem-line poll fails with `ENOTTY` (25) and sends `didEncounterError` every time, roughly 100 a second. I expect a real USB serial port not to do this, but that is **unverified until M0.3b**. The spike logs each distinct code once.
 
 ## Logging format
 
@@ -66,9 +66,31 @@ Timestamps come from the Mac clock when the delegate runs, so they trail the wir
 
 ## What this means for later slices
 
-- **4.3 (serial transport):** put the port behind a small protocol so tests inject bytes without ORSSerialPort or a pty. The pty path needs private API.
-- **Disconnect handling in the adapter:** treat any of these as a disconnect: `serialPortWasRemovedFromSystem`, `ORSSerialPortsWereDisconnected` from the manager (not exercised here), a failed `send`, or a `didEncounterError` with EIO or ENXIO. Do not rely on one signal. `ENOTTY` is not a disconnect on a pty, but a real device should never produce it.
-- **Reconnect:** `close()` then `open()` on the same port object works. After a real unplug the port object may be gone from the system, so reconnect should look the path up again in `availablePorts`.
+Only the pty results above are demonstrated. Everything marked *expected* or *untested* needs M0.3b.
+
+### Signals the pty produced
+
+| Signal | Source | Demonstrated on a pty |
+|---|---|---|
+| `POLLHUP` on the port's descriptor, and `read` returning 0 | the OS, needs the private fd | yes |
+| `send` returns false and the delegate gets EIO (5) | ORSSerialPort | yes |
+| `serialPortWasRemovedFromSystem`, `ORSSerialPortsWereDisconnected` | IOKit | **no**: never fired for a pty, and not tested on hardware |
+| `ENXIO` from the modem-line poll | ORSSerialPort | **no**: a pty gives ENOTTY instead |
+
+POLLHUP needs the private descriptor, so the app cannot rely on it. The public signals are the removal callbacks, `send` failure and a `didEncounterError` with EIO or ENXIO.
+
+### Slice 4.3 (serial transport): events
+
+Put the port behind a small protocol so tests inject bytes and disconnects without ORSSerialPort or a pty. The transport reports only three things upward: bytes received (logged as `rx`), bytes sent (logged as `tx`), and `disconnected(reason:)`. It emits `disconnected` once, on the first of: `serialPortWasRemovedFromSystem`, `ORSSerialPortsWereDisconnected` for its path, a failed `send`, or `didEncounterError` with EIO or ENXIO. After that it calls `close()` so the descriptor and read source are released, and ignores later errors until reopened. ENOTTY is logged only, never a disconnect. Which of these signals real hardware actually raises, and how soon, is **expected, unverified until M0.3b** (checklist step 8).
+
+### Slice 4.2 (adapter and reconnect)
+
+`timer-integration.md` says: on disconnect, show it on Race Control and retry every 2 seconds, without changing the heat. Mapping:
+
+- The transport's `disconnected` becomes the adapter's `disconnected(reason:)` event. The engine shows it on Race Control. It does not change the heat status, results or pending times. A heat that was Armed or Running stays so, and the operator can type times or re-run.
+- A 2 second timer drives retries. Each retry looks the path up again in `availablePorts`, because a real unplug may remove the port object, then calls `open()`. Success sends `connected` and clears the notice.
+- **Demonstrated:** `close()` then `open()` on the same port object while the device is present (check 6), with rx working afterwards.
+- **Untested:** any automatic reconnect after an unplug. That covers rediscovery in `availablePorts`, the path staying stable, reopen after the device returns, and the 2 second loop itself. The spike has no retry loop and a pty cannot be unplugged and replugged. M0.3b step 9 is the first real evidence.
 
 ## Checklist for the owner: M0.3b (real USB serial device)
 
@@ -85,7 +107,27 @@ Any USB-serial device will do: an adapter, an Arduino, a GPS puck, a label print
 9. Plug the same device back in. Does `availablePorts` list it again? Does a fresh `open()` read bytes? Does the path name stay the same? Try a different USB port as well.
 10. Plug in with the port closed, then unplug, then plug in again, to check the manager's notifications.
 11. Optional: repeat with a USB hub in the middle and with two devices at once.
-12. Write the results into this file under a new "M0.3b result" heading with a YES/NO verdict.
+12. Write the results into this file under a new "M0.3b result" heading with a YES/NO verdict, using the gate below.
+
+### M0.3b acceptance gate
+
+**YES requires all of these, on real hardware:**
+
+- **A. Enumeration and open by the public API.** The device appears in `availablePorts` and `ORSSerialPort(path:)` opens it (steps 3 and 4).
+- **B. Bidirectional byte integrity.** rx and tx bytes match exactly, including non-text values such as `00 FF 7F 80 0D`, at one working baud (steps 5 and 6).
+- **C. Close and reopen** with the device still attached (step 7).
+- **D. Observable unplug.** Unplugging while open raises at least one signal the app can use (a removal callback, a failed `send`, or EIO/ENXIO in `didEncounterError`), with no crash and no sustained CPU spin (step 8).
+- **E. Recovery.** After replug, the device is found again, opened with the public API, and bytes are read (step 9).
+
+**Changes to the verdict:**
+
+- If the unplug is **silent** (no callback, error or failed send, with `isOpen` still true), D fails and the verdict is **NO** for automatic disconnect handling. The app could not then show the disconnect on Race Control. Record exactly what was tried, and also whether polling `send` or the path's existence would detect it. 4.2 would then need that fallback before it can promise the 2 second retry.
+- If **E fails** (not rediscovered, a new path, or reopen returns no bytes), the verdict is **NO** for automatic reconnect. Say whether an app restart, or closing and reopening the port, recovers. 4.2 would then ask the operator to press Reconnect.
+- If A fails, the verdict is NO for ORSSerialPort with that device. Record the chip and any driver.
+- Failing B or C is NO overall.
+- A crash or a CPU spin during D or E is a NO even when the signals arrive.
+
+**Hardware settings are recorded separately** from the verdict: the chip, the working baud rates, any rates refused, and the framing used. A rate the device refuses does not fail the gate unless no rate works. The timer's real settings are found in M10.
 
 ## Re-running the spike
 
