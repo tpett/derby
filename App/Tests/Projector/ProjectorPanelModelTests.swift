@@ -131,6 +131,7 @@ final class ProjectorPanelModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let r = try ControllerRig(f)
             await r.raceEveryHeat(tied: true)
+            r.deliver()
             let model = panel(r)
             let podium = try XCTUnwrap(try button(model, .podium).choices.first)
             guard case .needsConfirmation? = model.show(podium) else {
@@ -141,10 +142,16 @@ final class ProjectorPanelModelTests: XCTestCase {
         }
     }
 
-    func testDesignAwardsAreUnavailableUntilAwardsExist() async throws {
+    func testDesignAwardsListEachGroupAndAskWhileAwardsAreUndecided() async throws {
         try await withSettingsFixture { f in
-            let model = panel(try ControllerRig(f))
-            XCTAssertNotNil(try button(model, .designAwards).blocker)
+            let r = try ControllerRig(f)
+            let model = panel(r)
+            let awards = try button(model, .designAwards)
+            XCTAssertNil(awards.blocker)
+            XCTAssertFalse(awards.choices.isEmpty)
+            guard case .needsConfirmation? = model.show(awards) else {
+                return XCTFail("undecided awards should ask before they show")
+            }
         }
     }
 

@@ -53,10 +53,21 @@ struct ManagementView: View {
                 } else if navigation.selection == .schedule {
                     ScheduleHost(engine: session.engine)
                 } else if navigation.selection == .timerDisplay {
-                    TimerHost(hub: session.timerHub, ports: session.serialPorts)
+                    TimerHost(
+                        hub: session.timerHub, ports: session.serialPorts, engine: session.engine,
+                        display: session.display, projector: projector)
                 } else {
                     PlaceholderScreen(screen: navigation.selection)
                 }
+            }
+            .alert(
+                "Show this scene?",
+                isPresented: Binding(get: { session.display?.pendingPick != nil }, set: { _ in })
+            ) {
+                Button("Show Anyway") { session.display?.confirmPendingPick() }
+                Button("Cancel", role: .cancel) { session.display?.cancelPendingPick() }
+            } message: {
+                Text(session.display?.pendingPick?.message ?? "")
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if SimulatorLabel.isShown(
