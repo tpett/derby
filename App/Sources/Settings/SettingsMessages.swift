@@ -30,6 +30,9 @@ enum SettingsMessages {
         case .logoDimensionsTooLarge(let width, let height):
             "The logo is \(width)×\(height) pixels. The limit is 4096×4096."
         case .invalidSetting(let field): invalid(field)
+        case .backupNotConfigured: "Choose a backup folder first."
+        case .backupInsideEvent:
+            "The backup folder is inside the event folder, so losing the event would lose the backups. Choose another folder."
         case .settingLockedAfterRacing: lockedAfterRacing
         case .openClassHasCars(let count):
             "The Open class has \(cars(count)). Remove \(count == 1 ? "it" : "them")"
@@ -136,6 +139,7 @@ enum SettingsMessages {
         switch field {
         case .weightLimit: weightFormat
         case .awardsPerLevel, .finalistsPerLevel: oneToThree
+        case .backupFolder: fullPath
         default: positiveWhole
         }
     }

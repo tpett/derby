@@ -14,6 +14,16 @@ public struct BackupStatus: Equatable, Sendable {
     /// From the latest backup; cleared by the next success.
     public var failure: String?
     public var isRunning: Bool
+
+    public init(
+        readiness: BackupReadiness, lastSuccess: Timestamp? = nil, failure: String? = nil,
+        isRunning: Bool = false
+    ) {
+        self.readiness = readiness
+        self.lastSuccess = lastSuccess
+        self.failure = failure
+        self.isRunning = isRunning
+    }
 }
 
 @MainActor
@@ -51,9 +61,8 @@ extension RaceEngine {
     /// Event Settings. Replaces any earlier call; `stopBackups` ends it.
     public func startBackups(
         ticker: any BackupTicker, schedule: BackupSchedule = .standard,
-        makeCoordinator: @escaping (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering = {
-            BackupCoordinator(store: $0, destination: $1, schedule: $2)
-        }
+        makeCoordinator: @escaping (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering =
+            RaceEngine.liveBackupCoordinator
     ) {
         managedBackups?.ticker.stop()
         backupSchedule = schedule
@@ -61,12 +70,18 @@ extension RaceEngine {
         ticker.start(every: schedule.interval) { [weak self] in self?.triggerBackup(.interval) }
     }
 
-    /// Stops the timer and any new backup, then waits for the one in flight, so the store can close.
-    public func stopBackups() async {
+    public nonisolated static func liveBackupCoordinator(
+        store: EventStore, destination: BackupDestination, schedule: BackupSchedule
+    ) -> any BackupTriggering {
+        BackupCoordinator(store: store, destination: destination, schedule: schedule)
+    }
+
+    /// Stops the timer and any new backup. A backup already running continues: await
+    /// `waitForBackups` before closing the store.
+    public func stopBackups() {
         managedBackups?.ticker.stop()
         managedBackups = nil
         backupAction = nil
-        await waitForBackups()
     }
 
     /// Ignores the cadence. Throws when there is nowhere usable to put the backup.

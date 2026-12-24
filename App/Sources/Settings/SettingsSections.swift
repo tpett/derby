@@ -288,11 +288,28 @@ struct BackupsSection: View {
                 .buttonStyle(SettingsButtonStyle())
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .help("Choose the backup folder (Option-Command-B)")
+            backupStatus
             ForEach(model.backupWarnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.color(.chipAttentionText))
             }
+        }
+    }
+
+    private var backupStatus: some View {
+        let line = model.backupLine
+        let blocker = model.backUpNowBlocker
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(line.text)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.color(line.tone == .problem ? .chipFailedText : .inkMuted))
+                .accessibilityLabel("Backups: \(line.text)")
+            Button("Back up now") { model.backUpNow() }
+                .buttonStyle(SettingsButtonStyle())
+                .disabled(blocker != nil)
+                .help(blocker ?? "Write a backup now (Shift-Command-U)")
+            if let note = model.backupNote { SettingsNote(text: note) }
         }
     }
 

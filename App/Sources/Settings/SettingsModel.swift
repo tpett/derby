@@ -29,6 +29,7 @@ final class SettingsModel {
     private(set) var pending: ScoringProposal?
     private(set) var backupWarnings: [String] = []
     private(set) var logoNote: String?
+    private(set) var backupNote: String?
     private(set) var isChangingLogo = false
 
     @ObservationIgnored let engine: RaceEngine
@@ -60,6 +61,21 @@ final class SettingsModel {
     var status: Status {
         if pending != nil { return .awaitingConfirmation }
         return errors.isEmpty ? .saved : .needsAttention(errors.count)
+    }
+
+    var backupLine: BackupStatusLine { BackupStatusLine.make(engine.backupStatus) }
+
+    var backUpNowBlocker: String? { BackupMessages.blocker(engine.backupStatus.readiness) }
+
+    func backUpNow() {
+        do {
+            try engine.backUpNow()
+            backupNote = nil
+        } catch let error as EngineError {
+            backupNote = SettingsMessages.message(for: error, levelName: nil)
+        } catch {
+            backupNote = String(describing: error)
+        }
     }
 
     var groupingLockedReason: String? {

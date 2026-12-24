@@ -26,6 +26,11 @@ struct DerbyApp: App {
                 }
                 .disabled(session.recents.urls.isEmpty)
             }
+            CommandGroup(after: .newItem) {
+                Button("Back Up Now") { session.backUpNow() }
+                    .keyboardShortcut(AppShortcuts.backUpNowKey, modifiers: AppShortcuts.backUpNowModifiers)
+                    .disabled(session.backUpNowBlocker != nil)
+            }
             CommandGroup(replacing: .printItem) {
                 let snapshot = session.engine?.snapshot
                 let command = PrintCommand.resolve(

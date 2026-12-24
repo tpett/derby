@@ -267,6 +267,10 @@ final class EventSessionBackupTests: XCTestCase {
             makeBackupCoordinator: { _, _, _ in rig.backups })
     }
 
+    private func isOpen(_ store: EventStore) -> Bool {
+        (try? store.database.read { _ in true }) ?? false
+    }
+
     private func create(_ session: EventSession, _ name: String) throws {
         try session.create(CreateEventForm(title: name, parent: root, home: root))
     }
@@ -287,7 +291,7 @@ final class EventSessionBackupTests: XCTestCase {
         session.close()
         XCTAssertFalse(rig.tickers[0].isRunning)
         await session.waitForRetirement()
-        XCTAssertThrowsError(try store.database.read { _ in })
+        XCTAssertFalse(isOpen(store))
     }
 
     func testClosingWaitsForABackupInFlightBeforeTheStoreCloses() async throws {
@@ -300,11 +304,12 @@ final class EventSessionBackupTests: XCTestCase {
         try engine.updateSettings { $0.backupFolder = "/Volumes/Backup" }
         try engine.backUpNow()
         session.close()
-        XCTAssertNoThrow(try engine.store.database.read { _ in })
+        XCTAssertTrue(isOpen(engine.store))
         await gate.open()
         await session.waitForRetirement()
-        XCTAssertEqual(await rig.backups.finished, 1)
-        XCTAssertThrowsError(try engine.store.database.read { _ in })
+        let finished = await rig.backups.finished
+        XCTAssertEqual(finished, 1)
+        XCTAssertFalse(isOpen(engine.store))
     }
 
     func testOpeningAnotherEventRetiresTheFirstOnesTimer() async throws {
@@ -333,7 +338,8 @@ final class EventSessionBackupTests: XCTestCase {
         try session.engine?.updateSettings { $0.backupFolder = "/Volumes/Backup" }
         session.backUpNow()
         await session.engine?.waitForBackups()
-        XCTAssertEqual(await rig.backups.calls.count, 1)
+        let calls = await rig.backups.calls
+        XCTAssertEqual(calls.count, 1)
     }
 }
 

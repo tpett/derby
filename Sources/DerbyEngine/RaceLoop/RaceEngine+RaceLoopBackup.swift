@@ -42,7 +42,8 @@ extension RaceEngine {
         }
     }
 
-    func waitForBackups() async {
+    /// Waits for every backup that has started.
+    public func waitForBackups() async {
         while let task = outstandingBackups.values.first { await task.value }
     }
 }

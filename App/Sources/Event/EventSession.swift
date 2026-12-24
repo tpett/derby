@@ -51,13 +51,36 @@ final class EventSession {
     var lastError: EventSessionError?
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
+    private let makeBackupTicker: @MainActor () -> any BackupTicker
+    private let makeBackupCoordinator:
+        (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
+    private var retirement: Task<Void, Never>?
 
     init(
         recents: RecentEvents,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
+        makeBackupCoordinator: @escaping (EventStore, BackupDestination, BackupSchedule) ->
+            any BackupTriggering = RaceEngine.liveBackupCoordinator
     ) {
         self.recents = recents
         self.home = home
+        self.makeBackupTicker = makeBackupTicker
+        self.makeBackupCoordinator = makeBackupCoordinator
+    }
+
+    var backUpNowBlocker: String? {
+        guard let engine else { return BackupMessages.noEvent }
+        return BackupMessages.blocker(engine.backupStatus.readiness)
+    }
+
+    func backUpNow() {
+        try? engine?.backUpNow()
+    }
+
+    /// Resolves once every retired event has finished its last backup and closed its store.
+    func waitForRetirement() async {
+        await retirement?.value
     }
 
     func requestOpen(_ folder: URL) {
@@ -114,7 +137,7 @@ final class EventSession {
 
     func close() {
         retireTimerHub()
-        try? engine?.store.close()
+        retireEngine()
         engine = nil
     }
 
@@ -143,10 +166,22 @@ final class EventSession {
 
     private func install(_ newEngine: RaceEngine, at folder: URL) {
         retireTimerHub()
-        try? engine?.store.close()
+        retireEngine()
         engine = newEngine
+        newEngine.startBackups(ticker: makeBackupTicker(), makeCoordinator: makeBackupCoordinator)
         timerHub = TimerHub(engine: newEngine)
         recents.record(folder)
+    }
+
+    private func retireEngine() {
+        guard let old = engine else { return }
+        old.stopBackups()
+        let earlier = retirement
+        retirement = Task {
+            await earlier?.value
+            await old.waitForBackups()
+            try? old.store.close()
+        }
     }
 
     private func retireTimerHub() {

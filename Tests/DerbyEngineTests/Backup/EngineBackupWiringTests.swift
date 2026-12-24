@@ -212,7 +212,7 @@ struct EngineBackupWiringTests {
         }
     }
 
-    @Test func stoppingStopsTheTickerRefusesNewBackupsAndDrainsTheRunningOne() async throws {
+    @Test func stoppingStopsTheTickerAndRefusesNewBackupsWhileTheRunningOneCompletes() async throws {
         try await withEngine { h in
             let fakes = FakeCoordinators()
             let gate = OpenGate()
@@ -222,7 +222,8 @@ struct EngineBackupWiringTests {
             h.engine.startBackups(ticker: ticker, makeCoordinator: fakes.make)
             try await acceptNext(h, sequence: 1)
             Task { await gate.open() }
-            await h.engine.stopBackups()
+            h.engine.stopBackups()
+            await h.engine.waitForBackups()
             #expect(await fakes.made[0].finished == 1)
             #expect(!ticker.isRunning)
             #expect(!h.engine.backupStatus.isRunning)
