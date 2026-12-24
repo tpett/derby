@@ -47,15 +47,12 @@ public enum Ranking {
         group: RankingGroup, entries: [Entry], runs: [Run], heats: [Heat],
         runOffs: [RunOffRound] = [], settings: Settings
     ) -> Standings {
+        let rounds = RunOff.chronological(runOffs, runs: runs)
         let scored = entries.filter { isMember($0, of: group) }
             .compactMap { entry -> Candidate? in
                 let score = Scoring.score(
                     entry: entry.id, runs: runs, heats: heats, laneCount: settings.laneCount,
                     dropSlowest: settings.dropSlowest)
-                let hasRuns = !Scoring.countingRuns(
-                    runs: runs.filter { $0.entryID == entry.id }, heats: heats
-                ).isEmpty
-                guard entry.checkedIn || hasRuns else { return nil }
                 let candidate = Candidate(entry: entry.id, score: score)
                 if group == .open, candidate.isProvisional { return nil }
                 return candidate
@@ -77,7 +74,7 @@ public enum Ranking {
             let groups =
                 tied.count > 1 && settled
                 ? resolve(
-                    Set(tied.map(\.entry)), rounds: runOffs, runs: runs, heats: heats)
+                    Set(tied.map(\.entry)), rounds: rounds, runs: runs, heats: heats)
                 : [tied.map(\.entry)]
             let bySplit = groups.count > 1
             var next = place
@@ -142,9 +139,9 @@ private struct Candidate {
         case .incomplete(let finished, let average):
             guard let average else { return [3] }
             return [1, -finished, average.hundredMicros]
-        case .provisional(let finished, let average):
+        case .provisional(_, let average):
             guard let average else { return [4] }
-            return [2, average.hundredMicros, -finished]
+            return [2, average.hundredMicros]
         }
     }
 }
@@ -170,6 +167,21 @@ enum RunOff {
         var groups = finished.map { $0.value.sorted() }
         if let unfinished = byTime[nil] { groups.append(unfinished.sorted()) }
         return groups
+    }
+
+    /// Earliest accepted run first, then lowest heat ids; rounds not yet raced go last.
+    static func chronological(_ rounds: [RunOffRound], runs: [Run]) -> [RunOffRound] {
+        func key(_ round: RunOffRound) -> (Int64, [Int]) {
+            let accepted = runs.compactMap { run in
+                round.heatIDs.contains(run.heatID) ? run.acceptedAt : nil
+            }
+            return (accepted.min() ?? Int64.max, round.heatIDs.sorted())
+        }
+        let keyed = rounds.map { ($0, key($0)) }
+        return keyed.sorted {
+            $0.1.0 == $1.1.0
+                ? $0.1.1.lexicographicallyPrecedes($1.1.1) : $0.1.0 < $1.1.0
+        }.map(\.0)
     }
 
     private static func isLater(_ a: Run, than b: Run) -> Bool {

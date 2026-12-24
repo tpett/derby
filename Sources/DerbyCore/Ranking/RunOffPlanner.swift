@@ -14,7 +14,6 @@ public struct RunOffLaneSlot: Sendable, Hashable {
 }
 
 public struct RunOffHeatPlan: Sendable, Hashable {
-    /// Ordered by lane.
     public var slots: [RunOffLaneSlot]
 }
 
@@ -37,10 +36,10 @@ public enum RunOffPlanError: Error, Sendable, Hashable {
     case laneOutOfRange(Int)
     case laneUsedTwice(heat: Int, lane: Int)
     case emptyHeat
+    case unnecessaryHeatSplit
 }
 
 public enum RunOffPlanner {
-    /// Cars are spread evenly over the fewest heats the lanes allow.
     public static func draw(
         tied: [EntryID], laneCount: Int, using generator: inout some RandomNumberGenerator
     ) throws -> RunOffPlan {
@@ -86,6 +85,9 @@ public enum RunOffPlanner {
             plans.append(RunOffHeatPlan(slots: slots.sorted { $0.lane < $1.lane }))
         }
         guard seen == Set(cars) else { throw RunOffPlanError.carsDoNotMatchTie }
+        guard plans.count == (cars.count + laneCount - 1) / laneCount else {
+            throw RunOffPlanError.unnecessaryHeatSplit
+        }
         return RunOffPlan(tied: seen, method: .judgeChoice, heats: plans)
     }
 
