@@ -30,11 +30,11 @@ public struct UnsettledLevel: Sendable, Hashable {
 }
 
 public struct FinalistSelection: Sendable, Hashable {
-    /// By level order, then place, then entry id.
     public var finalists: [Finalist]
     public var unsettled: [UnsettledLevel]
     public var levelsWithoutFinalists: [LevelID]
 
+    public var finalistCount: Int { finalists.count }
     public var needsConfirmation: Bool { !unsettled.isEmpty }
     public var isSmallFinal: Bool { finalists.count < Champion.smallFinalThreshold }
 }
