@@ -1,0 +1,43 @@
+import Observation
+import SwiftUI
+
+enum SidebarScreen: CaseIterable, Identifiable {
+    case raceControl, roster, schedule, judging, timerDisplay, settings
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .raceControl: "Race Control"
+        case .roster: "Roster & Check-in"
+        case .schedule: "Heat Schedule"
+        case .judging: "Design Judging"
+        case .timerDisplay: "Timer & Display"
+        case .settings: "Event Settings"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .raceControl: "flag.checkered"
+        case .roster: "person.3"
+        case .schedule: "list.number"
+        case .judging: "rosette"
+        case .timerDisplay: "timer"
+        case .settings: "gearshape"
+        }
+    }
+
+    /// The digit pressed with ⌥⌘ to open this screen.
+    var shortcutDigit: Character {
+        Character(String((Self.allCases.firstIndex(of: self) ?? 0) + 1))
+    }
+
+    var shortcutKey: KeyEquivalent { KeyEquivalent(shortcutDigit) }
+}
+
+@MainActor
+@Observable
+final class AppNavigation {
+    var selection: SidebarScreen = .raceControl
+}
