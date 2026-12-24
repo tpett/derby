@@ -77,7 +77,7 @@ After the lock:
 | Disabled | No | Broke and could not be repaired in one minute |
 
 - **First jumped rail:** the app prompts to re-run the whole heat with the same lineup: before acceptance, the same heat is retried; after acceptance, a new one-off heat with the same stage and counts flag is created. The jumped run stays in history and is replaced once the re-run is accepted.
-- **Second jumped rail by the same car:** the app prompts to remove the car. The other cars are re-run in a new one-off heat in the same lanes, with the same stage and counts flag as the original.
+- **Second jumped rail by the same car:** the app prompts to remove the car. The other cars are re-run in a new one-off heat in the same lanes, with the same stage and counts flag as the original. Before acceptance there is no new heat: the car is removed and the same heat is retried with its lane empty. A jumped rail that was retried before acceptance still counts towards the second.
 - **Disabled:** the app prompts to remove the car.
 
 These are prompts. The Race Judge can choose otherwise. Jumped rails are counted per car across all runs, including replaced ones.
