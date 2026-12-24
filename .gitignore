@@ -11,3 +11,6 @@ DerivedData/
 
 # Beads database (local Dolt data shared by all worktrees)
 .beads/
+
+# Recorded timer logs used as test fixtures
+!Tests/**/Fixtures/**/*.log
