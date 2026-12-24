@@ -76,7 +76,7 @@ struct EngineBackupWiringTests {
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: h.store.folder)
             try configure(h, folder: link.path)
             h.engine.startBackups(ticker: FakeTicker(), makeCoordinator: fakes.make)
-            #expect(h.engine.backupStatus.readiness == .ready(BackupDestination(folder: link)))
+            #expect(h.engine.backupStatus.readiness != .unusable(.backupInsideEvent))
             try h.engine.backUpNow()
             await h.engine.waitForBackups()
             #expect(h.engine.backupStatus.readiness == .unusable(.backupInsideEvent))

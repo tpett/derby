@@ -53,7 +53,7 @@ final class EventSession {
     private let home: URL
     private let makeBackupTicker: @MainActor () -> any BackupTicker
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
-    private var retirement: Task<Void, Never>?
+    private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     init(
         recents: RecentEvents,
@@ -80,7 +80,11 @@ final class EventSession {
 
     /// Resolves once every retired event has finished its last backup and closed its store.
     func waitForRetirement() async {
-        await retirement?.value
+        while let task = retirements.values.first { await task.value }
+    }
+
+    func waitForRetirement(of engine: RaceEngine) async {
+        await retirements[ObjectIdentifier(engine)]?.value
     }
 
     func requestOpen(_ folder: URL) {
@@ -176,11 +180,12 @@ final class EventSession {
     private func retireEngine() {
         guard let old = engine else { return }
         old.stopBackups()
-        let earlier = retirement
-        retirement = Task {
-            await earlier?.value
+        let key = ObjectIdentifier(old)
+        // A backup stuck on an unreachable volume holds only its own store open; the UI never waits.
+        retirements[key] = Task { @MainActor [weak self] in
             await old.waitForBackups()
             try? old.store.close()
+            self?.retirements[key] = nil
         }
     }
 

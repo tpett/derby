@@ -1,6 +1,5 @@
 import Foundation
 
-/// The repeating timer behind the interval backup. Tests drive a fake; the app uses `ClockBackupTicker`.
 @MainActor
 public protocol BackupTicker: AnyObject {
     func start(every microseconds: Int64, _ tick: @escaping @MainActor () -> Void)

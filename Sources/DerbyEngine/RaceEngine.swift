@@ -13,10 +13,11 @@ public final class RaceEngine {
 
     public internal(set) var timerState = TimerState()
     public internal(set) var displayEvent: DisplayEventNotice?
-    /// Set when the latest backup after an accepted heat failed; cleared by the next success.
+    /// Set when the latest backup, from any trigger, failed; cleared by the next success.
     public internal(set) var backupFailure: String?
     public internal(set) var lastBackup: Timestamp?
     public internal(set) var isBackingUp = false
+    var backupRefused: BackupDestination?
 
     @ObservationIgnored var timerSession: TimerSession?
     @ObservationIgnored var backupAction: (@Sendable (Timestamp) async throws -> Void)?

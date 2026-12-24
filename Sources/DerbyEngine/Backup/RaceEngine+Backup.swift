@@ -31,6 +31,11 @@ final class ManagedBackups {
     let ticker: any BackupTicker
     let makeCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     var coordinators: [BackupDestination: any BackupTriggering] = [:]
+    var tick: (@MainActor () -> Void)?
+
+    func rearm(every microseconds: Int64) {
+        if let tick { ticker.start(every: microseconds, tick) }
+    }
 
     init(
         ticker: any BackupTicker,
@@ -66,8 +71,10 @@ extension RaceEngine {
     ) {
         managedBackups?.ticker.stop()
         backupSchedule = schedule
-        managedBackups = ManagedBackups(ticker: ticker, makeCoordinator: makeCoordinator)
-        ticker.start(every: schedule.interval) { [weak self] in self?.triggerBackup(.interval) }
+        let managed = ManagedBackups(ticker: ticker, makeCoordinator: makeCoordinator)
+        managed.tick = { [weak self] in self?.triggerBackup(.interval) }
+        managedBackups = managed
+        managed.rearm(every: schedule.interval)
     }
 
     public nonisolated static func liveBackupCoordinator(
@@ -101,16 +108,21 @@ extension RaceEngine {
         guard let destination = try? BackupDestination(path: text) else {
             return .unusable(.invalidSetting(.backupFolder))
         }
-        if Self.contains(destination.folder, inside: store.folder) {
+        if backupRefused == destination
+            || Self.lexicallyContains(destination.folder, inside: store.folder)
+        {
             return .unusable(.backupInsideEvent)
         }
         return .ready(destination)
     }
 
-    private static func contains(_ url: URL, inside folder: URL) -> Bool {
+    private static func lexicallyContains(_ url: URL, inside folder: URL) -> Bool {
+        url.standardizedFileURL.pathComponents.starts(with: folder.standardizedFileURL.pathComponents)
+    }
+
+    nonisolated static func canonicallyContains(_ url: URL, inside folder: URL) -> Bool {
         let inner = url.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        let outer = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents
-        return inner.starts(with: outer)
+        return inner.starts(with: folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents)
     }
 
     static func backupFailureText(_ error: any Error) -> String {
