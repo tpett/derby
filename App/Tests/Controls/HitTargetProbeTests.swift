@@ -60,4 +60,11 @@ final class HitTargetProbeTests: XCTestCase {
         let found = await controls(ScrollView { rows }.scrollIndicators(.visible))
         XCTAssertEqual(found.filter { $0.kind == "AXButton" }.map(\.description), [])
     }
+
+    func testGuardMeasuresButtonsInsideAListRow() async {
+        let list = List(0..<3) { index in Button("Row \(index)") {}.buttonStyle(.plain) }
+        let found = await controls(list).filter { $0.kind == "AXButton" }
+        XCTAssertEqual(found.count, 3, "\(found)")
+        XCTAssertTrue(found.allSatisfy { $0.frame.height < 44 }, "\(found)")
+    }
 }
