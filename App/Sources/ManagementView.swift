@@ -3,6 +3,7 @@ import SwiftUI
 struct ManagementView: View {
     @Bindable var navigation: AppNavigation
     @Bindable var session: EventSession
+    var projector: ProjectorHost?
 
     var body: some View {
         Group {
@@ -42,7 +43,7 @@ struct ManagementView: View {
         } detail: {
             Group {
                 if navigation.selection == .raceControl {
-                    RaceControlHost(engine: session.engine)
+                    RaceControlHost(engine: session.engine, display: session.display, projector: projector)
                 } else if navigation.selection == .settings {
                     SettingsHost(engine: session.engine)
                 } else if navigation.selection == .roster {
@@ -90,15 +91,5 @@ struct PlaceholderScreen: View {
             .foregroundStyle(Theme.color(.ink))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.color(.paper))
-    }
-}
-
-struct PublicWindowPlaceholder: View {
-    var body: some View {
-        Text("PUBLIC SCREEN")
-            .font(.custom(Theme.fontFamily, size: 56).weight(.bold))
-            .foregroundStyle(Theme.color(.cream))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.color(.navyDeep))
     }
 }

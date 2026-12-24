@@ -150,3 +150,12 @@ These come from the architecture notes plus what the harness separates out; hard
 7. **Mirroring**: detect with `CGDisplayIsInMirrorSet`; the operator is told to switch to an extended display.
 8. **OS-dependent**: native full screen versus the "Displays have separate Spaces" setting, menu-bar and Dock behaviour for a borderless window, where the settings live, and window placement after wake or replug.
 9. **Entitlements and Info.plist**: the harness needs none. It is not sandboxed and has no bundle; the product's entitlements are not tested here.
+
+## Bead 6.2 defaults while M0.5b is pending
+
+The public window host is built before the owner's verdict. It uses the documented defaults and keeps the two verdict-dependent choices in one place each:
+
+- **Window mode: borderless.** `ProjectorWindowMode.chosen` in `App/Sources/Public/Host/ProjectorWindow.swift`. `.nativeFullScreen` is implemented behind the same switch. Nothing else reads the mode.
+- **Sleep: `ProcessInfo` activity.** `ActivitySleepBlocker` in `ProjectorHost.swift`, behind the `SleepBlocker` protocol. An `IOPMAssertion` variant would replace that one class.
+- **Unplug policy: hide.** Losing the remembered display hides the window and warns on Race Control; it never moves to another screen. It returns when the display does. If the owner prefers a fallback, `ProjectorPlanner.plan` is the only place to change.
+- Nothing about the window has been run on a real projector. The AppKit driver (`AppKitProjectorDriver`) is not unit-tested; the planner, host, pointer and sleep logic are, with fakes. When the owner fills in the M0.5b result, change `chosen` if the verdict differs and note any limitation here.

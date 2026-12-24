@@ -15,7 +15,7 @@ final class PublicSnapshotDataTests: XCTestCase {
         }
     }
 
-    func testNowRacingFallsBackToTheLatestFinishedHeatWhenNothingIsActive() async throws {
+    func testNowRacingFallsBackToTheNextQueuedHeatWhenNothingIsActive() async throws {
         try await withSettingsFixture { f in
             let r = try ControllerRig(f)
             await r.model.stageAndAccept()
@@ -57,7 +57,7 @@ final class PublicSnapshotDataTests: XCTestCase {
 
     func testStandingsProgressCountsOnlyTheHeatsOfTheShownGroup() async throws {
         try await withSettingsFixture { f in
-            let r = try ControllerRig(f, cars: 4, levels: [1, 2])
+            let r = try ControllerRig(f, cars: 4, levels: [1, 2], separate: true)
             await r.model.stageAndAccept()
             let data = PublicSnapshotData(f.engine.snapshot)
             let all = data.progress(for: .allLevels)

@@ -23,12 +23,15 @@ struct ControllerRig {
     let controller: PublicDisplayController
     let model: RaceControlModel
 
-    init(_ fixture: SettingsFixture, cars: Int = 4, levels: [Int64] = [1]) throws {
+    init(_ fixture: SettingsFixture, cars: Int = 4, levels: [Int64] = [1], separate: Bool = false) throws {
         self.fixture = fixture
         for (index, level) in levels.enumerated() {
             try fixture.readyCars(cars, level: level, from: 1 + index * cars)
         }
-        try fixture.engine.updateSettings { $0.laneCount = 4 }
+        try fixture.engine.updateSettings {
+            $0.laneCount = 4
+            if separate { $0.grouping = .separate }
+        }
         try fixture.engine.buildSchedule(seed: 1)
         model = RaceControlModel(engine: fixture.engine)
         let clock = clock

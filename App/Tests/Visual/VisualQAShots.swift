@@ -47,6 +47,14 @@ extension VisualQAScenario {
         ]
     }
 
+    private func publicWindow(testPattern: Bool) -> some View {
+        let host = ProjectorHost(
+            environment: FakeEnvironment([]), store: ProjectorDisplayStore(storage: MemoryProjectorStorage()),
+            sleep: FakeSleep(), driver: FakeDriver())
+        host.showsTestPattern = testPattern
+        return PublicWindowRoot(host: host, session: midRace)
+    }
+
     private func publicShots() -> [Shot] {
         let mid = PublicSceneData(engine: midEngine)
         let end = PublicSceneData(engine: finishedEngine)
@@ -63,6 +71,9 @@ extension VisualQAScenario {
             Shot("public-podium", width: 1920, height: 1080, end.podium(level: 0)),
             Shot("public-podium-champion", width: 1920, height: 1080, end.championPodium()),
             Shot("public-design-awards", width: 1920, height: 1080, mid.designAwards()),
+            Shot("public-test-pattern", width: 1920, height: 1080, TestPatternView(laneCount: 4)),
+            Shot("public-window-letterbox", width: 1280, height: 1024, publicWindow(testPattern: false)),
+            Shot("public-window-test-pattern-wide", width: 2560, height: 1080, publicWindow(testPattern: true)),
         ]
     }
 }
@@ -72,131 +83,54 @@ struct PublicSceneData {
     let engine: RaceEngine
 
     private var snapshot: EngineSnapshot { engine.snapshot }
-    private var photos: SyntheticPhotos { SyntheticPhotos(entries: snapshot.roster.map(\.id)) }
-    private var sceneHeats: [SceneHeat] { snapshot.schedule.heats.map(SceneHeat.init) }
-    private var levelNames: [LevelID: String] {
-        Dictionary(uniqueKeysWithValues: snapshot.levels.compactMap { level in level.id.map { ($0, level.name) } })
-    }
-    private var sortedLevels: [Level] {
-        snapshot.levels.filter(\.enabled).sorted { $0.sortOrder < $1.sortOrder }
-    }
+    private var data: PublicSnapshotData { PublicSnapshotData(snapshot) }
 
-    private var runs: [Run] {
-        snapshot.runs.map {
-            Run(
-                heatID: $0.heatID, attempt: $0.attempt, lane: $0.lane, entryID: $0.entry,
-                timeUs: $0.timeUs, outcome: $0.outcome, acceptedAt: $0.isAccepted ? 1 : nil)
-        }
-    }
-
-    private var coreHeats: [Heat] {
-        let raced = Set(runs.filter { $0.acceptedAt != nil }.map(\.heatID))
-        return snapshot.schedule.heats.map {
-            Heat(
-                id: $0.id, stage: $0.stage, kind: $0.kind, sequence: $0.sequence, counts: $0.counts,
-                status: $0.status, hasAcceptedRuns: raced.contains($0.id))
-        }
+    private func factory(showPhotos: Bool = true) -> PublicSceneFactory {
+        PublicSceneFactory(
+            snapshot: snapshot,
+            photos: SyntheticPhotos(entries: showPhotos ? snapshot.roster.map(\.id) : []), logo: nil)
     }
 
     func welcome(showPhotos: Bool) -> some View {
-        let provider = showPhotos ? photos : SyntheticPhotos(entries: [])
-        let model = WelcomeModel.make(
-            title: snapshot.event.title, troopLine: snapshot.event.troopLine,
-            times: snapshot.event.welcomeTimes, entries: snapshot.roster, showPhotos: true, photos: provider)
-        let captions = Dictionary(
-            uniqueKeysWithValues: snapshot.roster.map { ($0.id, WelcomeModel.caption(for: $0)) })
-        return WelcomeScene(
-            model: model, logo: nil, photos: provider, captions: captions, slideshowSeed: 1, startedAt: Date())
+        factory(showPhotos: showPhotos).welcome(slideshowSeed: 1, startedAt: Date())
     }
 
     func nowRacing(showPhotos: Bool) -> some View {
-        let provider = showPhotos ? photos : SyntheticPhotos(entries: [])
-        let heat = sceneHeats.first { $0.status != .queued && $0.status != .done } ?? sceneHeats[0]
-        let model = NowRacingModel.make(
-            heat: heat, heats: sceneHeats, entries: snapshot.roster, levels: snapshot.levels,
-            laneCount: snapshot.settings.laneCount, reverseLaneOrder: snapshot.reverseLaneOrder,
-            hasTimerResult: false, showPhotos: true, photos: provider)
-        return NowRacingScene(
-            model: model, title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil,
-            photos: provider)
+        factory(showPhotos: showPhotos).nowRacing(heat: data.nowRacingHeat!)
     }
 
     func upNext(showPhotos: Bool) -> some View {
-        let provider = showPhotos ? photos : SyntheticPhotos(entries: [])
-        let model = UpNextModel.make(
-            heats: sceneHeats, entries: snapshot.roster, laneCount: snapshot.settings.laneCount,
-            showPhotos: true, photos: provider)
-        return UpNextScene(
-            model: model, title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil,
-            photos: provider)
+        factory(showPhotos: showPhotos).upNext()
     }
 
     func heatResult(sequence: Int) -> some View {
-        let heat = snapshot.schedule.heats.first { $0.stage == .main && $0.sequence == sequence }!
-        let byID = Dictionary(uniqueKeysWithValues: snapshot.roster.map { ($0.id, $0) })
-        let lanes = snapshot.runs.filter { $0.heatID == heat.id && $0.isAccepted }.map {
-            HeatResultLane(
-                lane: $0.lane, car: PodiumCar(entry: byID[$0.entry]!), timeUs: $0.timeUs, outcome: $0.outcome)
-        }
-        return HeatResultScene(
-            model: HeatResultModel.make(stage: heat.stage, number: heat.sequence, lanes: lanes),
-            title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil, showPhotos: true,
-            photos: photos)
+        factory().heatResult(
+            heat: snapshot.schedule.heats.first { $0.stage == .main && $0.sequence == sequence }!)
     }
 
     func standings() -> some View {
-        let standings = Ranking.standings(
-            group: .allLevels, entries: snapshot.roster, runs: runs, heats: coreHeats,
-            settings: snapshot.settings)
-        let done = snapshot.schedule.heats.filter { $0.stage == .main && $0.status == .done }.count
-        let total = snapshot.schedule.heats.filter { $0.stage == .main && $0.status != .voided }.count
-        return StandingsScene(
-            model: StandingsModel.make(
-                StandingsInput(
-                    group: .allLevels, standings: standings, entries: snapshot.roster, levelNames: levelNames,
-                    runs: runs, heats: coreHeats, dropSlowest: snapshot.settings.dropSlowest, topN: nil,
-                    heatsComplete: done, heatsTotal: total, page: 0)),
-            title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil)
+        factory().standings(group: .allLevels, page: 0)
     }
 
     func podium(level index: Int) -> some View {
-        let level = sortedLevels[index]
-        let standings = Ranking.standings(
-            group: .level(level.id!), entries: snapshot.roster, runs: runs, heats: coreHeats,
-            settings: snapshot.settings)
-        return podium(group: .level(level.id!), standings: standings)
+        let level = snapshot.levels.filter(\.enabled).sorted { $0.sortOrder < $1.sortOrder }[index]
+        return podium(group: .level(level.id!))
     }
 
     func championPodium() -> some View {
-        let none = Ranking.standings(
-            group: .open, entries: [], runs: [], heats: [], settings: snapshot.settings)
-        return podium(group: .champion, standings: snapshot.champion.standings ?? none)
+        podium(group: .champion)
     }
 
-    private func podium(group: PodiumGroup, standings: Standings) -> some View {
-        let steps = PodiumModel.steps(
-            standings: standings, entries: snapshot.roster, awardsPerLevel: snapshot.settings.awardsPerLevel)
-        var reveal = PodiumReveal(group: group, steps: steps)
+    private func podium(group: PodiumGroup) -> some View {
+        var reveal = PodiumReveal(group: group, steps: data.podiumSteps(for: group))
         while reveal.revealNext() {}
-        let display: DisplayGroup =
-            switch group {
-            case .level(let id): .level(id)
-            case .open: .open
-            case .champion: .champion
-            }
-        return PodiumScene(
-            heading: PodiumHeading.resolve(group: display, levelNames: levelNames), steps: steps,
-            reveal: reveal, title: snapshot.event.title, troopLine: snapshot.event.troopLine, logo: nil,
-            showPhotos: true, photos: photos)
+        return factory().podium(group: group, reveal: reveal)
     }
 
     func designAwards() -> some View {
-        let groups = DesignAwardGroups.groups(report: snapshot.judging.report)
+        let groups = data.designAwardGroups
         let group = groups.first { $0.awards.count == 4 } ?? groups[0]
-        let byID = Dictionary(uniqueKeysWithValues: snapshot.roster.map { ($0.id, PodiumCar(entry: $0)) })
-        return DesignAwardsScene(
-            group: group, carsByEntry: byID, title: snapshot.event.title, troopLine: snapshot.event.troopLine,
-            logo: nil, showPhotos: true, photos: photos, onKey: { _ in })
+        return factory().designAwards(group: group, onKey: { _ in })
     }
 }
 

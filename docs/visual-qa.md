@@ -121,6 +121,8 @@ Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-restore-backu
 
 ## Public scenes (1920x1080)
 
+The public window host adds `public-test-pattern.png` (1920x1080) and the scaled host shots `public-window-letterbox.png` (1280x1024, Now Racing with bars above and below) and `public-window-test-pattern-wide.png` (2560x1080, bars left and right). Bars use the scene background color.
+
 Paths are under `.build/visual-qa/screenshots/`. Mockups are `docs/screens/public-*.png`.
 
 ### Welcome

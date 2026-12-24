@@ -88,10 +88,12 @@ final class PublicDisplayControllerTests: XCTestCase {
         try await withSettingsFixture { f in
             let r = try ControllerRig(f)
             try f.engine.updateSettings { $0.autoShowResult = false }
-            await r.model.stageAndAccept()
+            await r.model.stageNext()
+            r.deliver()
+            r.model.type(["3.1", "3.2", "3.3", "3.4"])
+            r.model.accept()
             r.deliver()
             XCTAssertEqual(r.controller.scene, .nowRacing)
-            XCTAssertNotEqual(r.controller.scene, .heatResult)
         }
     }
 

@@ -9,7 +9,7 @@ public struct DisplayEventNotice: Sendable, Equatable {
 
 extension DisplayGroup {
     /// A heat's group key names the group it raced in; anything unrecognised reads as all levels.
-    init(heatGroupKey key: String) {
+    public init(heatGroupKey key: String) {
         switch key {
         case "open": self = .open
         case "champion": self = .champion

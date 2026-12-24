@@ -13,6 +13,20 @@ final class RaceControlKeysTests: XCTestCase {
         XCTAssertFalse(RaceControlKeys.returnAccepts(focus: .completed(heat: 7, lane: 1)))
     }
 
+    func testSpaceAndArrowsDriveTheProjectorOnlyWhenNoTimeFieldHasFocus() {
+        XCTAssertTrue(RaceControlKeys.routesToDisplay(focus: nil))
+        XCTAssertFalse(RaceControlKeys.routesToDisplay(focus: .current(lane: 1)))
+        XCTAssertFalse(RaceControlKeys.routesToDisplay(focus: .completed(heat: 3, lane: 2)))
+    }
+
+    func testProjectorKeysMapToThePagerKeysAndOtherKeysAreLeftAlone() {
+        XCTAssertEqual(RaceControlKeys.displayKey(for: .space), .space)
+        XCTAssertEqual(RaceControlKeys.displayKey(for: .leftArrow), .leftArrow)
+        XCTAssertEqual(RaceControlKeys.displayKey(for: .downArrow), .downArrow)
+        XCTAssertNil(RaceControlKeys.displayKey(for: .return))
+        XCTAssertNil(RaceControlKeys.displayKey(for: "a"))
+    }
+
     func testNewEventHasOneStableShortcutEverywhere() {
         XCTAssertEqual(AppShortcuts.newEventModifiers, [.command, .option])
         XCTAssertEqual(AppShortcuts.newEventKey, "n")

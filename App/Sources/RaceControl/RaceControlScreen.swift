@@ -5,9 +5,13 @@ import SwiftUI
 struct RaceControlScreen: View {
     @State private var model: RaceControlModel
     @FocusState private var focus: FocusField?
+    private let display: PublicDisplayController?
+    private let projector: ProjectorHost?
 
-    init(engine: RaceEngine) {
+    init(engine: RaceEngine, display: PublicDisplayController? = nil, projector: ProjectorHost? = nil) {
         _model = State(initialValue: RaceControlModel(engine: engine))
+        self.display = display
+        self.projector = projector
     }
 
     var body: some View {
@@ -20,6 +24,7 @@ struct RaceControlScreen: View {
                         .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
                         .accessibilityLabel(message.isError ? "Error: \(message.text)" : message.text)
                 }
+                if let warning = projector?.warning { ProjectorWarningCard(warning: warning) }
                 BannerCard(model: model)
                 PromptsCard(model: model)
                 HStack(alignment: .top, spacing: 24) {
@@ -41,6 +46,24 @@ struct RaceControlScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Race Control")
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.space, .leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+            guard RaceControlKeys.routesToDisplay(focus: focus), let display,
+                let key = RaceControlKeys.displayKey(for: press.key)
+            else { return .ignored }
+            return display.handle(key) ? .handled : .ignored
+        }
+        .alert(
+            "Show this scene?",
+            isPresented: Binding(
+                get: { display?.pendingPick != nil }, set: { if !$0 { display?.cancelPendingPick() } })
+        ) {
+            Button("Show Anyway") { display?.confirmPendingPick() }
+            Button("Cancel", role: .cancel) { display?.cancelPendingPick() }
+        } message: {
+            Text(display?.pendingPick?.message ?? "")
+        }
         .onChange(of: PromptTrigger(model: model)) {
             model.reconcileTimerResult()
             model.refreshPrompts()

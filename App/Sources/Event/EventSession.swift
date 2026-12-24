@@ -50,6 +50,7 @@ struct PendingOpen: Equatable {
 final class EventSession {
     private(set) var engine: RaceEngine?
     private(set) var timerHub: TimerHub?
+    private(set) var display: PublicDisplayController?
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
     var isRestoringBackup = false
@@ -175,6 +176,7 @@ final class EventSession {
     }
 
     func close() {
+        retireDisplay()
         retireTimerHub()
         retireEngine()
         engine = nil
@@ -204,11 +206,13 @@ final class EventSession {
     }
 
     private func install(_ newEngine: RaceEngine, at folder: URL) {
+        retireDisplay()
         retireTimerHub()
         retireEngine()
         engine = newEngine
         newEngine.startBackups(ticker: makeBackupTicker(), makeCoordinator: makeBackupCoordinator)
         timerHub = TimerHub(engine: newEngine)
+        display = PublicDisplayController(engine: newEngine)
         recents.record(folder)
     }
 
@@ -222,6 +226,11 @@ final class EventSession {
             try? old.store.close()
             self?.retirements[key] = nil
         }
+    }
+
+    private func retireDisplay() {
+        display?.stop()
+        display = nil
     }
 
     private func retireTimerHub() {
