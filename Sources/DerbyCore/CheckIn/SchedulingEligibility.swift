@@ -8,8 +8,6 @@ public enum SchedulingEligibility: Hashable, Sendable {
 }
 
 extension Entry {
-    /// An Official car must be Ready; an Open car only needs to be present. Withdrawn and removed
-    /// cars never schedule, override or not.
     public func schedulingEligibility(weightLimit: Weight) -> SchedulingEligibility {
         if isWithdrawn || isRemoved { return .ineligible }
         let meetsRule =

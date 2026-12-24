@@ -26,7 +26,6 @@ extension Entry {
     public var isWithdrawn: Bool { withdrawnAt != nil }
     public var isRemoved: Bool { removedAt != nil }
 
-    /// The first applicable chip wins: removed, withdrawn, not here, weight, then inspection.
     public func statusChip(weightLimit: Weight) -> StatusChip {
         if isRemoved { return .removed }
         if isWithdrawn { return .withdrawn }

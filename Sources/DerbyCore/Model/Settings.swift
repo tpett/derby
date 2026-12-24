@@ -14,8 +14,8 @@ public struct Settings: Hashable, Sendable {
     public var standingsTopN: Int?
     public var stageAndArm: Bool = false
     public var autoShowResult: Bool = true
-    public var resultSeconds: Int = 10
-    public var standingsSeconds: Int = 10
+    public var resultSeconds: Int = 20
+    public var standingsSeconds: Int = 15
     public var backupFolder: String?
     public var cameraDevice: String?
 

@@ -33,7 +33,9 @@ public struct Weight: Hashable, Comparable, Sendable {
                 } else {
                     let (scaled, overflow) = whole.multipliedReportingOverflow(by: 10)
                     if overflow { return nil }
-                    whole = scaled + digit
+                    let (sum, addOverflow) = scaled.addingReportingOverflow(digit)
+                    if addOverflow { return nil }
+                    whole = sum
                 }
             } else {
                 return nil
@@ -43,7 +45,9 @@ public struct Weight: Hashable, Comparable, Sendable {
         if fractionDigits == 1 { fraction *= 10 }
         let (scaled, overflow) = whole.multipliedReportingOverflow(by: 100)
         if overflow { return nil }
-        self.hundredths = scaled + fraction
+        let (total, addOverflow) = scaled.addingReportingOverflow(fraction)
+        if addOverflow { return nil }
+        self.hundredths = total
     }
 
     public func isWithin(limit: Weight) -> Bool { self <= limit }
