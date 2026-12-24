@@ -32,7 +32,33 @@ struct TimerLabView: View {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
+        .onAppear { model.closeHandler = close }
+        .background(TimerLabExitGuardInstaller(model: model))
         .onDisappear { Task { await model.stopCapture() } }
+        .interactiveDismissDisabled(model.isDirty)
+        .alert(
+            "Save changes to \(model.draft.name)?",
+            isPresented: Binding(
+                get: { model.pendingChange != nil }, set: { if !$0 { model.cancelPendingChange() } })
+        ) {
+            if model.canSaveBeforeLeaving { Button("Save") { model.saveAndContinue() } }
+            Button("Discard", role: .destructive) { model.discardAndContinue() }
+            Button("Cancel", role: .cancel) { model.cancelPendingChange() }
+        } message: {
+            Text(
+                model.canSaveBeforeLeaving
+                    ? "Your edits to this profile are not saved yet."
+                    : "Your edits have problems, so they cannot be saved. Discard them or go back and fix them.")
+        }
+        .alert(
+            "Delete \(model.draft.name)?",
+            isPresented: Binding(get: { model.isConfirmingDelete }, set: { if !$0 { model.cancelDelete() } })
+        ) {
+            Button("Delete", role: .destructive) { model.confirmDelete() }
+            Button("Cancel", role: .cancel) { model.cancelDelete() }
+        } message: {
+            Text("The saved profile file is removed from this Mac. An event that uses it keeps its own copy.")
+        }
     }
 
     private var header: some View {
@@ -43,7 +69,7 @@ struct TimerLabView: View {
                     .font(Theme.font(size: 15)).foregroundStyle(Theme.color(.inkMuted))
             }
             Spacer()
-            Button("Done") { close() }
+            Button("Done") { model.close() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
                 .keyboardShortcut(.cancelAction)
                 .help("Close the Timer Lab (Escape)")
@@ -78,7 +104,7 @@ private struct ProfileCard: View {
                     .keyboardShortcut("s", modifiers: [.command])
                     .disabled(model.saveDisabledReason != nil)
                     .help(model.saveDisabledReason ?? "Save this profile on this Mac (Command-S)")
-                Button("Delete") { model.delete() }
+                Button("Delete") { model.requestDelete() }
                     .buttonStyle(RosterButtonStyle(kind: .destructive))
                     .disabled(model.deleteDisabledReason != nil)
                     .help(model.deleteDisabledReason ?? "Delete this saved profile")

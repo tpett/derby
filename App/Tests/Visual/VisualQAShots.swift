@@ -63,10 +63,13 @@ extension VisualQAScenario {
                 AuditView(provider: InMemoryAuditProvider(entries: audit))),
             Shot("sheet-timer-lab", width: 1240, height: 900, TimerLabView(model: labModel(custom: false))),
             Shot("sheet-timer-lab-custom", width: 1240, height: 3300, TimerLabView(model: labModel(custom: true))),
+            Shot(
+                "sheet-timer-lab-invalid-number", width: 1240, height: 3300,
+                TimerLabView(model: labModel(custom: true, laneCount: "12x"))),
         ]
     }
 
-    private func labModel(custom: Bool) -> TimerLabModel {
+    private func labModel(custom: Bool, laneCount: String? = nil) -> TimerLabModel {
         let store = TimerProfileStore(
             directory: root.appendingPathComponent("lab-profiles-\(custom)", isDirectory: true))
         let model = TimerLabModel(hub: midRace.timerHub!, store: store)
@@ -75,6 +78,9 @@ extension VisualQAScenario {
             model.select(BuiltInTimerProfiles.dtx000.id)
             model.duplicate()
             model.draft.name = "Borrowed track timer"
+            if let laneCount {
+                model.intText("laneMap.laneCount", Bindable(model).draft.laneMap.laneCount).wrappedValue = laneCount
+            }
             model.pastedText = "1 3.0412 2 3.0977 3 3.1210 4 3.2055\\r\\n2 3.0001 1 3.1x2\\r\\n"
         } else {
             model.select(BuiltInTimerProfiles.fastTrack.id)

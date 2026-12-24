@@ -33,21 +33,17 @@ extension Binding where Value == String? {
     }
 }
 
-extension Binding where Value == Int {
-    var asText: Binding<String> {
-        Binding<String>(
-            get: { String(wrappedValue) },
-            set: { if let number = Int($0) { wrappedValue = number } })
+extension TimerLabModel {
+    func intText(_ field: String, _ value: Binding<Int>) -> Binding<String> {
+        Binding(
+            get: { self.integerText(field, value.wrappedValue) },
+            set: { text in self.setInteger(field, text) { value.wrappedValue = $0 } })
     }
-}
 
-extension Binding where Value == Int? {
-    var asText: Binding<String> {
-        Binding<String>(
-            get: { wrappedValue.map(String.init) ?? "" },
-            set: { text in
-                if text.isEmpty { wrappedValue = nil } else if let number = Int(text) { wrappedValue = number }
-            })
+    func optionalIntText(_ field: String, _ value: Binding<Int?>) -> Binding<String> {
+        Binding(
+            get: { self.integerText(field, value.wrappedValue) },
+            set: { text in self.setOptionalInteger(field, text) { value.wrappedValue = $0 } })
     }
 }
 

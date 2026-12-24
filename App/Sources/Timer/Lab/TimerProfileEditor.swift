@@ -87,7 +87,7 @@ struct TimerProfileEditor: View {
             case .fixedLength:
                 LabTextField(
                     label: "Bytes per message", model: model, field: "framing.length",
-                    text: $model.draft.framing.length.asText, mono: true)
+                    text: model.intText("framing.length", $model.draft.framing.length), mono: true)
             case .startEnd:
                 LabTextField(
                     label: "Start bytes", model: model, field: "framing.start", text: $model.draft.framing.start,
@@ -101,7 +101,7 @@ struct TimerProfileEditor: View {
 
     private var noTimeMilliseconds: Binding<String> {
         Binding(
-            get: { model.draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? "" },
+            get: { model.noTimeMillisecondsText },
             set: { model.setNoTimeMilliseconds($0) })
     }
 
@@ -119,10 +119,10 @@ struct TimerProfileEditor: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {
                 LabTextField(
                     label: "Lanes on the timer", model: model, field: "laneMap.laneCount",
-                    text: $model.draft.laneMap.laneCount.asText, mono: true)
+                    text: model.intText("laneMap.laneCount", $model.draft.laneMap.laneCount), mono: true)
                 LabTextField(
                     label: "Add to each lane number", model: model, field: "laneMap.offset",
-                    text: $model.draft.laneMap.offset.asText, mono: true)
+                    text: model.intText("laneMap.offset", $model.draft.laneMap.offset), mono: true)
             }
         }
     }
@@ -156,7 +156,7 @@ struct TimerProfileEditor: View {
                 field: "commands.arm.maskLane", text: arm.maskLane.orEmpty, prompt: "none", mono: true)
             LabTextField(
                 label: "Arm: lanes to consider", model: model, field: "commands.arm.maskLaneCount",
-                text: arm.maskLaneCount.asText, mono: true)
+                text: model.intText("commands.arm.maskLaneCount", arm.maskLaneCount), mono: true)
             LabTextField(
                 label: "Arm: last", model: model, field: "commands.arm.finally", text: arm.finally.orEmpty,
                 prompt: "none", mono: true)
@@ -193,7 +193,7 @@ struct TimerProfileEditor: View {
                     title: "Rule \(index + 1) kind", selection: rule.kind,
                     options: LineRule.Kind.allCases.map { TargetOption($0, $0.title) })
                 Spacer()
-                Button("Remove") { model.draft.rules.remove(at: index) }
+                Button("Remove") { model.removeRule(at: index) }
                     .buttonStyle(RosterButtonStyle(kind: .destructive))
             }
             LabTextField(
@@ -232,7 +232,8 @@ struct TimerProfileEditor: View {
                 }
                 LabTextField(
                     label: "Decimals in the time (blank if it varies)", model: model,
-                    field: "\(path).result.timeDecimals", text: template.timeDecimals.asText, mono: true)
+                    field: "\(path).result.timeDecimals",
+                    text: model.optionalIntText("\(path).result.timeDecimals", template.timeDecimals), mono: true)
             }
             TargetToggle("Place cars by their order in the line", isOn: template.placeFromOrder)
         }

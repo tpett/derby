@@ -13,6 +13,14 @@ struct LabResultRow: Equatable, Identifiable {
     var id: String { "\(heat)-\(sensor)" }
 }
 
+enum PendingChange: Equatable {
+    case select(String)
+    case duplicate
+    case importProfile(URL)
+    case close
+    case exit
+}
+
 struct LabLineRow: Equatable, Identifiable {
     enum Kind: Equatable { case result, partial, gate, model, end, ignored, unmatched, failed }
 
@@ -54,6 +62,7 @@ final class TimerLabModel {
         didSet {
             guard draft != oldValue else { return }
             issues = draft.validate()
+            pruneInputs()
             retest()
         }
     }
@@ -67,6 +76,11 @@ final class TimerLabModel {
     @ObservationIgnored private var testTask: Task<Void, Never>?
     @ObservationIgnored private var loadGeneration = 0
     private var inputErrors: [String: String] = [:]
+    private var inputDrafts: [String: String] = [:]
+    private(set) var isConfirmingDelete = false
+    private(set) var pendingChange: PendingChange?
+    @ObservationIgnored var closeHandler: () -> Void = {}
+    @ObservationIgnored private var exitCompletion: ((Bool) -> Void)?
 
     struct Recording: Sendable {
         var segments: [Data]
@@ -111,11 +125,15 @@ final class TimerLabModel {
         profiles.first { $0.id == selectedID }
     }
 
-    var isDirty: Bool { !isBuiltInSelected && storedSelection != draft }
+    var isDirty: Bool { !isBuiltInSelected && (storedSelection != draft || !inputErrors.isEmpty) }
+
+    var canSaveBeforeLeaving: Bool { saveDisabledReason == nil }
+
+    private var hasProblems: Bool { !issues.isEmpty || !inputErrors.isEmpty }
 
     var saveDisabledReason: String? {
         if isBuiltInSelected { return "Built-in profiles cannot be edited. Duplicate it first." }
-        if !issues.isEmpty { return Self.fixFirst }
+        if hasProblems { return Self.fixFirst }
         if isSaved, !isDirty { return "Nothing has changed." }
         return nil
     }
@@ -127,10 +145,10 @@ final class TimerLabModel {
 
     var clearDisabledReason: String? { hub.switchBlockedReason }
 
-    var exportDisabledReason: String? { issues.isEmpty ? nil : Self.fixFirst }
+    var exportDisabledReason: String? { hasProblems ? Self.fixFirst : nil }
 
     var useDisabledReason: String? {
-        if !issues.isEmpty { return Self.fixFirst }
+        if hasProblems { return Self.fixFirst }
         return hub.switchBlockedReason
     }
 
@@ -198,21 +216,118 @@ final class TimerLabModel {
         return parts.joined(separator: ", ") + "."
     }
 
-    func select(_ id: String) {
-        guard let next = profiles.first(where: { $0.id == id }) else { return }
-        selectedID = id
+    func select(_ id: String) { request(.select(id)) }
+
+    func duplicate() { request(.duplicate) }
+
+    func close() { request(.close) }
+
+    func saveAndContinue() {
+        guard let change = pendingChange, canSaveBeforeLeaving else { return }
+        pendingChange = nil
+        save()
+        guard !isDirty else {
+            if change == .exit { finishExit(false) }
+            return
+        }
+        perform(change)
+    }
+
+    func discardAndContinue() {
+        guard let change = pendingChange else { return }
+        pendingChange = nil
+        if change != .close, let stored = storedSelection { replaceDraft(stored) }
+        perform(change)
+    }
+
+    func cancelPendingChange() {
+        if pendingChange == .exit { finishExit(false) }
+        pendingChange = nil
+    }
+
+    func requestExit(_ completion: @escaping (Bool) -> Void) {
+        exitCompletion = completion
+        if isDirty { request(.exit) } else { finishExit(true) }
+    }
+
+    func removeRule(at index: Int) {
+        inputErrors = Self.keys(of: inputErrors, removingRule: index)
+        inputDrafts = Self.keys(of: inputDrafts, removingRule: index)
+        draft.rules.remove(at: index)
+    }
+
+    private func finishExit(_ proceed: Bool) {
+        let completion = exitCompletion
+        exitCompletion = nil
+        completion?(proceed)
+    }
+
+    private static func keys(of values: [String: String], removingRule index: Int) -> [String: String] {
+        var kept: [String: String] = [:]
+        for (key, value) in values {
+            guard key.hasPrefix("rules["), let close = key.firstIndex(of: "]"),
+                let position = Int(key[key.index(key.startIndex, offsetBy: 6)..<close])
+            else {
+                kept[key] = value
+                continue
+            }
+            if position < index {
+                kept[key] = value
+            } else if position > index {
+                kept["rules[\(position - 1)" + key[close...]] = value
+            }
+        }
+        return kept
+    }
+
+    private func pruneInputs() {
+        guard !inputErrors.isEmpty || !inputDrafts.isEmpty else { return }
+        var live: Set<String> = [
+            "laneMap.laneCount", "laneMap.offset", "noTimeAtOrAbove", "commands.arm.maskLaneCount",
+        ]
+        if draft.framing.kind == .fixedLength { live.insert("framing.length") }
+        for (index, rule) in draft.rules.enumerated() where rule.kind.readsResults {
+            live.insert("rules[\(index)].result.timeDecimals")
+        }
+        inputErrors = inputErrors.filter { live.contains($0.key) }
+        inputDrafts = inputDrafts.filter { live.contains($0.key) }
+    }
+
+    private func request(_ change: PendingChange) {
+        if pendingChange == .exit, change != .exit { finishExit(false) }
+        if isDirty { pendingChange = change } else { perform(change) }
+    }
+
+    private func perform(_ change: PendingChange) {
+        switch change {
+        case .select(let id): performSelect(id)
+        case .duplicate: performDuplicate()
+        case .importProfile(let url): performImport(url)
+        case .close: closeHandler()
+        case .exit: finishExit(true)
+        }
+    }
+
+    private func replaceDraft(_ profile: TimerProfile) {
         inputErrors = [:]
-        draft = next
+        inputDrafts = [:]
+        draft = profile
         issues = draft.validate()
         retest()
+    }
+
+    private func performSelect(_ id: String) {
+        guard let next = profiles.first(where: { $0.id == id }) else { return }
+        selectedID = id
+        replaceDraft(next)
         clearMessages()
     }
 
-    func duplicate() {
+    private func performDuplicate() {
         guard let copy = attempt({ try store.duplicate(draft) }) else { return }
         reloadLibrary()
         selectedID = copy.id
-        draft = copy
+        replaceDraft(copy)
         succeed("Created \(copy.name).")
     }
 
@@ -227,7 +342,18 @@ final class TimerLabModel {
         succeed("Saved \(draft.name).")
     }
 
-    func delete() {
+    func requestDelete() {
+        guard deleteDisabledReason == nil else {
+            error = deleteDisabledReason
+            return
+        }
+        isConfirmingDelete = true
+    }
+
+    func cancelDelete() { isConfirmingDelete = false }
+
+    func confirmDelete() {
+        isConfirmingDelete = false
         guard deleteDisabledReason == nil else {
             error = deleteDisabledReason
             return
@@ -235,15 +361,17 @@ final class TimerLabModel {
         let name = draft.name
         guard (attempt { try store.delete(id: selectedID) }) != nil else { return }
         reloadLibrary()
-        select(builtIns[0].id)
+        performSelect(builtIns[0].id)
         succeed("Deleted \(name).")
     }
 
-    func importProfile(from url: URL) {
+    func importProfile(from url: URL) { request(.importProfile(url)) }
+
+    private func performImport(_ url: URL) {
         guard let imported = attempt({ try store.importProfile(from: url) }) else { return }
         reloadLibrary()
         selectedID = imported.id
-        draft = imported
+        replaceDraft(imported)
         succeed("Imported \(imported.name).")
     }
 
@@ -312,16 +440,56 @@ final class TimerLabModel {
         }
     }
 
+    var noTimeMillisecondsText: String {
+        inputDrafts["noTimeAtOrAbove"] ?? draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? ""
+    }
+
     func setNoTimeMilliseconds(_ text: String) {
-        inputErrors["noTimeAtOrAbove"] = nil
-        if text.isEmpty {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            acceptInput("noTimeAtOrAbove")
             draft.noTimeAtOrAbove = nil
-        } else if let milliseconds = Int(text), (0...Self.maximumNoTimeMilliseconds).contains(milliseconds) {
+        } else if let milliseconds = Int(trimmed), (0...Self.maximumNoTimeMilliseconds).contains(milliseconds) {
+            acceptInput("noTimeAtOrAbove")
             draft.noTimeAtOrAbove = milliseconds * 1000
         } else {
-            inputErrors["noTimeAtOrAbove"] =
-                "Enter a whole number of milliseconds, at most \(Self.maximumNoTimeMilliseconds)."
+            rejectInput(
+                "noTimeAtOrAbove", text,
+                "Enter a whole number of milliseconds, at most \(Self.maximumNoTimeMilliseconds).")
         }
+    }
+
+    func integerText(_ field: String, _ value: Int?) -> String {
+        inputDrafts[field] ?? value.map(String.init) ?? ""
+    }
+
+    func setInteger(_ field: String, _ text: String, apply: (Int) -> Void) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let number = Int(trimmed) else {
+            rejectInput(field, text, "Enter a whole number.")
+            return
+        }
+        acceptInput(field)
+        apply(number)
+    }
+
+    func setOptionalInteger(_ field: String, _ text: String, apply: (Int?) -> Void) {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            acceptInput(field)
+            apply(nil)
+        } else {
+            setInteger(field, text) { apply($0) }
+        }
+    }
+
+    private func acceptInput(_ field: String) {
+        inputErrors[field] = nil
+        inputDrafts[field] = nil
+    }
+
+    private func rejectInput(_ field: String, _ text: String, _ message: String) {
+        inputDrafts[field] = text
+        inputErrors[field] = message
     }
 
     func startCapture() async {
