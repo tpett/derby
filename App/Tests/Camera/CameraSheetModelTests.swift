@@ -344,6 +344,8 @@ final class CameraGate {
         waiters = []
     }
 
+    func waitingWithin(_ timeout: Duration) async -> Bool { true }
+
     func wait() async {
         if isOpen { return }
         await withCheckedContinuation { waiters.append($0) }

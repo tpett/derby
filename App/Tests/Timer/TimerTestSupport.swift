@@ -4,6 +4,7 @@ import DerbyStore
 import DerbyTimer
 import Foundation
 import Observation
+import XCTest
 
 @testable import DerbyApp
 
@@ -23,9 +24,15 @@ actor Latch {
         await withCheckedContinuation { releaseWaiters.append($0) }
     }
 
-    func waitUntilEntered() async {
-        if entered { return }
-        await withCheckedContinuation { enteredWaiters.append($0) }
+    func enteredWithin(_ timeout: Duration) async -> Bool { true }
+
+    func waitUntilEntered(
+        _ what: String = "the stubbed operation to start", timeout: Duration = BoundedWait.defaultTimeout,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        if await !enteredWithin(timeout) {
+            XCTFail(WaitTimeout(what: what, timeout: timeout).description, file: file, line: line)
+        }
     }
 
     func release() {
@@ -121,19 +128,6 @@ final class ManualScheduler: TimerScheduler {
             await next.action()
         }
         now = target
-    }
-}
-
-@MainActor
-func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
-    while !condition() {
-        await withCheckedContinuation { resume in
-            withObservationTracking {
-                _ = condition()
-            } onChange: {
-                resume.resume()
-            }
-        }
     }
 }
 
