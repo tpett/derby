@@ -117,4 +117,22 @@ final class PodiumTieLayoutTests: XCTestCase {
     func testLayoutFollowsTheDisplayOrder() {
         XCTAssertEqual(layout([(1, [1]), (2, [2]), (3, [3])]).map(\.place), [2, 1, 3])
     }
+
+    func testTiedWinnersWithLongNamesNeverTouch() {
+        let names = ["Calla Willowmere", "Zeke Marshpipe"]
+        let tied = PodiumStep(
+            place: 1,
+            cars: names.enumerated().map {
+                PodiumCar(entry: EntryID(Int64($0 + 1)), racerName: $1, carNumber: nil, carName: "C", averageText: nil)
+            })
+        let slot = PodiumLayout.steps([tied], photos: [])[0].cars[0].slotWidth
+        for name in names {
+            let base = PodiumLayout.nameSize(place: 1)
+            let fit = PublicFit.name(
+                baseSize: base, naturalWidth: CondensedFont.measuredWidth(of: name, size: CGFloat(base), weight: 700),
+                boxWidth: PodiumLayout.nameBox(slotWidth: slot))
+            let rendered = min(CondensedFont.measuredWidth(of: name, size: CGFloat(fit.size), weight: 700), slot)
+            XCTAssertLessThanOrEqual(rendered + 24, slot, name)
+        }
+    }
 }
