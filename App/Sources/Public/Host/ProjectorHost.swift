@@ -113,6 +113,10 @@ final class ProjectorHost {
         driver.close()
     }
 
+    func appWillTerminate() {
+        close()
+    }
+
     func windowClosedByUser() {
         guard isOpen else { return }
         release()

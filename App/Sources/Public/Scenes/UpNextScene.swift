@@ -111,7 +111,7 @@ private struct UpNextCard: View {
     var body: some View {
         VStack(spacing: 0) {
             if card.showsPhoto, let entry = card.entry {
-                FilledPhoto(data: photos.photoData(for: entry))
+                FilledPhoto(image: photos.photoImage(for: entry))
                     .frame(width: CGFloat(UpNextLayout.photoWidth), height: CGFloat(UpNextLayout.photoHeight))
                     .clipped()
                 UpNextCardInfo(card: card)
@@ -190,10 +190,10 @@ struct UpNextCardInfo: View {
 }
 
 private struct FilledPhoto: View {
-    let data: Data?
+    let image: NSImage?
 
     var body: some View {
-        if let data, let image = NSImage(data: data) {
+        if let image {
             Image(nsImage: image).resizable().scaledToFill()
         } else {
             Theme.color(.photoA)

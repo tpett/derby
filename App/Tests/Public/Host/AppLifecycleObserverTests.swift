@@ -24,11 +24,14 @@ final class AppLifecycleObserverTests: XCTestCase {
     }
 
     func testReleasingTheObserverStopsTheCallbacks() {
-        let (center, events, observer) = rig()
-        var held: AppLifecycleObserver? = observer
-        held = nil
+        let center = NotificationCenter()
+        var count = 0
+        var observer: AppLifecycleObserver? = AppLifecycleObserver(
+            center: center, onResign: { count += 1 }, onActivate: {}, onTerminate: {})
         center.post(name: NSApplication.didResignActiveNotification, object: nil)
-        XCTAssertEqual(events(), [])
-        XCTAssertNil(held)
+        observer = nil
+        center.post(name: NSApplication.didResignActiveNotification, object: nil)
+        XCTAssertEqual(count, 1)
+        XCTAssertNil(observer)
     }
 }

@@ -57,9 +57,19 @@ final class AppKitProjectorDriver: NSObject, ProjectorWindowDriving, NSWindowDel
     var makeContent: (() -> NSView)?
     var onClosedByUser: (() -> Void)?
     var onEscape: (() -> Void)?
+    var onTerminate: (() -> Void)?
 
     private var window: ProjectorNSWindow?
     private var closing = false
+    private var lifecycle: AppLifecycleObserver?
+
+    override init() {
+        super.init()
+        lifecycle = AppLifecycleObserver(
+            onResign: { [weak self] in self?.releasePointer() },
+            onActivate: { [weak self] in self?.restorePointer() },
+            onTerminate: { [weak self] in self?.onTerminate?() })
+    }
 
     func show(on screen: ProjectorScreen, frame: CGRect) {
         let window = window ?? makeWindow()
@@ -92,7 +102,12 @@ final class AppKitProjectorDriver: NSObject, ProjectorWindowDriving, NSWindowDel
     }
 
     private func releasePointer() {
-        (window?.contentView as? any PointerReleasing)?.releasePointer()
+        (window?.contentView as? any PointerReleasing)?.setPointerInside(false)
+    }
+
+    private func restorePointer() {
+        guard let window, window.isVisible else { return }
+        (window.contentView as? any PointerReleasing)?.setPointerInside(window.frame.contains(NSEvent.mouseLocation))
     }
 
     private func makeWindow() -> ProjectorNSWindow {
@@ -111,11 +126,11 @@ final class AppKitProjectorDriver: NSObject, ProjectorWindowDriving, NSWindowDel
 
 @MainActor
 private protocol PointerReleasing {
-    func releasePointer()
+    func setPointerInside(_ inside: Bool)
 }
 
 extension ProjectorHostingView: PointerReleasing {
-    func releasePointer() { pointer.release() }
+    func setPointerInside(_ inside: Bool) { pointer.setInside(inside) }
 }
 
 struct SystemDisplayEnvironment: ProjectorDisplayEnvironment {
@@ -156,6 +171,7 @@ extension ProjectorHost {
         }
         driver.onClosedByUser = { [weak host] in host?.windowClosedByUser() }
         driver.onEscape = { [weak host] in host?.close() }
+        driver.onTerminate = { [weak host] in host?.appWillTerminate() }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak host] _ in

@@ -12,7 +12,11 @@ final class SyntheticPhotos: PhotoProvider {
 
     func hasPhoto(for entry: EntryID) -> Bool { entries.contains(entry) }
 
-    func photoData(for entry: EntryID) -> Data? {
+    func photoImage(for entry: EntryID) -> NSImage? {
+        photoData(for: entry).flatMap { NSImage(data: $0) }
+    }
+
+    private func photoData(for entry: EntryID) -> Data? {
         guard entries.contains(entry) else { return nil }
         if let cached = cache[entry] { return cached }
         let data = render(hue: CGFloat(entry.rawValue % 12) / 12)

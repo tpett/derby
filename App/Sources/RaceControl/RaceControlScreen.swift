@@ -29,7 +29,7 @@ struct RaceControlScreen: View {
                 PromptsCard(model: model)
                 HStack(alignment: .top, spacing: 24) {
                     VStack(spacing: 24) {
-                        CurrentHeatCard(model: model, focus: $focus)
+                        CurrentHeatCard(model: model, focus: $focus, displayTakesKeys: display?.takesKeys ?? false)
                         StageNextCard(model: model)
                     }
                     .frame(maxWidth: .infinity)
@@ -48,7 +48,7 @@ struct RaceControlScreen: View {
         .navigationTitle("Race Control")
         .focusable()
         .focusEffectDisabled()
-        .onKeyPress(keys: [.space, .leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+        .onKeyPress(keys: [.space, .return, .leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
             guard RaceControlKeys.routesToDisplay(focus: focus), let display,
                 let key = RaceControlKeys.displayKey(for: press.key)
             else { return .ignored }
@@ -57,7 +57,7 @@ struct RaceControlScreen: View {
         .alert(
             "Show this scene?",
             isPresented: Binding(
-                get: { display?.pendingPick != nil }, set: { if !$0 { display?.cancelPendingPick() } })
+                get: { display?.pendingPick != nil }, set: { _ in })
         ) {
             Button("Show Anyway") { display?.confirmPendingPick() }
             Button("Cancel", role: .cancel) { display?.cancelPendingPick() }

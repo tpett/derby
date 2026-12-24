@@ -4,12 +4,9 @@ import DerbyEngine
 import Foundation
 import Observation
 
-/// Runs the public scene sequence from engine state, whether or not the public window is open.
-///
-/// The engine publishes display events through a one-slot mailbox (`DisplayEventNotice`). This
-/// controller reads it after each main-actor turn, so events published in the same turn collapse to
-/// the newest, and a serial it has already applied is never applied again. A controller created for
-/// an engine starts after the engine's current serial, so an old event is not replayed.
+/// Runs the public scene sequence from engine state, open window or not. The engine's
+/// `displayEvent` is a one-slot mailbox: events in one main-actor turn collapse to the newest, and a
+/// serial already applied is skipped (see architecture.md).
 @MainActor @Observable
 final class PublicDisplayController {
     enum PickOutcome: Equatable {
@@ -17,9 +14,16 @@ final class PublicDisplayController {
         case needsConfirmation(String)
     }
 
+    enum ConfirmOutcome: Equatable {
+        case shown
+        case renewed(String)
+        case nothingPending
+    }
+
     struct PendingPick: Equatable {
         var scene: DisplayScene
         var message: String
+        fileprivate var facts: String
     }
 
     private(set) var snapshot: EngineSnapshot
@@ -87,6 +91,8 @@ final class PublicDisplayController {
 
     var scene: DisplayScene { sequencer.scene }
 
+    var isRunning: Bool { !tasks.isEmpty }
+
     var takesKeys: Bool {
         switch scene {
         case .podium, .designAwards: true
@@ -124,6 +130,7 @@ final class PublicDisplayController {
         }
         if let notice, notice.serial > seenSerial {
             seenSerial = notice.serial
+            pendingPick = nil
             apply(notice.event)
         }
         refreshDerived()
@@ -140,16 +147,24 @@ final class PublicDisplayController {
 
     func pick(_ scene: DisplayScene) -> PickOutcome {
         if let message = warning(before: scene) {
-            pendingPick = PendingPick(scene: scene, message: message)
+            pendingPick = PendingPick(scene: scene, message: message, facts: facts(of: scene))
             return .needsConfirmation(message)
         }
         show(scene)
         return .shown
     }
 
-    func confirmPendingPick() {
-        guard let pending = pendingPick else { return }
+    /// Shows the scene only if what the warning described still holds; otherwise asks again.
+    @discardableResult
+    func confirmPendingPick() -> ConfirmOutcome {
+        guard let pending = pendingPick else { return .nothingPending }
+        let current = facts(of: pending.scene)
+        if current != pending.facts, let message = warning(before: pending.scene) {
+            pendingPick = PendingPick(scene: pending.scene, message: message, facts: current)
+            return .renewed(message)
+        }
         show(pending.scene)
+        return .shown
     }
 
     func cancelPendingPick() {
@@ -182,6 +197,8 @@ final class PublicDisplayController {
     private func show(_ scene: DisplayScene) {
         pendingPick = nil
         sequencer.handle(.picked(scene), at: clock(), settings: snapshot.settings)
+        reveal = nil
+        pager = nil
         if scene == .heatResult { resultHeat = PublicSnapshotData(snapshot).latestAcceptedHeat }
         refreshDerived()
         persistIfChanged()
@@ -217,6 +234,24 @@ final class PublicDisplayController {
             return DesignAwardsWarning.check(report: snapshot.judging.report)?.message
         default:
             return nil
+        }
+    }
+
+    private func facts(of scene: DisplayScene) -> String {
+        let data = PublicSnapshotData(snapshot)
+        switch scene {
+        case .podium(let group):
+            let standings = data.standings(for: PublicSnapshotData.displayGroup(group))
+            let rows = standings.rows.map { "\($0.entry.rawValue):\($0.place):\($0.isProvisional)" }
+            let ties = standings.awardTies.map { "\($0.place):\($0.entries.map(\.rawValue))" }
+            return "\(snapshot.settings.awardsPerLevel)|\(rows)|\(ties)"
+        case .designAwards:
+            return data.designAwardGroups.map { group in
+                "\(group.label):\(group.undecidedCount):"
+                    + group.awards.map { "\($0.title)=\($0.winner.rawValue)" }.joined(separator: ",")
+            }.joined(separator: ";")
+        default:
+            return ""
         }
     }
 

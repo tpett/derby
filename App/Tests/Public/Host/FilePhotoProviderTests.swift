@@ -4,7 +4,7 @@ import XCTest
 
 @testable import DerbyApp
 
-private actor Gate {
+private actor PhotoGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -20,6 +20,12 @@ private actor Gate {
     }
 }
 
+private func makePrepared() -> PreparedPhoto { PreparedPhoto(image: NSImage(size: NSSize(width: 4, height: 3))) }
+
+private final class Flag: @unchecked Sendable {
+    var value = false
+}
+
 private final class LoadLog: @unchecked Sendable {
     private let lock = NSLock()
     private var urls: [URL] = []
@@ -33,15 +39,13 @@ final class FilePhotoProviderTests: XCTestCase {
     private let a = URL(fileURLWithPath: "/photos/a.jpg")
     private let b = URL(fileURLWithPath: "/photos/b.jpg")
 
-    private func image() -> PreparedPhoto { PreparedPhoto(image: NSImage(size: NSSize(width: 4, height: 3))) }
-
     func testAPhotoIsUnavailableUntilItsLoadFinishesThenAvailable() async {
-        let gate = Gate()
+        let gate = PhotoGate()
         let log = LoadLog()
-        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { [self] url in
+        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { url in
             log.record(url)
             await gate.wait()
-            return image()
+            return makePrepared()
         }
         XCTAssertFalse(provider.hasPhoto(for: EntryID(1)))
         XCTAssertNil(provider.photoImage(for: EntryID(1)))
@@ -53,20 +57,20 @@ final class FilePhotoProviderTests: XCTestCase {
     }
 
     func testAvailabilityIsPublishedToObservers() async {
-        let gate = Gate()
-        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { [self] _ in
+        let gate = PhotoGate()
+        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { _ in
             await gate.wait()
-            return image()
+            return makePrepared()
         }
-        var changed = false
+        let changed = Flag()
         withObservationTracking {
             _ = provider.hasPhoto(for: EntryID(1))
         } onChange: {
-            changed = true
+            changed.value = true
         }
         await gate.open()
         await provider.waitUntilIdle()
-        XCTAssertTrue(changed)
+        XCTAssertTrue(changed.value)
     }
 
     func testAPhotoThatCannotBeLoadedStaysUnavailableAndIsNotRetried() async {
@@ -84,9 +88,9 @@ final class FilePhotoProviderTests: XCTestCase {
 
     func testAnUpdateLoadsOnlyTheFilesItHasNotSeenAndDropsRemovedOnes() async {
         let log = LoadLog()
-        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { [self] url in
+        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { url in
             log.record(url)
-            return image()
+            return makePrepared()
         }
         await provider.waitUntilIdle()
         provider.update(urls: [EntryID(1): a, EntryID(2): b])
@@ -99,7 +103,7 @@ final class FilePhotoProviderTests: XCTestCase {
     }
 
     func testAChangedCropFileForTheSameCarLoadsFresh() async {
-        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { [self] _ in image() }
+        let provider = FilePhotoProvider(urls: [EntryID(1): a]) { _ in makePrepared() }
         await provider.waitUntilIdle()
         let first = provider.photoImage(for: EntryID(1))
         provider.update(urls: [EntryID(1): b])

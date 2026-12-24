@@ -59,8 +59,9 @@ Use Swift packages so the logic builds and tests without the app.
 `PublicDisplayController` runs the scene sequence for the open event whether or not the public window is open, and stores the result with `setDisplayScene`. Operator picks go through its `pick(_:)`.
 
 - The engine's `displayEvent` is a one-slot mailbox. The controller reads it after each main-actor turn, so events published in the same turn collapse to the newest one (accepting and staging in one turn shows Now Racing, not the result). A serial already applied is never applied again, and a controller starts after the engine's current serial, so opening an event does not replay an old event.
-- Picking a podium with an unresolved tie, or a design awards group with undecided awards, asks first; Race Control shows the warning with Show Anyway and Cancel.
-- On a podium, Space, Return and the right and down arrows reveal the next place (last place first); the left and up arrows hide them again. On design awards the same keys move between groups. Race Control passes these keys on when no time field has focus.
+- Picking a podium with an unresolved tie, or a design awards group with undecided awards, asks first; Race Control shows the warning with Show Anyway and Cancel. The confirmation remembers the standings or awards it warned about: if they changed it asks again with the new warning, and any staging or accept event drops it.
+- Photos are decoded off the main actor into at most 960 px images and become available when ready; scenes never read disk.
+- On a podium, Space, Return and the right and down arrows reveal the next place (last place first); the left and up arrows hide them again. On design awards the same keys move between groups. Race Control passes these keys on when no time field has focus. Return goes to a focused time field first, then to a podium or design awards scene, and otherwise accepts the result.
 
 ## Car photos
 

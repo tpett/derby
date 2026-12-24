@@ -1,30 +1,82 @@
+import AppKit
 import DerbyCore
 import Foundation
+import ImageIO
+import Observation
 
-/// Reads each car's 4:3 crop from disk the first time a scene asks for it.
-final class FilePhotoProvider: PhotoProvider {
+struct PreparedPhoto: @unchecked Sendable {
+    var image: NSImage
+}
+
+/// Decodes each car's crop off the main actor and publishes availability when it is ready, so a
+/// scene only reads memory. A file that cannot be decoded is unavailable and is not retried.
+@Observable
+final class FilePhotoProvider: PhotoProvider, @unchecked Sendable {
+    typealias Loader = @Sendable (URL) async -> PreparedPhoto?
+
+    static let maxPixels: CGFloat = 960
+
     private var urls: [EntryID: URL]
-    private let cache = NSCache<NSURL, NSData>()
+    private var images: [URL: NSImage] = [:]
+    @ObservationIgnored private var failed: Set<URL> = []
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let load: Loader
 
-    init(urls: [EntryID: URL]) {
+    init(urls: [EntryID: URL], load: @escaping Loader = { FilePhotoProvider.decode($0) }) {
         self.urls = urls
-        cache.countLimit = 64
+        self.load = load
+        start()
     }
 
     func update(urls next: [EntryID: URL]) {
         urls = next
+        let wanted = Set(next.values)
+        images = images.filter { wanted.contains($0.key) }
+        start()
+    }
+
+    func waitUntilIdle() async {
+        await task?.value
     }
 
     func hasPhoto(for entry: EntryID) -> Bool {
-        guard let url = urls[entry] else { return false }
-        return cache.object(forKey: url as NSURL) != nil || FileManager.default.isReadableFile(atPath: url.path)
+        photoImage(for: entry) != nil
     }
 
-    func photoData(for entry: EntryID) -> Data? {
-        guard let url = urls[entry] else { return nil }
-        if let cached = cache.object(forKey: url as NSURL) { return cached as Data }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        cache.setObject(data as NSData, forKey: url as NSURL)
-        return data
+    func photoImage(for entry: EntryID) -> NSImage? {
+        urls[entry].flatMap { images[$0] }
+    }
+
+    nonisolated static func decode(_ url: URL) -> PreparedPhoto? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(maxPixels),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return PreparedPhoto(image: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+    }
+
+    private func start() {
+        let prior = task
+        task = Task { @MainActor [weak self] in
+            await prior?.value
+            await self?.loadMissing()
+        }
+    }
+
+    @MainActor
+    private func loadMissing() async {
+        let missing = Set(urls.values).subtracting(images.keys).subtracting(failed)
+        for url in missing.sorted(by: { $0.path < $1.path }) {
+            let prepared = await load(url)
+            if let prepared {
+                if Set(urls.values).contains(url) { images[url] = prepared.image }
+            } else {
+                failed.insert(url)
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ import SwiftUI
 struct CurrentHeatCard: View {
     let model: RaceControlModel
     var focus: FocusState<FocusField?>.Binding
+    var displayTakesKeys = false
 
     var body: some View {
         RosterCard {
@@ -38,7 +39,11 @@ struct CurrentHeatCard: View {
             HStack(spacing: 12) {
                 Button("Accept result") { model.accept() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
-                    .modifier(ReturnAccepts(active: RaceControlKeys.returnAccepts(focus: focus.wrappedValue)))
+                    .modifier(
+                        ReturnAccepts(
+                            active: RaceControlKeys.returnAccepts(
+                                focus: focus.wrappedValue, displayTakesKeys: displayTakesKeys))
+                    )
                     .disabled(model.acceptBlocker != nil)
                     .help(model.acceptBlocker ?? "Record this result (Return)")
                 Button("Arm gate") { Task { await model.arm() } }

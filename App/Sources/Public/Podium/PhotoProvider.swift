@@ -1,9 +1,10 @@
+import AppKit
 import DerbyCore
 import Foundation
 
 protocol PhotoProvider {
     func hasPhoto(for entry: EntryID) -> Bool
-    func photoData(for entry: EntryID) -> Data?
+    func photoImage(for entry: EntryID) -> NSImage?
 }
 
 enum PhotoAvailability {
