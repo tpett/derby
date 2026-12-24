@@ -36,11 +36,10 @@ public struct FinalistSelection: Sendable, Hashable {
 
     public var finalistCount: Int { finalists.count }
     public var needsConfirmation: Bool { !unsettled.isEmpty }
-    public var isSmallFinal: Bool { finalists.count < Champion.smallFinalThreshold }
+    public var isSmallFinal: Bool { !levelsWithoutFinalists.isEmpty }
 }
 
 public enum Champion {
-    public static let smallFinalThreshold = 3
     public static let groupKey = "champion"
 
     /// Every car sharing a place at or inside the cut is a finalist, so a tie across the cut
@@ -50,9 +49,12 @@ public enum Champion {
         lineups: [HeatLineup] = [], runOffs: [RunOffRound] = [], settings: Settings
     ) -> FinalistSelection {
         let cut = settings.finalistsPerLevel
-        let voidedMain = Set(
-            heats.filter { $0.stage == .main && $0.counts && $0.status == .voided }.map(\.id))
-        let scheduled = entries.filter { $0.isSchedulable(weightLimit: settings.weightLimit) }
+        let voidedMain = lineups.filter {
+            $0.heat.stage == .main && $0.heat.counts && $0.heat.status == .voided
+        }
+        let seated = Set(voidedMain.flatMap { $0.lanes.compactMap { $0 } })
+        let participating = Set(
+            entries.filter { $0.isSchedulable(weightLimit: settings.weightLimit) }.map(\.id))
 
         var finalists: [Finalist] = []
         var unsettled: [UnsettledLevel] = []
@@ -63,20 +65,20 @@ public enum Champion {
         }) {
             let id = level.id!
             let standings = Ranking.standings(
-                group: .level(id), entries: scheduled, runs: runs, heats: heats,
+                group: .level(id), entries: entries, runs: runs, heats: heats,
                 runOffs: runOffs, settings: settings)
             let rows = standings.rows.sorted { ($0.place, $0.entry) < ($1.place, $1.entry) }
-            let selected = rows.filter { $0.place <= cut }
+            let selected = rows.filter { $0.place <= cut && $0.score.hasFinishedRun }
             finalists += selected.map { Finalist(entry: $0.entry, level: id, place: $0.place) }
             if selected.isEmpty { without.append(id) }
 
-            let members = Set(rows.map(\.entry))
+            let members = entries.filter { $0.levelID == id && $0.class == .official }.map(\.id)
             var reasons: [UnsettledReason] = []
-            if rows.contains(where: \.isProvisional) { reasons.append(.unfinished) }
-            if runs.contains(where: { voidedMain.contains($0.heatID) && members.contains($0.entryID) }) {
-                reasons.append(.voided)
+            if rows.contains(where: { $0.isProvisional && participating.contains($0.entry) }) {
+                reasons.append(.unfinished)
             }
-            if spansCut(rows, cut: cut) { reasons.append(.tied) }
+            if members.contains(where: seated.contains) { reasons.append(.voided) }
+            if !standings.awardTies.isEmpty || spansCut(rows, cut: cut) { reasons.append(.tied) }
             if !reasons.isEmpty { unsettled.append(UnsettledLevel(level: id, reasons: reasons)) }
         }
         return FinalistSelection(
@@ -107,6 +109,15 @@ public enum Champion {
         let sizes = Dictionary(grouping: settled, by: \.place).mapValues(\.count)
         return sizes.contains { place, size in
             size > 1 && place <= cut && place + size - 1 > cut
+        }
+    }
+}
+
+extension CarScore {
+    fileprivate var hasFinishedRun: Bool {
+        switch state {
+        case .complete: true
+        case .incomplete(_, let average), .provisional(_, let average): average != nil
         }
     }
 }
