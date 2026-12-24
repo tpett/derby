@@ -155,17 +155,16 @@ struct RaceRulesSection: View {
                 Text("Heat grouping")
                     .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
-                Picker(
-                    "Heat grouping",
+                TargetPicker(
+                    title: "Heat grouping",
                     selection: Binding(
                         get: { model.settings.grouping },
-                        set: { value in model.edit(.grouping) { $0.grouping = value } })
-                ) {
-                    Text("Mix levels, rank by level").tag(Grouping.mixed)
-                    Text("Each level races separately").tag(Grouping.separate)
-                }
-                .labelsHidden()
-                .frame(minHeight: SettingsLayout.minControlHeight)
+                        set: { value in model.edit(.grouping) { $0.grouping = value } }),
+                    options: [
+                        TargetOption(Grouping.mixed, "Mix levels, rank by level"),
+                        TargetOption(Grouping.separate, "Each level races separately"),
+                    ]
+                )
                 .disabled(model.groupingLockedReason != nil)
                 .help(model.groupingLockedReason ?? "How heats are grouped")
                 FieldError(message: model.errors[.setting(.grouping)])

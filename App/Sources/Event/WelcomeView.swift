@@ -10,15 +10,15 @@ struct WelcomeView: View {
                 .foregroundStyle(Theme.color(.ink))
             HStack(spacing: 12) {
                 Button("New Event…") { session.isCreatingEvent = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(RosterButtonStyle(kind: .primary))
                     .help("Create a new event (⌘N)")
                 Button("Open Event…") { session.chooseAndOpenEvent() }
+                    .buttonStyle(RosterButtonStyle())
                     .help("Open an existing event folder (⌘O)")
                 Button("Restore From Backup…") { session.isRestoringBackup = true }
+                    .buttonStyle(RosterButtonStyle())
                     .help("Rebuild an event from a backup (⌥⌘R)")
             }
-            .controlSize(.large)
-            .frame(minHeight: 44)
             RecentEventsList(session: session)
             Spacer()
         }

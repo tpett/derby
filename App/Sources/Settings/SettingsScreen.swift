@@ -139,7 +139,7 @@ private struct StatusPill: View {
 }
 
 enum SettingsLayout {
-    static let minControlHeight: CGFloat = 44
+    static let minControlHeight = TargetControl.minHeight
 }
 
 struct SettingsButtonStyle: ButtonStyle {
@@ -194,15 +194,8 @@ struct SettingsTextField: View {
                 .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             TextField("", text: $text)
-                .textFieldStyle(.plain)
                 .font(Theme.font(size: 17))
-                .padding(.horizontal, 12)
-                .frame(minHeight: 48)
-                .background(Theme.color(.inputWhite), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10).stroke(
-                        Theme.color(model.errors[field] == nil ? .fieldLine : .red), lineWidth: 2)
-                )
+                .rosterField(invalid: model.errors[field] != nil)
                 .focused($focused)
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused { model.commit(field) }
@@ -238,16 +231,10 @@ struct SettingsToggle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Toggle(
-                label,
-                isOn: Binding(get: { isOn }, set: set)
-            )
-            .toggleStyle(.checkbox)
-            .font(Theme.font(size: 16, weight: .medium))
-            .frame(minHeight: SettingsLayout.minControlHeight, alignment: .leading)
-            .contentShape(Rectangle())
-            .disabled(disabledReason != nil)
-            .help(disabledReason ?? label)
+            TargetToggle(label, isOn: Binding(get: { isOn }, set: set))
+                .font(Theme.font(size: 16, weight: .medium))
+                .disabled(disabledReason != nil)
+                .help(disabledReason ?? label)
             FieldError(message: model.errors[field])
         }
     }

@@ -141,47 +141,41 @@ struct RosterFormView: View {
 
     private var levelPicker: some View {
         RosterFieldLabel(label: "Program level") {
-            Picker("Program level", selection: $model.draft.levelID) {
-                if model.draft.racerClass == .open { Text("None").tag(LevelID?.none) }
-                ForEach(model.levelChoices, id: \.id) { level in
-                    Text(level.name).tag(level.id)
-                }
-            }
-            .labelsHidden()
-            .frame(minHeight: RosterLayout.fieldHeight)
+            TargetPicker(
+                title: "Program level", selection: $model.draft.levelID,
+                options: (model.draft.racerClass == .open ? [TargetOption(LevelID?.none, "None")] : [])
+                    + model.levelChoices.map { TargetOption($0.id, $0.name) }
+            )
             .help("Required for Official cars, optional for Open")
         }
     }
 
     private var classPicker: some View {
         RosterFieldLabel(label: "Class") {
-            Picker("Class", selection: $model.draft.racerClass) {
-                ForEach(model.classChoices, id: \.self) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .frame(minHeight: RosterLayout.fieldHeight)
+            TargetPicker(
+                title: "Class", selection: $model.draft.racerClass,
+                options: model.classChoices.map { TargetOption($0, $0.title) }
+            )
             .help("Official or Open class")
         }
     }
 
     private var bodyPicker: some View {
         RosterFieldLabel(label: "Body type") {
-            Picker("Body type", selection: $model.draft.bodyType) {
-                ForEach(BodyType.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .frame(minHeight: RosterLayout.fieldHeight)
+            TargetPicker(
+                title: "Body type", selection: $model.draft.bodyType,
+                options: BodyType.allCases.map { TargetOption($0, $0.title) }
+            )
             .help("Wood block or 3D-printed / CNC")
         }
     }
 
     private var inspectionPicker: some View {
         RosterFieldLabel(label: "Inspection") {
-            Picker("Inspection", selection: $model.draft.inspection) {
-                ForEach(Inspection.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            .labelsHidden()
-            .frame(minHeight: RosterLayout.fieldHeight)
+            TargetPicker(
+                title: "Inspection", selection: $model.draft.inspection,
+                options: Inspection.allCases.map { TargetOption($0, $0.title) }
+            )
             .help("Inspection result")
         }
     }
