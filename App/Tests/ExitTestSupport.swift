@@ -20,7 +20,7 @@ final class FakeExitModel: ExitGuardedModel {
         if allowed { isDirty = false }
         let pending = completions
         completions = []
-        pending.forEach { $0(allowed) }
+        for completion in pending { completion(allowed) }
     }
 }
 

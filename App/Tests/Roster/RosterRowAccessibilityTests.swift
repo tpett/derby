@@ -116,7 +116,7 @@ final class RosterRowAccessibilityTests: XCTestCase {
         try await withSettingsFixture { f in
             let weighed = try f.engine.addEntry(details("Ann"), carNumber: 1)
             _ = try f.engine.addEntry(details("Bo"), carNumber: 2)
-            try f.engine.saveCheckIn(
+            _ = try f.engine.saveCheckIn(
                 weighed,
                 CheckInSave(
                     details: details("Ann"), carNumber: 1, weight: Weight(hundredths: 475),

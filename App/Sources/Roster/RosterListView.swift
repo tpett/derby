@@ -127,7 +127,7 @@ struct RosterRowView: View {
     }
 
     private var summary: String {
-        [row.numberDescription, row.carName, row.levelText, row.chip.label]
+        [row.numberDescription, row.carName, row.levelText, row.weightDescription, row.chip.label]
             .filter { !$0.isEmpty }.joined(separator: ", ")
             + (row.isOverridden ? ", overridden: scheduled although not ready" : "")
     }

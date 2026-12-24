@@ -44,7 +44,8 @@ final class ExitDelegateCoordinatorTests: XCTestCase {
     }
 
     func testCleanRegistrationsLeaveTheOriginalWindowAndQuitPolicyInForce() {
-        _ = coordinator.register(FakeExitModel(dirty: false), in: window)
+        let clean = FakeExitModel(dirty: false)
+        _ = coordinator.register(clean, in: window)
         XCTAssertTrue(shouldClose(window))
         windowDelegate.allowsClose = false
         XCTAssertFalse(shouldClose(window))
@@ -154,7 +155,8 @@ final class ExitDelegateCoordinatorTests: XCTestCase {
     }
 
     func testOtherDelegateMessagesReachTheOriginalDelegates() {
-        _ = coordinator.register(FakeExitModel(), in: window)
+        let model = FakeExitModel()
+        _ = coordinator.register(model, in: window)
         window.delegate?.windowDidResize?(Notification(name: NSWindow.didResizeNotification))
         XCTAssertEqual(windowDelegate.resizes, 1)
         XCTAssertEqual(
@@ -164,13 +166,15 @@ final class ExitDelegateCoordinatorTests: XCTestCase {
     func testRemovingEveryRegistrationInAnyOrderRestoresTheOriginalDelegates() {
         for order in [[0, 1], [1, 0]] {
             let other = makeWindow(delegate: windowDelegate)
+            let models = [FakeExitModel(), FakeExitModel()]
             let tokens = [
-                coordinator.register(FakeExitModel(), in: window),
-                coordinator.register(FakeExitModel(), in: other),
+                coordinator.register(models[0], in: window),
+                coordinator.register(models[1], in: other),
             ]
+            defer { withExtendedLifetime(models) {} }
             XCTAssertNotIdentical(slot.delegate, appDelegate)
             coordinator.unregister(tokens[order[0]])
-            let remaining = order[1] == 0 ? window : other
+            let remaining: NSWindow = order[1] == 0 ? window : other
             XCTAssertFalse(shouldClose(remaining))
             XCTAssertNotIdentical(slot.delegate, appDelegate)
             coordinator.unregister(tokens[order[1]])
@@ -182,7 +186,8 @@ final class ExitDelegateCoordinatorTests: XCTestCase {
     }
 
     func testRemovingTheFirstOfTwoRegistrationsOnAWindowKeepsTheSecondGuarding() {
-        let first = coordinator.register(FakeExitModel(), in: window)
+        let departing = FakeExitModel()
+        let first = coordinator.register(departing, in: window)
         let second = FakeExitModel()
         _ = coordinator.register(second, in: window)
         coordinator.unregister(first)

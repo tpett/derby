@@ -115,7 +115,6 @@ final class RosterModel: ExitGuardedModel {
             ? nil : "Every car already has a number."
     }
 
-    /// True when the form differs from the loaded racer, or from a blank form for a new one.
     var isDirty: Bool { draft != cleanDraft }
 
     var canSaveBeforeLeaving: Bool { busyReason == nil && draft.problem == nil }
@@ -157,22 +156,30 @@ final class RosterModel: ExitGuardedModel {
         pendingChange = .leave
     }
 
-    func saveAndContinue() async {
-        guard let change = pendingChange, canSaveBeforeLeaving else { return }
+    @discardableResult
+    func saveAndContinue() -> Task<Void, Never>? {
+        guard let change = pendingChange, canSaveBeforeLeaving else { return nil }
         pendingChange = nil
-        let saved = await save()
-        guard saved else { return finishLeave(false, for: change) }
-        perform(change)
+        busyReason = Self.savingReason
+        return Task { [weak self] in
+            guard let self else { return }
+            let saved = await commitAndReset()
+            busyReason = nil
+            guard saved else { return finishLeave(false, for: change) }
+            perform(change)
+        }
     }
 
     func discardAndContinue() {
         guard let change = pendingChange else { return }
         pendingChange = nil
         discardCapturedPhoto()
+        if change == .leave { draft = cleanDraft }
         perform(change)
     }
 
     func cancelPendingChange() {
+        guard pendingChange != nil else { return }
         finishLeave(false)
         pendingChange = nil
     }
@@ -218,8 +225,14 @@ final class RosterModel: ExitGuardedModel {
     @discardableResult
     func save() async -> Bool {
         guard busyReason == nil else { return false }
-        busyReason = "Saving the racer…"
+        busyReason = Self.savingReason
         defer { busyReason = nil }
+        return await commitAndReset()
+    }
+
+    private static let savingReason = "Saving the racer…"
+
+    private func commitAndReset() async -> Bool {
         guard let id = await commit(moveToOpen: false) else { return false }
         if draft.entryID == id { resetDraft() }
         message = Message(text: "Saved.", isError: false)

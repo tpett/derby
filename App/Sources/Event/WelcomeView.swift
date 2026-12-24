@@ -11,13 +11,13 @@ struct WelcomeView: View {
                 .font(CondensedFont.font(size: 40))
                 .foregroundStyle(Theme.color(.ink))
             HStack(spacing: 12) {
-                Button("New Event…") { session.isCreatingEvent = true }
+                Button("New Event…") { session.beginCreate() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
                     .help(Self.newEventHelp)
                 Button("Open Event…") { session.chooseAndOpenEvent() }
                     .buttonStyle(RosterButtonStyle())
                     .help("Open an existing event folder (⌘O)")
-                Button("Restore From Backup…") { session.isRestoringBackup = true }
+                Button("Restore From Backup…") { session.beginRestore() }
                     .buttonStyle(RosterButtonStyle())
                     .help("Rebuild an event from a backup (⌥⌘R)")
             }

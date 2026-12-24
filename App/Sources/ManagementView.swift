@@ -24,6 +24,7 @@ struct ManagementView: View {
             }
         }
         .navigationTitle(session.branding.windowTitle)
+        .environment(\.departureRegistry, session.departures)
         .sheet(isPresented: $session.isCreatingEvent) { CreateEventView(session: session) }
         .sheet(isPresented: $session.isRestoringBackup) { RestoreBackupView(session: session) }
         .alert(

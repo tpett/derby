@@ -66,7 +66,8 @@ final class EventSessionDepartureTests: XCTestCase {
     func testACleanScreenDoesNotDelayTheOpen() throws {
         let session = try openSession()
         let other = try makeEvent("Other")
-        _ = session.departures.register(FakeExitModel(dirty: false))
+        let clean = FakeExitModel(dirty: false)
+        _ = session.departures.register(clean)
         session.requestOpen(other)
         XCTAssertEqual(title(session), "Other")
     }
@@ -132,13 +133,18 @@ final class EventSessionDepartureTests: XCTestCase {
         let model = FakeExitModel()
         _ = session.departures.register(model)
         session.beginCreate()
-        session.beginRestore()
         XCTAssertFalse(session.isCreatingEvent)
-        XCTAssertFalse(session.isRestoringBackup)
         XCTAssertEqual(model.requests, 1)
         model.answer(true)
         XCTAssertTrue(session.isCreatingEvent)
-        XCTAssertFalse(session.isRestoringBackup)
+
+        let restoring = try openSession("Second")
+        let other = FakeExitModel()
+        _ = restoring.departures.register(other)
+        restoring.beginRestore()
+        XCTAssertFalse(restoring.isRestoringBackup)
+        other.answer(false)
+        XCTAssertFalse(restoring.isRestoringBackup)
     }
 
     func testNewEventOpensItsSheetAtOnceWhenNothingIsDirty() throws {
@@ -176,7 +182,8 @@ final class EventSessionDepartureTests: XCTestCase {
     func testTheDirectReplacementCallsRefuseWhileAnythingIsDirty() throws {
         let session = try openSession()
         let other = try makeEvent("Other")
-        _ = session.departures.register(FakeExitModel())
+        let model = FakeExitModel()
+        _ = session.departures.register(model)
         XCTAssertThrowsError(try session.open(other)) {
             XCTAssertEqual($0 as? EventSessionError, .unsavedChanges)
         }

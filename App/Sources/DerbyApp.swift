@@ -15,11 +15,11 @@ struct DerbyApp: App {
         .handlesExternalEvents(matching: ["management"])
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button(AppShortcut.newEvent.menuTitle ?? "") { session.isCreatingEvent = true }
+                Button(AppShortcut.newEvent.menuTitle ?? "") { session.beginCreate() }
                     .keyboardShortcut(AppShortcut.newEvent)
                 Button(AppShortcut.openEvent.menuTitle ?? "") { session.chooseAndOpenEvent() }
                     .keyboardShortcut(AppShortcut.openEvent)
-                Button(AppShortcut.restoreBackup.menuTitle ?? "") { session.isRestoringBackup = true }
+                Button(AppShortcut.restoreBackup.menuTitle ?? "") { session.beginRestore() }
                     .keyboardShortcut(AppShortcut.restoreBackup)
                 Menu(MenuPaths.openRecentTitle) {
                     ForEach(session.recents.urls, id: \.path) { url in

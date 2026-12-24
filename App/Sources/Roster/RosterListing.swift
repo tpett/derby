@@ -86,6 +86,7 @@ struct RosterRow: Identifiable, Equatable {
 
     var hasNumber: Bool { carNumber != nil }
     var numberText: String { carNumber.map(String.init) ?? "—" }
+    var weightDescription: String { weightText == "—" ? "Not weighed" : "Weight \(weightText)" }
     var numberDescription: String { carNumber.map { "Car \($0)" } ?? "No car number yet" }
 }
 

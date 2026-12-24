@@ -42,7 +42,6 @@ final class AppNavigation {
     var settingsNotice: String?
     private(set) var timerLabRequested = false
 
-    /// Asked before the sidebar leaves a screen; false means the screen will navigate itself later.
     @ObservationIgnored var departureGuard: ((SidebarScreen) -> Bool)?
 
     var selection: SidebarScreen {

@@ -23,10 +23,14 @@ final class RosterScreenHostTests: XCTestCase {
             bodyType: .wood)
     }
 
+    private func turnRunLoop() {
+        RunLoop.current.run(mode: .default, before: Date())
+    }
+
     private func turn() async {
         for _ in 0..<8 {
             await Task.yield()
-            RunLoop.current.run(mode: .default, before: Date())
+            turnRunLoop()
         }
     }
 
