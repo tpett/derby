@@ -16,7 +16,7 @@ enum SnapshotRenderer {
     /// The image once two displays in a row, separated by a settled layout, are the same pixels.
     static func render<V: View>(_ view: V, size: CGSize) async throws -> NSBitmapImageRep {
         try await HostedWindow.with(
-            view.appDefaultFont().frame(width: size.width, height: size.height), size: size, lightAppearance: true
+            view.appDefaultFont().frame(width: size.width, height: size.height), size: size
         ) { hosted in
             var image = try bitmap(of: hosted.host, size: size)
             for _ in 0..<stableRenderLimit {
@@ -33,7 +33,7 @@ enum SnapshotRenderer {
     /// (views that load their content asynchronously fill in late).
     static func nativeControls<V: View>(in view: V, size: CGSize) async -> [NativeControl] {
         await HostedWindow.with(
-            view.appDefaultFont().frame(width: size.width, height: size.height), size: size, lightAppearance: true
+            view.appDefaultFont().frame(width: size.width, height: size.height), size: size
         ) { hosted in
             var previous = NativeControl.collect(in: hosted.host)
             for _ in 0..<100 {
@@ -46,7 +46,28 @@ enum SnapshotRenderer {
         }
     }
 
-    private static func bitmap(of host: NSView, size: CGSize) throws -> NSBitmapImageRep {
+    /// The view drawn over the window background it would sit on as a sheet or window, in the host's effective appearance.
+    static func bitmap(of host: NSView, size: CGSize) throws -> NSBitmapImageRep {
+        let view = try makeBitmap(size: size)
+        host.cacheDisplay(in: host.bounds, to: view)
+        let result = try makeBitmap(size: size)
+        guard let context = NSGraphicsContext(bitmapImageRep: result) else { throw SnapshotError.noBitmap }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        var backdrop = NSColor.windowBackgroundColor
+        host.effectiveAppearance.performAsCurrentDrawingAppearance {
+            backdrop = NSColor.windowBackgroundColor.usingColorSpace(.deviceRGB) ?? backdrop
+        }
+        backdrop.setFill()
+        CGRect(origin: .zero, size: size).fill()
+        let overlay = NSImage(size: size)
+        overlay.addRepresentation(view)
+        overlay.draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        return result
+    }
+
+    private static func makeBitmap(size: CGSize) throws -> NSBitmapImageRep {
         guard
             let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
@@ -54,7 +75,6 @@ enum SnapshotRenderer {
                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
         else { throw SnapshotError.noBitmap }
         rep.size = size
-        host.cacheDisplay(in: host.bounds, to: rep)
         return rep
     }
 }

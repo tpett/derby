@@ -17,17 +17,16 @@ final class HostedWindow {
     }
 
     static func with<V: View, R>(
-        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask = .borderless, lightAppearance: Bool = false,
+        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask = .borderless,
         isKey: Bool = false, _ body: (HostedWindow) async throws -> R
     ) async rethrows -> R {
-        let hosted = await open(
-            view, size: size, styleMask: styleMask, lightAppearance: lightAppearance, isKey: isKey)
+        let hosted = await open(view, size: size, styleMask: styleMask, isKey: isKey)
         defer { hosted.close() }
         return try await body(hosted)
     }
 
     private static func open<V: View>(
-        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask, lightAppearance: Bool, isKey: Bool
+        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask, isKey: Bool
     ) async -> HostedWindow {
         // SwiftUI builds its accessibility elements only once the process reports an assistive client.
         for name in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
@@ -36,7 +35,6 @@ final class HostedWindow {
         let host = NSHostingView(rootView: AnyView(view))
         host.frame = CGRect(origin: .zero, size: size)
         let window = QuietWindow(size: size, styleMask: styleMask, allowsKey: isKey)
-        if lightAppearance { window.appearance = NSAppearance(named: .aqua) }
         window.contentView = host
         window.show()
         let hosted = HostedWindow(host: host, window: window)
