@@ -24,9 +24,7 @@ extension RaceEngine {
     public func buildRunOff(
         for tie: RunOffTie, lanes: RunOffLanes = .randomDraw(seed: nil)
     ) throws -> RunOffBuild {
-        let drawSeed: UInt64? =
-            if case .randomDraw(let seed) = lanes { seed ?? UInt64.random(in: .min ... .max) } else { nil }
-        return try execute("build-run-off") { tx in
+        try execute("build-run-off") { tx in
             let current = try Self.currentTies(in: tx)
             guard let live = current.first(where: { $0.group == tie.group && $0.entries == tie.entries })
             else { throw EngineError.runOffTieNotCurrent }
@@ -36,16 +34,20 @@ extension RaceEngine {
 
             let settings = try tx.settingsRecord().settings
             let plan: RunOffPlan
+            let drawSeed: UInt64?
             let reason: String
             do {
                 switch lanes {
-                case .randomDraw:
+                case .randomDraw(let requested):
+                    let seed = requested ?? UInt64.random(in: .min ... .max)
                     plan = try RunOffPlanner.draw(
-                        tied: live.entries, laneCount: settings.laneCount, seed: drawSeed!)
-                    reason = "Random lane draw, seed \(drawSeed!)"
+                        tied: live.entries, laneCount: settings.laneCount, seed: seed)
+                    drawSeed = seed
+                    reason = "Random lane draw, seed \(seed)"
                 case .judgeChoice(let heats):
                     plan = try RunOffPlanner.judgeChoice(
                         tied: live.entries, laneCount: settings.laneCount, heats: heats)
+                    drawSeed = nil
                     reason = "Race Judge's lane choice"
                 }
             } catch let error as RunOffPlanError {
