@@ -4,7 +4,6 @@ import XCTest
 
 @testable import DerbyApp
 
-/// Every value is copied from the Color section of docs/branding.md.
 final class ThemeTests: XCTestCase {
     private let expected: [ThemeToken: UInt32] = [
         .navy: 0x003B59, .navyDeep: 0x00293E, .navyDarkest: 0x001B2B, .navyLine: 0x1B5E80,

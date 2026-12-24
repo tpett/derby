@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Color tokens from docs/branding.md. The interface looks the same in light and dark mode.
 enum ThemeToken: CaseIterable {
     case navy, navyDeep, navyDarkest, navyLine, photoA, photoB
     case orange, sky, tan, green, greenBright, cream

@@ -28,7 +28,6 @@ enum SidebarScreen: CaseIterable, Identifiable {
         }
     }
 
-    /// The digit pressed with ⌥⌘ to open this screen.
     var shortcutDigit: Character {
         Character(String((Self.allCases.firstIndex(of: self) ?? 0) + 1))
     }
