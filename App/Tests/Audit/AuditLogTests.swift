@@ -75,6 +75,23 @@ final class AuditLogTests: XCTestCase {
         XCTAssertEqual(groups(rows.reversed())[0].rows.map(\.field), ["a", "b"])
     }
 
+    func testRowOrderIsTotalAcrossNilAndMaxIDsAndReasonOnlyDifferences() {
+        let rows = [
+            entry(Int64.max, group: "a", at: 1, reason: "x"), entry(nil, group: "a", at: 1, reason: "x"),
+            entry(5, group: "a", at: 1, reason: "b"), entry(5, group: "a", at: 1, reason: "a"),
+            entry(5, group: "a", at: 1, reason: nil),
+            entry(6, group: "a", at: 1, field: nil, old: nil, new: nil),
+            entry(6, group: "a", at: 1, field: "", old: nil, new: nil),
+            entry(7, group: "a", at: 1, old: nil, new: "n"), entry(7, group: "a", at: 1, old: "", new: "n"),
+        ]
+        let expected = groups(rows)[0].rows
+        XCTAssertEqual(groups(rows.reversed())[0].rows, expected)
+        XCTAssertEqual(groups(rows.shuffledDeterministically())[0].rows, expected)
+        XCTAssertNil(expected[0].id)
+        XCTAssertEqual(expected.last?.id, Int64.max)
+        XCTAssertEqual(expected.filter { $0.id == 5 }.map(\.reason), [nil, "a", "b"])
+    }
+
     func testGroupTakesLatestRowTimestamp() {
         let result = groups([
             entry(1, group: "a", at: 10), entry(2, group: "a", at: 12), entry(3, group: "b", at: 11),
