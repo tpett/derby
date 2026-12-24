@@ -1,6 +1,7 @@
 import DerbyCore
 import DerbyStore
 import Foundation
+import GRDB
 import Testing
 
 @testable import DerbyEngine
@@ -11,9 +12,8 @@ struct EngineRosterNumbersTests {
         try await withEngine { h in
             let first = try h.engine.addEntry(details(), carNumber: nil)
             let second = try h.engine.addEntry(details(racer: "Sam"), carNumber: nil)
-            #expect(try h.entry(first.rawValue).carNumber <= 0)
-            #expect(try h.entry(second.rawValue).carNumber <= 0)
-            #expect(try h.entry(first.rawValue).carNumber != h.entry(second.rawValue).carNumber)
+            #expect(try h.entry(first.rawValue).carNumber == nil)
+            #expect(try h.entry(second.rawValue).carNumber == nil)
         }
     }
 
@@ -40,7 +40,6 @@ struct EngineRosterNumbersTests {
         try await withEngine(now: at(300)) { h in
             let a = try h.engine.addEntry(details(racer: "A"), carNumber: nil)
             let b = try h.engine.addEntry(details(racer: "B"), carNumber: nil)
-            let oldA = try h.entry(a.rawValue).carNumber
             try h.engine.assignNumbers()
             let rows = try h.rows("assign-numbers")
             #expect(rows.count == 2)
@@ -48,7 +47,7 @@ struct EngineRosterNumbersTests {
             #expect(Set(rows.map(\.groupID)).count == 1)
             #expect(Set(rows.compactMap(\.entityID)) == [a.rawValue, b.rawValue])
             let rowA = rows.first { $0.entityID == a.rawValue }
-            #expect(rowA?.old == String(oldA))
+            #expect(rowA?.old == nil)
             #expect(rowA?.new == "1")
         }
     }
@@ -85,7 +84,7 @@ struct EngineRosterNumbersTests {
             try h.engine.remove(id, reason: nil)
             let assigned = try h.engine.assignNumbers()
             #expect(assigned.isEmpty)
-            #expect(try h.entry(id.rawValue).carNumber <= 0)
+            #expect(try h.entry(id.rawValue).carNumber == nil)
         }
     }
 
@@ -105,6 +104,35 @@ struct EngineRosterNumbersTests {
             #expect(throws: EngineError.invalidCarNumber(0)) {
                 try h.engine.editEntry(EntryID(id), details(racer: "Racer 3", car: "Car 3"), carNumber: 0)
             }
+        }
+    }
+
+    @Test func aFailureOnALaterAssignmentRollsBackEarlierOnes() async throws {
+        try await withEngine { h in
+            let a = try h.engine.addEntry(details(racer: "A"), carNumber: nil)
+            let b = try h.engine.addEntry(details(racer: "B"), carNumber: nil)
+            try h.store.database.write {
+                try $0.execute(
+                    sql: """
+                        CREATE TRIGGER refuse_two BEFORE UPDATE OF car_number ON entry
+                        WHEN NEW.car_number = 2 BEGIN SELECT RAISE(ABORT, 'refused'); END
+                        """)
+            }
+            let before = try h.auditRows().count
+            #expect(throws: (any Error).self) { try h.engine.assignNumbers() }
+            #expect(try h.entry(a.rawValue).carNumber == nil)
+            #expect(try h.entry(b.rawValue).carNumber == nil)
+            #expect(try h.auditRows().count == before)
+        }
+    }
+
+    @Test func assigningFillsOnlyMissingNumbers() async throws {
+        try await withEngine { h in
+            let numbered = try h.addEntry(number: 40)
+            let missing = try h.engine.addEntry(details(), carNumber: nil)
+            let assigned = try h.engine.assignNumbers()
+            #expect(assigned == [missing: 1])
+            #expect(try h.entry(numbered).carNumber == 40)
         }
     }
 }

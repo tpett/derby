@@ -211,12 +211,53 @@ struct EngineRosterAddEditTests {
         }
     }
 
-    @Test func aRemovedCarCannotBeEdited() async throws {
+    @Test func aRemovedCarCanBeCorrected() async throws {
         try await withEngine { h in
             let id = try h.addEntry(number: 5, removed: true)
-            #expect(throws: EngineError.entryRemoved(EntryID(id))) {
-                try h.engine.editEntry(EntryID(id), details())
+            try h.engine.editEntry(
+                EntryID(id), details(racer: "Fixed", car: "Bolt", level: 2, body: .printed),
+                carNumber: 8)
+            let entry = try h.entry(id)
+            #expect(entry.racerName == "Fixed")
+            #expect(entry.carName == "Bolt")
+            #expect(entry.carNumber == 8)
+            #expect(entry.levelID == LevelID(2))
+            #expect(entry.bodyType == .printed)
+            #expect(entry.removedAt == at(2))
+        }
+    }
+
+    @Test func editingARemovedCarStillRefusesADuplicateNumber() async throws {
+        try await withEngine { h in
+            let id = try h.addEntry(number: 5, removed: true)
+            try h.addEntry(number: 6)
+            #expect(throws: EngineError.duplicateCarNumber(6)) {
+                try h.engine.editEntry(EntryID(id), details(), carNumber: 6)
             }
+        }
+    }
+
+    @Test(arguments: ["", " ", "\u{00A0}", "\u{3000}\u{2003}"])
+    func aBlankRacerNameIsRefusedWhenEditing(name: String) async throws {
+        try await withEngine { h in
+            let id = try h.addEntry(number: 5)
+            let before = try h.auditRows().count
+            #expect(throws: EngineError.racerNameRequired) {
+                try h.engine.editEntry(EntryID(id), details(racer: name))
+            }
+            #expect(try h.entry(id).racerName == "Racer 5")
+            #expect(try h.auditRows().count == before)
+        }
+    }
+
+    @Test func unicodeNamesKeepTheirScalarsAndLoseOnlyOuterWhitespace() async throws {
+        try await withEngine { h in
+            let id = try h.engine.addEntry(
+                details(racer: "\u{00A0}Zoe\u{0308} \u{1F3CE}\u{FE0F}\u{3000}", car: "\u{2003}\u{6F3F}\u{5B57} Car "),
+                carNumber: 1)
+            let entry = try h.entry(id.rawValue)
+            #expect(entry.racerName == "Zoe\u{0308} \u{1F3CE}\u{FE0F}")
+            #expect(entry.carName == "\u{6F3F}\u{5B57} Car")
         }
     }
 
