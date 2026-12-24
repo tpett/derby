@@ -114,6 +114,7 @@ struct StandingsOracle {
             case .level(let id): return entry.class == .official && entry.levelID == id
             case .open: return entry.class == .open
             case .allLevels: return entry.class == .official && entry.levelID != nil
+            case .champion: return false
             }
         }.map(\.id)
     }
