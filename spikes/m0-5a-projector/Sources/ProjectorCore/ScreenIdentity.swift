@@ -1,5 +1,5 @@
-import Foundation
 import CoreGraphics
+import Foundation
 
 public struct DisplayID: Hashable, Sendable {
     public let uuid: String
