@@ -4,18 +4,30 @@ import Foundation
 
 /// A `SerialLink` over a `/dev/cu.*` device, using termios and a dedicated read thread.
 ///
-/// The port is opened exclusively. Closing joins the read thread first, so `.closed` follows every
-/// byte the port produced.
+/// The port is opened exclusively. Closing interrupts any blocked write and joins the read thread
+/// first, so `.closed` follows every event the port produced.
 public final class PosixSerialLink: SerialLink, @unchecked Sendable {
     public let events: AsyncStream<SerialLinkEvent>
     public let path: String
 
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let queue = DispatchQueue(label: "derby.serial-link")
-    private var session: Session?
+    private let writeTimeoutNanoseconds: UInt64
+    private let sessionLock = NSLock()
+    private var _session: Session?
 
-    public init(path: String) {
+    private var session: Session? {
+        get { sessionLock.withLock { _session } }
+        set { sessionLock.withLock { _session = newValue } }
+    }
+
+    /// `writeTimeout` is one deadline for a whole `send`, however slowly the device drains.
+    public init(path: String, writeTimeout: Duration = .seconds(1)) {
         self.path = path
+        let parts = writeTimeout.components
+        writeTimeoutNanoseconds =
+            UInt64(max(parts.seconds, 0)) * 1_000_000_000
+            + UInt64(max(parts.attoseconds, 0) / 1_000_000_000)
         (events, continuation) = AsyncStream.makeStream()
     }
 
@@ -31,7 +43,9 @@ public final class PosixSerialLink: SerialLink, @unchecked Sendable {
                 return
             }
             do {
-                let opened = try Session.open(path: path, settings: settings, continuation: continuation)
+                let opened = try Session.open(
+                    path: path, settings: settings, writeTimeout: writeTimeoutNanoseconds,
+                    continuation: continuation)
                 session = opened
                 continuation.yield(.opened)
                 opened.start()
@@ -56,7 +70,7 @@ public final class PosixSerialLink: SerialLink, @unchecked Sendable {
     }
 
     public func send(_ data: Data) -> Bool {
-        queue.sync { session?.write(data) ?? false }
+        session?.write(data) ?? false
     }
 }
 
@@ -67,13 +81,13 @@ struct Errno: Error {
 
 private final class Session: @unchecked Sendable {
     static let readChunk = 4096
-    static let writeTimeoutMilliseconds: Int32 = 1000
     static let standardBauds: Set<Int> = [
         50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200, 38400, 57600,
         115200, 230400,
     ]
     // _IO('t', 13) and _IOW('T', 2, speed_t): not imported from the C macros.
     static let exclusiveRequest: UInt = 0x2000_740D
+    static let releaseRequest: UInt = 0x2000_740E
     static let arbitrarySpeedRequest: UInt = 0x8008_5402
 
     // A pty ignores TIOCEXCL, so open ports are also tracked here, by resolved path.
@@ -92,26 +106,31 @@ private final class Session: @unchecked Sendable {
     private let fd: Int32
     private let wake: (read: Int32, write: Int32)
     private let original: termios
+    private let writeTimeout: UInt64
+    private let writeLock = NSLock()
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let finished = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var removalReported = false
+    private var closing = false
     private var watch: (any DispatchSourceFileSystemObject)?
 
     private init(
         path: String, claim: String, fd: Int32, wake: (Int32, Int32), original: termios,
-        continuation: AsyncStream<SerialLinkEvent>.Continuation
+        writeTimeout: UInt64, continuation: AsyncStream<SerialLinkEvent>.Continuation
     ) {
         self.path = path
         self.claim = claim
         self.fd = fd
         self.wake = wake
         self.original = original
+        self.writeTimeout = writeTimeout
         self.continuation = continuation
     }
 
     static func open(
-        path: String, settings: SerialSettings, continuation: AsyncStream<SerialLinkEvent>.Continuation
+        path: String, settings: SerialSettings, writeTimeout: UInt64,
+        continuation: AsyncStream<SerialLinkEvent>.Continuation
     ) throws -> Session {
         let fd = Darwin.open(path, O_RDWR | O_NONBLOCK | O_NOCTTY)
         guard fd >= 0 else { throw Errno() }
@@ -125,19 +144,24 @@ private final class Session: @unchecked Sendable {
             throw Errno(EBUSY)
         }
         var pipeEnds: [Int32] = [0, 0]
+        var original = termios()
+        var haveOriginal = false
         do {
             if ioctl(fd, exclusiveRequest) != 0 { throw Errno() }
-            var original = termios()
             if tcgetattr(fd, &original) != 0 { throw Errno() }
+            haveOriginal = true
             try apply(settings, to: fd, from: original)
             if pipe(&pipeEnds) != 0 { throw Errno() }
             return Session(
                 path: path, claim: claim, fd: fd, wake: (pipeEnds[0], pipeEnds[1]), original: original,
-                continuation: continuation)
+                writeTimeout: writeTimeout, continuation: continuation)
         } catch {
+            let code = (error as? Errno)?.code ?? EIO
+            if haveOriginal { _ = tcsetattr(fd, TCSANOW, &original) }
+            _ = ioctl(fd, releaseRequest)
             Darwin.close(fd)
             claims.release(claim)
-            throw error
+            throw Errno(code)
         }
     }
 
@@ -146,7 +170,9 @@ private final class Session: @unchecked Sendable {
         else { throw Errno(EINVAL) }
         var options = base
         cfmakeraw(&options)
-        options.c_cflag &= ~tcflag_t(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS)
+        options.c_cflag &=
+            ~tcflag_t(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS | CDTR_IFLOW | CDSR_OFLOW | CCAR_OFLOW)
+        options.c_iflag &= ~tcflag_t(IXON | IXOFF | IXANY)
         options.c_cflag |= tcflag_t(CREAD | CLOCAL)
         switch settings.dataBits {
         case 5: options.c_cflag |= tcflag_t(CS5)
@@ -191,12 +217,14 @@ private final class Session: @unchecked Sendable {
     func shutDown() -> Int32? {
         watch?.cancel()
         watch = nil
+        lock.withLock { closing = true }
         var byte: UInt8 = 0
         _ = Darwin.write(wake.write, &byte, 1)
+        writeLock.withLock {}
         finished.wait()
         var restore = original
         _ = tcsetattr(fd, TCSANOW, &restore)
-        _ = ioctl(fd, 0x2000_740E)
+        _ = ioctl(fd, Self.releaseRequest)
         Darwin.close(wake.read)
         Darwin.close(wake.write)
         let failure = Darwin.close(fd) == 0 ? nil : errno
@@ -205,14 +233,25 @@ private final class Session: @unchecked Sendable {
     }
 
     func write(_ data: Data) -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+        if lock.withLock({ closing }) { return false }
+        let deadline = DispatchTime.now().uptimeNanoseconds &+ writeTimeout
         var remaining = data[...]
         while !remaining.isEmpty {
             let count = remaining.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
             if count > 0 {
                 remaining = remaining.dropFirst(count)
             } else if count < 0, errno == EAGAIN || errno == EINTR {
-                var waiting = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-                if poll(&waiting, 1, Self.writeTimeoutMilliseconds) <= 0 { return false }
+                let now = DispatchTime.now().uptimeNanoseconds
+                guard now < deadline else { return false }
+                let milliseconds = Int32(min((deadline - now) / 1_000_000 + 1, 1000))
+                var waiting = [
+                    pollfd(fd: fd, events: Int16(POLLOUT), revents: 0),
+                    pollfd(fd: wake.read, events: Int16(POLLIN), revents: 0),
+                ]
+                if poll(&waiting, 2, milliseconds) < 0, errno != EINTR { return false }
+                if waiting[1].revents != 0 { return false }
             } else {
                 return false
             }
@@ -222,10 +261,10 @@ private final class Session: @unchecked Sendable {
 
     private func reportRemoved() {
         lock.lock()
-        let first = !removalReported
+        defer { lock.unlock() }
+        guard !closing, !removalReported else { return }
         removalReported = true
-        lock.unlock()
-        if first { continuation.yield(.removed) }
+        continuation.yield(.removed)
     }
 
     private func readLoop() {

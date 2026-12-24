@@ -9,17 +9,25 @@ private final class Pty: @unchecked Sendable {
     let master: Int32
     let path: String
 
-    init() throws {
+    private let heldSlave: Int32?
+
+    /// The kernel resets a pty's settings when its slave is first opened, so tests that preset
+    /// attributes keep a slave open the way a real device's settings persist.
+    init(holdingSlave: Bool = false) throws {
         var master: Int32 = -1
         var slave: Int32 = -1
         var name = [CChar](repeating: 0, count: 128)
         try #require(openpty(&master, &slave, &name, nil, nil) == 0)
-        close(slave)
+        heldSlave = holdingSlave ? slave : nil
+        if !holdingSlave { close(slave) }
         self.master = master
         path = String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
-    deinit { closeMaster() }
+    deinit {
+        closeMaster()
+        if let heldSlave { close(heldSlave) }
+    }
 
     private var masterOpen = true
 
@@ -315,7 +323,7 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
 }
 
 @Test func everyFlowControlFlagIsClearedEvenWhenTheDeviceStartedWithThem() async throws {
-    let pty = try Pty()
+    let pty = try Pty(holdingSlave: true)
     pty.setAttributes {
         $0.c_cflag |= tcflag_t(CRTSCTS | CDTR_IFLOW | CDSR_OFLOW | CCAR_OFLOW)
         $0.c_iflag |= tcflag_t(IXON | IXOFF | IXANY)
@@ -333,7 +341,7 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
 }
 
 @Test func aFailureAfterConfigurationRestoresTheOriginalSettingsAndKeepsTheErrno() async throws {
-    let pty = try Pty()
+    let pty = try Pty(holdingSlave: true)
     pty.setAttributes {
         $0.c_cflag |= tcflag_t(CRTSCTS)
         $0.c_iflag |= tcflag_t(IXOFF)
@@ -352,7 +360,8 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
     let after = pty.attributes
     #expect(after.c_cflag == before.c_cflag)
     #expect(after.c_iflag == before.c_iflag)
-    #expect(after.c_lflag == before.c_lflag)
+    // The kernel raises PENDIN itself after any tcsetattr.
+    #expect(after.c_lflag & ~tcflag_t(PENDIN) == before.c_lflag & ~tcflag_t(PENDIN))
     #expect(after.c_oflag == before.c_oflag)
 }
 

@@ -158,7 +158,7 @@ public actor SerialTimerAdapter: TimerAdapter {
         case (.connecting, .removed):
             failOpen(code: ENODEV)
         case (.connecting, .error(let code)):
-            if code == ENOTTY { logErrorOnce(code) } else { failOpen(code: code) }
+            failOpen(code: code)
         case (.connected, .removed):
             drop(reason: "Device removed")
         case (.connected, .error(let code)):

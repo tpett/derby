@@ -55,7 +55,7 @@ public actor RawCapture {
     private func handle(_ event: SerialLinkEvent) {
         switch (state, event) {
         case (.opening, .opened): state = .capturing
-        case (.opening, .error(let code)) where code != ENOTTY:
+        case (.opening, .error(let code)):
             state = .failed(code: code)
             link.close()
         case (.opening, .removed), (.capturing, .removed):

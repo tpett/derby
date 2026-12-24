@@ -3,7 +3,7 @@ import Testing
 
 @testable import DerbyTimer
 
-private func eventually(_ condition: () async -> Bool) async -> Bool {
+func eventually(_ condition: () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(5)
     while Date() < deadline {
         if await condition() { return true }
