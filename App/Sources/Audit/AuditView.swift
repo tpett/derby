@@ -35,7 +35,7 @@ struct AuditView: View {
         .task { await model.load() }
         .toolbar {
             Button("Reload", systemImage: "arrow.clockwise") { Task { await model.load() } }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(AppShortcut.auditReload)
                 .disabled(model.state == .loading)
                 .help(model.state == .loading ? "Loading the audit log" : "Reload the audit log")
         }

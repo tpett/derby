@@ -115,7 +115,7 @@ struct ScheduleSetupCard: View {
             }
             Button(model.buildLabel) { model.build() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("b", modifiers: [.command, .shift])
+                .keyboardShortcut(AppShortcut.scheduleBuild)
                 .disabled(model.buildBlocker != nil)
                 .help(
                     model.buildBlocker

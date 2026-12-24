@@ -1,11 +1,6 @@
 import DerbyCore
 import SwiftUI
 
-enum ProjectorShortcuts {
-    static let openCloseKey: KeyEquivalent = "p"
-    static let openCloseModifiers: EventModifiers = [.option, .command]
-}
-
 enum ProjectorSceneKind: CaseIterable, Identifiable {
     case nowRacing, heatResult, upNext, standings, welcome, podium, designAwards
 

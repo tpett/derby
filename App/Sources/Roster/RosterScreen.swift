@@ -58,7 +58,7 @@ struct RosterScreen: View {
                         ?? "Give every car without a number the lowest unused number, from 1")
             Button("Add racer") { model.newRacer() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .keyboardShortcut(AppShortcut.rosterNew)
                 .disabled(model.busyReason != nil)
                 .help(model.busyReason ?? "Start a blank racer form (Shift-Command-N)")
         }

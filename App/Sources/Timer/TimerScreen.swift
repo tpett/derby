@@ -8,11 +8,13 @@ struct TimerScreen: View {
     @State private var projector: ProjectorPanelModel?
     @State private var lab: TimerLabModel?
     @State private var labRevision = 0
+    let navigation: AppNavigation
 
     init(
-        hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts(),
+        navigation: AppNavigation, hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts(),
         projector: ProjectorPanelModel? = nil
     ) {
+        self.navigation = navigation
         _projector = State(initialValue: projector)
         _model = State(
             initialValue: TimerScreenModel(
@@ -53,6 +55,9 @@ struct TimerScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Timer & Display")
+        .onChange(of: navigation.timerLabRequested, initial: true) {
+            if navigation.consumeTimerLabRequest(), lab == nil { openLab() }
+        }
         .task {
             while !Task.isCancelled {
                 model.refreshLog()
@@ -120,7 +125,7 @@ private struct TimerConnectionCard: View {
             HStack(spacing: 12) {
                 Button("Test connection") { Task { await model.testConnection() } }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
-                    .keyboardShortcut("t", modifiers: [.command])
+                    .keyboardShortcut(AppShortcut.testConnection)
                     .disabled(model.testConnectionDisabledReason != nil)
                     .help(
                         model.testConnectionDisabledReason
@@ -171,8 +176,7 @@ private struct TimerProfileCard: View {
                 .font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             Button("Open Timer Lab") { openLab() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-                .help("Capture, test and edit timer profiles (Shift-Command-L)")
+                .help("Capture, test and edit timer profiles (\(AppShortcut.timerLab.chord.hint) from any screen)")
         }
     }
 }
@@ -188,7 +192,7 @@ private struct TestRunCard: View {
             HStack(spacing: 12) {
                 Button("Test run") { model.beginTestRun() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .keyboardShortcut(AppShortcut.testRun)
                     .disabled(model.testRunDisabledReason != nil)
                     .help(model.testRunDisabledReason ?? "Arm the timer and show raw lane times (Shift-Command-R)")
                 Button("Stop") { model.stopTestRun() }
@@ -198,7 +202,7 @@ private struct TestRunCard: View {
                 if model.canSimulateRun {
                     Button("Simulate run") { Task { await model.simulateRun() } }
                         .buttonStyle(RosterButtonStyle())
-                        .keyboardShortcut("g", modifiers: [.command, .shift])
+                        .keyboardShortcut(AppShortcut.simulateRun)
                         .disabled(model.simulateRunDisabledReason != nil)
                         .help(
                             model.simulateRunDisabledReason
@@ -272,11 +276,11 @@ private struct RawLogCard: View {
             HStack(spacing: 12) {
                 Button("Clear") { model.clearLog() }
                     .buttonStyle(RosterButtonStyle(kind: .onDark))
-                    .keyboardShortcut("k", modifiers: [.command])
+                    .keyboardShortcut(AppShortcut.clearLog)
                     .help("Clear this view. The stored log is kept (Command-K)")
                 Button("Save log") { save() }
                     .buttonStyle(RosterButtonStyle(kind: .onDark))
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .keyboardShortcut(AppShortcut.saveLog)
                     .disabled(model.saveLogDisabledReason != nil)
                     .help(model.saveLogDisabledReason ?? "Save the whole stored log as a text file (Shift-Command-S)")
             }

@@ -40,6 +40,17 @@ enum SidebarScreen: CaseIterable, Identifiable {
 final class AppNavigation {
     var selection: SidebarScreen = .raceControl
     var settingsNotice: String?
+    private(set) var timerLabRequested = false
+
+    func requestTimerLab() {
+        selection = .timerDisplay
+        timerLabRequested = true
+    }
+
+    func consumeTimerLabRequest() -> Bool {
+        defer { timerLabRequested = false }
+        return timerLabRequested
+    }
 
     func openSettings(hasEvent: Bool) {
         guard hasEvent else {

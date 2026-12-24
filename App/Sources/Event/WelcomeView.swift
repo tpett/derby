@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct WelcomeView: View {
-    static let newEventHelp = "Create a new event (\(AppShortcuts.newEventHint))"
+    static let newEventHelp = "Create a new event (\(AppShortcut.newEvent.chord.hint))"
 
     let session: EventSession
 

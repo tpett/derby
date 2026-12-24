@@ -2,6 +2,7 @@ import DerbyEngine
 import SwiftUI
 
 struct TimerHost: View {
+    let navigation: AppNavigation
     let hub: TimerHub?
     var ports: any SerialPortListing = DeviceDirectoryPorts()
     var engine: RaceEngine?
@@ -15,7 +16,7 @@ struct TimerHost: View {
 
     var body: some View {
         if let hub {
-            TimerScreen(hub: hub, ports: ports, projector: panel)
+            TimerScreen(navigation: navigation, hub: hub, ports: ports, projector: panel)
                 .id(Identity(hub: ObjectIdentifier(hub), display: display.map(ObjectIdentifier.init)))
         } else {
             PlaceholderScreen(screen: .timerDisplay)

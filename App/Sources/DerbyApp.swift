@@ -15,13 +15,13 @@ struct DerbyApp: App {
         .handlesExternalEvents(matching: ["management"])
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Event…") { session.isCreatingEvent = true }
-                    .keyboardShortcut(AppShortcuts.newEventKey, modifiers: AppShortcuts.newEventModifiers)
-                Button("Open Event…") { session.chooseAndOpenEvent() }
-                    .keyboardShortcut("o")
-                Button("Restore From Backup…") { session.isRestoringBackup = true }
-                    .keyboardShortcut("r", modifiers: [.command, .option])
-                Menu("Open Recent") {
+                Button(AppShortcut.newEvent.menuTitle ?? "") { session.isCreatingEvent = true }
+                    .keyboardShortcut(AppShortcut.newEvent)
+                Button(AppShortcut.openEvent.menuTitle ?? "") { session.chooseAndOpenEvent() }
+                    .keyboardShortcut(AppShortcut.openEvent)
+                Button(AppShortcut.restoreBackup.menuTitle ?? "") { session.isRestoringBackup = true }
+                    .keyboardShortcut(AppShortcut.restoreBackup)
+                Menu(MenuPaths.openRecentTitle) {
                     ForEach(session.recents.urls, id: \.path) { url in
                         Button(url.deletingPathExtension().lastPathComponent) {
                             session.requestOpen(url)
@@ -33,8 +33,8 @@ struct DerbyApp: App {
                 .disabled(session.recents.urls.isEmpty)
             }
             CommandGroup(after: .newItem) {
-                Button("Back Up Now") { session.backUpNow() }
-                    .keyboardShortcut(AppShortcuts.backUpNowKey, modifiers: AppShortcuts.backUpNowModifiers)
+                Button(AppShortcut.backUpNow.menuTitle ?? "") { session.backUpNow() }
+                    .keyboardShortcut(AppShortcut.backUpNow)
                     .disabled(session.backUpNowBlocker != nil)
             }
             CommandGroup(replacing: .printItem) {
@@ -55,18 +55,12 @@ struct DerbyApp: App {
                     case .unavailable: break
                     }
                 }
-                .keyboardShortcut("p")
+                .keyboardShortcut(AppShortcut.print)
                 .help(PrintCommand.helpText(for: command) ?? "")
                 .disabled({ if case .unavailable = command { true } else { false } }())
             }
             ShellCommands(navigation: navigation, session: session)
             ProjectorCommands(host: projector, session: session)
-            CommandMenu("Go") {
-                ForEach(SidebarScreen.allCases) { screen in
-                    Button(screen.title) { navigation.selection = screen }
-                        .keyboardShortcut(screen.shortcutKey, modifiers: [.option, .command])
-                }
-            }
         }
         Window("Derby Help", id: HelpView.windowID) { HelpView() }
     }

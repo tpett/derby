@@ -75,7 +75,8 @@ struct ManagementView: View {
                     ScheduleHost(engine: session.engine)
                 } else if navigation.selection == .timerDisplay {
                     TimerHost(
-                        hub: session.timerHub, ports: session.serialPorts, engine: session.engine,
+                        navigation: navigation, hub: session.timerHub, ports: session.serialPorts,
+                        engine: session.engine,
                         display: session.display, projector: projector)
                 } else {
                     PlaceholderScreen(screen: navigation.selection)
