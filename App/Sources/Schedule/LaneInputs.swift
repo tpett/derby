@@ -27,13 +27,18 @@ struct LaneInputs: Equatable {
     }
 
     /// A withdrawn car already in the heat being edited keeps its lane, so `keeping` lets it through.
-    static func resolve(_ texts: [String], roster: [Entry], keeping: Set<EntryID> = []) -> LaneInputs {
+    static func resolve(
+        _ texts: [String], roster: [Entry], keeping: Set<EntryID> = [],
+        fixed: [Int: EntryID] = [:]
+    ) -> LaneInputs {
         var byNumber: [Int: Entry] = [:]
         for entry in roster where !entry.isRemoved {
             if let number = entry.carNumber { byNumber[number] = entry }
         }
-        var placed = Set<EntryID>()
-        let slots = texts.map { raw -> LaneSlot in
+        var placed = Set(fixed.values)
+        let names = Dictionary(roster.map { ($0.id, $0.racerName) }, uniquingKeysWith: { first, _ in first })
+        let slots = texts.enumerated().map { lane, raw -> LaneSlot in
+            if let id = fixed[lane] { return .car(id, name: names[id] ?? "") }
             var text = raw.trimmingCharacters(in: .whitespaces)
             if text.hasPrefix("#") { text.removeFirst() }
             if text.isEmpty { return .empty }

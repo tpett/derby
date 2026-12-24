@@ -21,14 +21,34 @@ final class ScheduleModel {
     private(set) var editingHeat: Int?
     private var oneOffTexts: [String] = []
     private var editTexts: [String] = []
+    private var editTouched = Set<Int>()
+    private var editOriginal: [EntryID?] = []
     private var pending: LaneEditProposal?
 
     init(engine: RaceEngine) { self.engine = engine }
 
     private var snapshot: EngineSnapshot { engine.snapshot }
-    private var preview: SchedulePreview? { try? engine.previewSchedule() }
+    @ObservationIgnored private(set) var previewComputations = 0
+    @ObservationIgnored private var cachedPreview: (key: PreviewKey, value: SchedulePreview?)?
+
+    private struct PreviewKey: Equatable {
+        var roster: [Entry]
+        var levels: [Level]
+        var settings: Settings
+    }
+
+    private var preview: SchedulePreview? {
+        let key = PreviewKey(
+            roster: snapshot.roster, levels: snapshot.levels, settings: snapshot.settings)
+        if let cachedPreview, cachedPreview.key == key { return cachedPreview.value }
+        previewComputations += 1
+        let value = try? engine.previewSchedule()
+        cachedPreview = (key, value)
+        return value
+    }
 
     var laneCount: Int { snapshot.settings.laneCount }
+    var laneHeadings: [String] { (1...max(laneCount, 1)).map { "Lane \($0)" } }
     var grouping: Grouping { snapshot.settings.grouping }
     var totalHeats: Int { preview?.totalHeats ?? 0 }
 
@@ -90,7 +110,6 @@ final class ScheduleModel {
         }
     }
 
-    /// Levels with no heats are skipped: a move always changes what the table shows.
     func moveBlocker(_ id: LevelID, _ move: LevelMove) -> String? {
         let shown = sections.compactMap(\.levelID)
         guard let index = shown.firstIndex(of: id) else { return "That level has no heats." }
@@ -105,22 +124,10 @@ final class ScheduleModel {
             message = Message(text: blocker, isError: true)
             return
         }
-        let shown = sections.compactMap(\.levelID)
-        let neighbour = shown[shown.firstIndex(of: id)! + (move == .up ? -1 : 1)]
         run {
-            for _ in snapshot.levels {
-                try engine.moveLevel(id, move)
-                if precedes(id, neighbour) == (move == .up) { break }
-            }
+            try engine.moveLevel(id, direction: move)
             return nil
         }
-    }
-
-    private func precedes(_ a: LevelID, _ b: LevelID) -> Bool {
-        let order = Dictionary(
-            snapshot.levels.compactMap { level in level.id.map { ($0, level.sortOrder) } },
-            uniquingKeysWith: { first, _ in first })
-        return (order[a] ?? Int.max) < (order[b] ?? Int.max)
     }
 
     var oneOffInputs: LaneInputs {
@@ -180,12 +187,18 @@ final class ScheduleModel {
         }
     }
 
+    func editPlaceholder(_ lane: Int) -> String {
+        editOriginal.indices.contains(lane) && editOriginal[lane] != nil && !editTouched.contains(lane)
+            ? "No number" : "#"
+    }
+
     func editText(_ lane: Int) -> String { editTexts.indices.contains(lane) ? editTexts[lane] : "" }
 
     func setEditText(lane: Int, text: String) {
         guard editingHeat != nil else { return }
         editTexts = padded(editTexts, to: max(editTexts.count, lane + 1))
         editTexts[lane] = text
+        editTouched.insert(lane)
         pending = nil
     }
 
@@ -202,6 +215,8 @@ final class ScheduleModel {
             snapshot.roster.compactMap { entry in entry.carNumber.map { (entry.id, $0) } },
             uniquingKeysWith: { first, _ in first })
         editTexts = heat.lanes.map { lane in lane.flatMap { numbers[$0] }.map(String.init) ?? "" }
+        editOriginal = heat.lanes
+        editTouched = []
         editingHeat = heatID
         pending = nil
         message = nil
@@ -278,12 +293,22 @@ final class ScheduleModel {
         else { return nil }
         return LaneInputs.resolve(
             padded(editTexts, to: heat.lanes.count), roster: snapshot.roster,
-            keeping: Set(heat.lanes.compactMap { $0 }))
+            keeping: Set(heat.lanes.compactMap { $0 }), fixed: untouchedLanes(of: heat))
+    }
+
+    private func untouchedLanes(of heat: ScheduledHeat) -> [Int: EntryID] {
+        var fixed: [Int: EntryID] = [:]
+        for (lane, id) in heat.lanes.enumerated() where !editTouched.contains(lane) {
+            if let id { fixed[lane] = id }
+        }
+        return fixed
     }
 
     private func closeEdit() {
         editingHeat = nil
         editTexts = []
+        editTouched = []
+        editOriginal = []
         pending = nil
     }
 

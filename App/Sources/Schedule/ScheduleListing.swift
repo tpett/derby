@@ -20,7 +20,6 @@ struct ScheduleRow: Identifiable, Equatable {
 struct ScheduleSection: Identifiable, Equatable {
     var id: String
     var title: String
-    /// Set for a per-level heading, which is the only kind that can be reordered.
     var levelID: LevelID?
     var rows: [ScheduleRow]
     var run: Int

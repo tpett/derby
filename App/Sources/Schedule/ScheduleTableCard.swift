@@ -2,6 +2,12 @@ import DerbyCore
 import DerbyEngine
 import SwiftUI
 
+enum ScheduleColumns {
+    static let sequence: CGFloat = 48
+    static let status: CGFloat = 130
+    static let actions: CGFloat = 330
+}
+
 struct ScheduleTableCard: View {
     @Bindable var model: ScheduleModel
 
@@ -42,6 +48,7 @@ struct ScheduleSectionView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
+            if !section.rows.isEmpty { headings(for: section) }
             ForEach(section.rows) { row in
                 ScheduleRowView(model: model, row: row) { deleting = row }
                 Divider()
@@ -57,6 +64,22 @@ struct ScheduleSectionView: View {
         } message: { _ in
             Text("The heat is voided and leaves the run order. Use this for a heat made by mistake.")
         }
+    }
+
+    private func headings(for section: ScheduleSection) -> some View {
+        let lanes = section.rows.map(\.cells.count).max() ?? 0
+        let titles = (1...max(lanes, model.laneCount, 1)).map { "Lane \($0)" }
+        return HStack(spacing: 12) {
+            Text("Heat").frame(width: ScheduleColumns.sequence, alignment: .leading)
+            ForEach(titles, id: \.self) { title in
+                Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text("Status").frame(width: ScheduleColumns.status, alignment: .trailing)
+            Color.clear.frame(width: ScheduleColumns.actions, height: 1)
+        }
+        .font(.system(size: 13, weight: .bold))
+        .foregroundStyle(Theme.color(.inkMuted))
+        .accessibilityHidden(true)
     }
 
     private func moveButton(_ level: LevelID, _ move: LevelMove, symbol: String, label: String)
@@ -85,7 +108,7 @@ struct ScheduleRowView: View {
             HStack(spacing: 12) {
                 Text("\(row.sequence)")
                     .font(CondensedFont.font(size: 28, weight: 800))
-                    .frame(width: 48, alignment: .leading)
+                    .frame(width: ScheduleColumns.sequence, alignment: .leading)
                 if model.editingHeat == row.id {
                     editFields
                 } else {
@@ -101,7 +124,7 @@ struct ScheduleRowView: View {
                     }
                 }
                 status
-                actions
+                actions.frame(width: ScheduleColumns.actions, alignment: .trailing)
             }
             .opacity(row.status == .voided ? 0.5 : 1)
             if model.editingHeat == row.id { editFooter }
@@ -122,7 +145,7 @@ struct ScheduleRowView: View {
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
-        .frame(width: 130, alignment: .trailing)
+        .frame(width: ScheduleColumns.status, alignment: .trailing)
     }
 
     private var statusText: String {
@@ -157,7 +180,7 @@ struct ScheduleRowView: View {
     @ViewBuilder private var editFields: some View {
         ForEach(Array(row.cells.indices), id: \.self) { lane in
             TextField(
-                "#",
+                model.editPlaceholder(lane),
                 text: Binding(
                     get: { model.editText(lane) }, set: { model.setEditText(lane: lane, text: $0) })
             )
