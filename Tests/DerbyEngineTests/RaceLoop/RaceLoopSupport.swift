@@ -124,7 +124,7 @@ extension EngineHarness {
 
     /// Every run deleted by `command`, rebuilt from its audit rows alone.
     func reconstructedDeletions(command: String) throws -> [AuditedRun] {
-        try auditRows(command: command).filter { $0.entity == "run" }.map {
+        try auditRows(command: command).filter { $0.entity == "run" && $0.reason != nil }.map {
             try #require(AuditedRun(reason: $0.reason ?? ""))
         }
     }

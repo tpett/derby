@@ -24,7 +24,7 @@ struct EngineRaceLoopStaleArmTests {
             await rig.timer.waitForCall(.reset)
             try rig.engine.unstage(heat: heat.id)
             let other = try rig.h.addEntry(number: 777)
-            try rig.h.store.database.write {
+            try await rig.h.store.database.write {
                 try $0.execute(
                     sql: "UPDATE heat_lane SET entry_id = ? WHERE heat_id = ? AND lane = 1",
                     arguments: [other, heat.id])
