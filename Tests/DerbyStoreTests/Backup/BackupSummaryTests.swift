@@ -47,7 +47,8 @@ struct BackupSummaryTests {
 
     @Test func summariesOfAMissingDestinationAreEmpty() throws {
         try withTemporaryFolder { root in
-            #expect(try BackupDestination(folder: root.appendingPathComponent("Nope")).summaries().isEmpty)
+            let summaries = try BackupDestination(folder: root.appendingPathComponent("Nope")).summaries()
+            #expect(summaries.isEmpty)
         }
     }
 

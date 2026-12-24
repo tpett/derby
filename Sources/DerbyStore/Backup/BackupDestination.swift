@@ -11,6 +11,8 @@ public enum BackupError: Error, Equatable {
     case missingAsset(path: String)
     case assetMismatch(String)
     case destinationBusy(URL)
+    case newerSchema(Timestamp)
+    case corruptSnapshot(Timestamp)
 }
 
 extension BackupError: LocalizedError {
@@ -28,6 +30,8 @@ extension BackupError: LocalizedError {
         case .assetMismatch(let name):
             "The backed-up copy of \(name) differs from the original, so it was not overwritten."
         case .destinationBusy(let url): "Another backup to \(url.path) is already running."
+        case .newerSchema: "This backup was made by a newer version of Derby."
+        case .corruptSnapshot: "This backup's database cannot be read."
         }
     }
 
@@ -36,6 +40,8 @@ extension BackupError: LocalizedError {
         case .missingAsset:
             "Put the file back in the event folder, or remove its photo record, then back up again."
         case .destinationBusy: "Wait for the other backup to finish and try again."
+        case .newerSchema: "Update Derby, or restore an older backup."
+        case .corruptSnapshot: "Restore a different backup; this one is damaged."
         default: nil
         }
     }
@@ -213,7 +219,8 @@ public struct BackupSnapshot: Hashable, Sendable {
         guard !fm.fileExists(atPath: target.path) else {
             throw BackupError.restoreTargetExists(target)
         }
-        let database = folder.appendingPathComponent(EventStore.databaseFileName)
+        try requireRestorableDatabase()
+        let database = databaseFile
         let references = try BackupAssets.references(inSnapshotAt: database)
         let photos = try references.photos.map {
             try BackupAssets.validatedSource(named: $0, in: destination.photosFolder)
