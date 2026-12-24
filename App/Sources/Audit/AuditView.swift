@@ -47,7 +47,7 @@ private struct AuditGroupRow: View {
     let group: AuditGroup
 
     var body: some View {
-        DisclosureGroup {
+        TargetDisclosure(title: "\(group.summary), \(group.timestamp)") {
             ForEach(group.rows.indices, id: \.self) { index in
                 let row = group.rows[index]
                 VStack(alignment: .leading, spacing: 2) {

@@ -38,15 +38,28 @@ enum SnapshotRenderer {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     }
 
-    /// Every native AppKit control the view puts on screen, with the frame it is laid out at.
+    /// Every native AppKit control the view puts on screen, with the frame it is laid out at, once the set stops changing
+    /// (views that load their content asynchronously fill in late).
     static func nativeControls<V: View>(in view: V, size: CGSize) async -> [NativeControl] {
         let (host, window) = await hosted(view, size: size)
         defer { window.orderOut(nil) }
-        return NativeControl.collect(in: host)
+        var previous = NativeControl.collect(in: host)
+        for _ in 0..<100 {
+            try? await Task.sleep(for: .milliseconds(30))
+            await settle(host)
+            let current = NativeControl.collect(in: host)
+            if current.map(\.description) == previous.map(\.description) { return current }
+            previous = current
+        }
+        return previous
     }
 
     private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        // SwiftUI builds its accessibility elements only once the process reports an assistive client.
+        for name in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
+            NSApp.accessibilitySetOverrideValue(true, forAttribute: NSAccessibility.Attribute(rawValue: name))
+        }
+        let host = NSHostingView(rootView: view.appDefaultFont().frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
@@ -142,6 +155,7 @@ struct NativeControl: CustomStringConvertible {
     var kind: String
     var label: String
     var frame: CGRect
+    var screenFrame: CGRect
 
     var description: String { "\(kind) \"\(label)\" \(Int(frame.width))x\(Int(frame.height))" }
 
@@ -168,16 +182,67 @@ struct NativeControl: CustomStringConvertible {
                         kind: String(describing: type(of: control)), label: label,
                         frame: CGRect(
                             origin: control.frame.origin,
-                            size: CGSize(width: control.frame.width, height: targetHeight(control)))))
+                            size: CGSize(width: control.frame.width, height: targetHeight(control))),
+                        screenFrame: control.window?.convertToScreen(control.convert(control.bounds, to: nil))
+                            ?? .zero))
             }
             view.subviews.forEach(visit)
         }
         visit(root)
-        return found
+        return found + hostedRegions(in: root, excluding: found)
+    }
+
+    private static let interactiveRoles: Set<String> = [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField",
+        "AXTextArea", "AXComboBox", "AXSlider", "AXIncrementor", "AXDisclosureTriangle",
+    ]
+
+    /// SwiftUI draws plain-style buttons, disclosures and editors without an NSControl; their accessibility
+    /// elements carry the hit frames (zero-area ones are not on screen).
+    /// The page-up and page-down areas of a system scroll bar are AXButtons whose size follows the scroll position, so scroll bars are skipped.
+    /// Table rows are not children of the table's accessibility element, so each row view and its subviews are visited, creating the rows that scrolling would. Elements standing in for an NSControl already collected are skipped.
+    @MainActor
+    private static func hostedRegions(in root: NSView, excluding native: [NativeControl]) -> [NativeControl] {
+        func read(_ element: NSObject, _ key: String) -> Any? {
+            element.responds(to: NSSelectorFromString(key)) ? element.value(forKey: key) : nil
+        }
+        let covered = native.map(\.screenFrame)
+        var found: [NativeControl] = []
+        func visit(_ element: NSObject) {
+            let role = read(element, "accessibilityRole") as? String
+            if role == "AXScrollBar" { return }
+            if let role, interactiveRoles.contains(role),
+                let frame = (read(element, "accessibilityFrame") as? NSValue)?.rectValue,
+                frame.width > 0, frame.height > 0,
+                !covered.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) })
+            {
+                let label = read(element, "accessibilityLabel") as? String ?? ""
+                found.append(NativeControl(kind: role, label: label, frame: frame, screenFrame: frame))
+            }
+            for child in read(element, "accessibilityChildren") as? [NSObject] ?? [] { visit(child) }
+        }
+        visit(root)
+        for table in tables(in: root) {
+            for row in 0..<table.numberOfRows {
+                guard let rowView = table.rowView(atRow: row, makeIfNecessary: true) else { continue }
+                func visitViews(_ view: NSView) {
+                    visit(view)
+                    view.subviews.forEach(visitViews)
+                }
+                visitViews(rowView)
+            }
+        }
+        var seen = Set<String>()
+        return found.filter { seen.insert("\($0.kind) \($0.frame)").inserted }
+    }
+
+    private static func tables(in view: NSView) -> [NSTableView] {
+        (view as? NSTableView).map { [$0] } ?? view.subviews.flatMap(tables)
     }
 
     @MainActor
     private static func isInteractive(_ control: NSControl) -> Bool {
+        if control is NSScroller || control is NSTableView { return false }
         if let field = control as? NSTextField { return field.isEditable }
         return true
     }

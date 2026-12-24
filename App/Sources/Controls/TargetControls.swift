@@ -1,13 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Shared management controls whose whole hit target is at least 44 pt tall.
-/// The native menu, picker and checkbox ignore a sized label and stay about 24 pt, so
-/// these draw their own chrome; `script/check-controls` keeps raw ones out of the rest of the app.
 enum TargetControl {
     static let minHeight: CGFloat = 44
 }
 
+// Native menus, pickers and checkboxes ignore a sized label and stay about 24 pt tall,
+// so the Target* controls draw their own chrome.
 struct TargetMenu<Content: View, Label: View>: View {
     var isSelected = false
     @ViewBuilder var content: Content
@@ -147,6 +146,44 @@ struct TargetToggleStyle: ToggleStyle {
     }
 }
 
+struct TargetDisclosure<Label: View, Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @ViewBuilder var label: Label
+    @State private var expanded = false
+    private var symbol: String { expanded ? "chevron.down" : "chevron.right" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                        .frame(width: 14)
+                        .accessibilityHidden(true)
+                    label
+                }
+            }
+            .buttonStyle(TargetRowButtonStyle())
+            .accessibilityLabel(title)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded {
+                content.padding(.leading, 22)
+            }
+        }
+    }
+}
+
+struct TargetRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minHeight: TargetControl.minHeight)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 struct TargetLinkButtonStyle: ButtonStyle {
     var destructive = false
     @Environment(\.isEnabled) private var isEnabled
@@ -165,8 +202,8 @@ struct TargetLinkButtonStyle: ButtonStyle {
     }
 }
 
-/// A native text field is only as tall as its text, so clicks in the padding around it would miss.
-/// Placed behind a padded field, this hands those clicks to the field.
+// A native text field is only as tall as its text; behind a padded field this hands clicks
+// in the padding to the field.
 struct TextFieldHitArea: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { HitView() }
     func updateNSView(_ view: NSView, context: Context) {}
@@ -176,7 +213,7 @@ struct TextFieldHitArea: NSViewRepresentable {
             guard let window, let field = field(in: window.contentView) else {
                 return super.mouseDown(with: event)
             }
-            window.makeFirstResponder(field)
+            if field.currentEditor() == nil { window.makeFirstResponder(field) }
         }
 
         func field(in view: NSView?) -> NSTextField? {

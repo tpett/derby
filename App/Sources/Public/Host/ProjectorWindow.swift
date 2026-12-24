@@ -168,7 +168,7 @@ extension ProjectorHost {
             environment: SystemDisplayEnvironment(), store: ProjectorDisplayStore(),
             sleep: ActivitySleepBlocker(), driver: driver)
         driver.makeContent = { [unowned host] in
-            ProjectorHostingView(rootView: PublicWindowRoot(host: host, session: session))
+            ProjectorHostingView(rootView: PublicWindowRoot(host: host, session: session).appDefaultFont())
         }
         driver.onClosedByUser = { [weak host] in host?.windowClosedByUser() }
         driver.onEscape = { [weak host] in host?.close() }

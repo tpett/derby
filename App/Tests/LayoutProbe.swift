@@ -26,4 +26,15 @@ enum LayoutProbe {
         let host = NSHostingView(rootView: view.frame(width: width))
         return host.fittingSize.height
     }
+
+    static func fittingWidth<V: View>(of view: V) -> CGFloat {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 200), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.orderOut(nil) }
+        return host.fittingSize.width
+    }
 }

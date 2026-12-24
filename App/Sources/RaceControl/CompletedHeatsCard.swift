@@ -57,7 +57,8 @@ private struct CompletedRow: View {
     }
 
     private func heading(expanded: Bool) -> some View {
-        Button {
+        let busy = model.editingHeat == row.id || model.swapHeat == row.id
+        return Button {
             model.toggleExpanded(heat: row.id)
         } label: {
             HStack(spacing: 8) {
@@ -73,14 +74,13 @@ private struct CompletedRow: View {
                         .lineLimit(1)
                 }
             }
-            .frame(minHeight: TargetControl.minHeight)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TargetRowButtonStyle())
+        .disabled(busy)
         .accessibilityLabel(row.title)
-        .accessibilityValue(expanded ? "Lanes shown" : row.summary)
-        .accessibilityHint(expanded ? "Hides the lanes" : "Shows each lane's car, time and place")
-        .help(expanded ? "Hide the lanes" : row.summary)
+        .accessibilityValue(row.disclosureValue(expanded: expanded))
+        .accessibilityHint(row.disclosureHint(expanded: expanded, busy: busy) ?? "")
+        .help(busy ? "Finish or cancel the change to hide the lanes" : expanded ? "Hide the lanes" : row.summary)
     }
 
     private var editControls: some View {

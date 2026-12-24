@@ -18,7 +18,7 @@ struct RestoreBackupView: View {
             backupList
             if let error = model.error {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(error.summary).font(.headline)
+                    Text(error.summary).font(Theme.font(size: 13, weight: .bold))
                     Text(error.remediation)
                 }
                 .padding(12)
@@ -96,7 +96,7 @@ struct RestoreBackupView: View {
 
     private var targetFields: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Restore as").font(.headline)
+            Text("Restore as").font(Theme.font(size: 13, weight: .bold))
             TextField("Event name", text: $model.name)
                 .font(Theme.font(size: 17))
                 .rosterField()
@@ -128,7 +128,7 @@ struct RestoreBackupView: View {
             }
             if let reason = model.disabledReason {
                 Text(reason)
-                    .font(.caption)
+                    .font(Theme.font(size: 12))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
@@ -143,7 +143,7 @@ private struct RestoreRowView: View {
             VStack(alignment: .leading) {
                 Text(row.title)
                 if let problem = row.problem {
-                    Text(problem).font(.caption).foregroundStyle(Theme.color(.chipAttentionText))
+                    Text(problem).font(Theme.font(size: 12)).foregroundStyle(Theme.color(.chipAttentionText))
                 }
             }
             Spacer()

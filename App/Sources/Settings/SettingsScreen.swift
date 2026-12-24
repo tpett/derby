@@ -92,7 +92,7 @@ struct ScoringConfirmation: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Change scoring after racing started?")
-                .font(.title2.weight(.bold))
+                .font(Theme.font(size: 17, weight: .bold))
             Text("Standings will change. These settings are affected:")
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(model.pendingLines, id: \.self) { Text($0) }

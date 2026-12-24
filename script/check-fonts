@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
-# Fonts: app text uses Theme.font (Open Sans); only SF Symbol sizing and Theme.monoFont may use .system(size:).
+# Fonts: app text uses Theme.font (Open Sans); only SF Symbol sizing and Theme.monoFont may use .system(size:),
+# and no text takes a semantic style such as .headline or .caption.
 # Run from the repo root (or pass a root dir as $1).
 set -euo pipefail
+lib=$(cd "$(dirname "$0")/lib" && pwd)
 cd "${1:-$(dirname "$0")/..}"
 [ -d App/Sources ] || exit 0
 hits=$(grep -rnE --include='*.swift' '\.system\(size:' App/Sources | grep -vE 'systemName|^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Theme\.swift:[0-9]+:.*design: \.monospaced' || true)
 if [ -n "$hits" ]; then
     echo "system font in app text (use Theme.font; allowed on lines with systemName and in Theme.monoFont):" >&2
     echo "$hits" >&2
+    exit 1
+fi
+sem='largeTitle|title3|title2|title|headline|subheadline|body|callout|footnote|caption2|caption'
+semantic=$(find App/Sources -name '*.swift' -print0 | xargs -0 perl "$lib/swiftscan.pl" \
+    "(?:\\.font\\(\\s*(?:Font\\s*)?|\\bFont\\s*|\\.system\\(\\s*)\\.\\s*(?:$sem)\\b" || true)
+if [ -n "$semantic" ]; then
+    echo "semantic font style in app text (use Theme.font with an explicit size):" >&2
+    echo "$semantic" >&2
     exit 1
 fi
