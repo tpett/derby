@@ -45,6 +45,8 @@ struct ManagementView: View {
         } detail: {
             if navigation.selection == .settings {
                 SettingsHost(engine: session.engine)
+            } else if navigation.selection == .roster {
+                RosterHost(engine: session.engine)
             } else {
                 PlaceholderScreen(screen: navigation.selection)
             }

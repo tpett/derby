@@ -1,0 +1,74 @@
+import DerbyEngine
+import SwiftUI
+
+struct RosterScreen: View {
+    @State private var model: RosterModel
+
+    init(engine: RaceEngine) {
+        _model = State(initialValue: RosterModel(engine: engine))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                RosterTilesView(tiles: model.tiles)
+                RosterFormView(model: model)
+                RosterListView(model: model)
+            }
+            .padding(.horizontal, 40)
+            .padding(.vertical, 32)
+        }
+        .background(Theme.color(.paper))
+        .foregroundStyle(Theme.color(.ink))
+        .navigationTitle("Roster & Check-in")
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("ROSTER & CHECK-IN")
+                .font(CondensedFont.font(size: 48, weight: 800))
+            Spacer()
+            Button("Assign numbers") { model.assignNumbers() }
+                .buttonStyle(RosterButtonStyle())
+                .disabled(model.assignNumbersBlocker != nil)
+                .help(
+                    model.assignNumbersBlocker
+                        ?? "Give every car without a number the lowest unused number, from 1")
+            Button("Add racer") { model.newRacer() }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .help("Start a blank racer form (Shift-Command-N)")
+        }
+    }
+}
+
+struct RosterTilesView: View {
+    let tiles: RosterTiles
+
+    var body: some View {
+        HStack(spacing: 16) {
+            tile("Registered", tiles.registered)
+            tile("Checked in", tiles.checkedIn)
+            tile("Passed weigh-in", tiles.passedWeighIn)
+            tile("Still to arrive", tiles.stillToArrive)
+        }
+    }
+
+    private func tile(_ title: String, _ value: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(.inkMuted))
+            Text("\(value)")
+                .font(CondensedFont.font(size: 48, weight: 800))
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.color(.card), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.color(.cardLine)))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title): \(value)")
+    }
+}

@@ -1,0 +1,275 @@
+import AppKit
+import DerbyCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct RosterFormView: View {
+    @Bindable var model: RosterModel
+    @FocusState private var focus: RosterModel.Focus?
+    @State private var confirmsRemoval = false
+    @State private var removalReason = ""
+
+    var body: some View {
+        RosterCard {
+            HStack(alignment: .top, spacing: 24) {
+                RosterPhotoView(model: model)
+                    .frame(width: 220)
+                fields
+            }
+            if let message = model.message {
+                Text(message.text)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
+            }
+        }
+        .onChange(of: model.focusRequest) { _, request in
+            guard let request else { return }
+            focus = request
+            model.focusRequest = nil
+        }
+        .alert("Remove this racer?", isPresented: $confirmsRemoval) {
+            TextField("Reason (optional)", text: $removalReason)
+            Button("Remove", role: .destructive) {
+                model.remove(reason: removalReason)
+                removalReason = ""
+            }
+            Button("Cancel", role: .cancel) { removalReason = "" }
+        } message: {
+            Text("The car leaves the rankings. Its runs and heat lanes are kept.")
+        }
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(model.hasLoadedCar ? "EDIT RACER" : "ADD RACER")
+                    .font(CondensedFont.font(size: 28, weight: 700))
+                Spacer()
+                Text("Editable any time, including during racing")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.color(.inkMuted))
+            }
+            HStack(alignment: .top, spacing: 14) {
+                numberField.frame(width: 140)
+                nameField("Racer name", text: $model.draft.racerName, focus: .name)
+                nameField("Car name", text: $model.draft.carName, focus: .carName)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                levelPicker
+                classPicker
+                bodyPicker
+                weightField.frame(width: 130)
+                inspectionPicker
+            }
+            if model.draftChip == .overLimit {
+                HStack(spacing: 8) {
+                    StatusChipView(chip: .overLimit)
+                    Text("Over the weight limit. Saving is still allowed.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.color(.inkMuted))
+                }
+            }
+            moveToOpen
+            Text(
+                "Leave the car number blank to register the car now and use Assign numbers later. Duplicates are refused."
+            )
+            .font(.system(size: 14))
+            .foregroundStyle(Theme.color(.inkMuted))
+            actions
+        }
+    }
+
+    private var numberField: some View {
+        RosterFieldLabel(label: "Car number") {
+            TextField("Unassigned", text: $model.draft.carNumber)
+                .font(CondensedFont.font(size: 26, weight: 800))
+                .rosterField(invalid: model.draft.number == .invalid)
+                .focused($focus, equals: .number)
+                .onSubmit {
+                    model.submitCarNumber()
+                    focus = model.draft.entryID == nil ? .name : .weight
+                }
+                .help("Type a car number and press Return to load that racer")
+                .accessibilityLabel("Car number")
+        }
+    }
+
+    private func nameField(
+        _ label: String, text: Binding<String>, focus field: RosterModel.Focus
+    ) -> some View {
+        RosterFieldLabel(label: label) {
+            TextField("", text: text)
+                .font(.system(size: 17))
+                .rosterField()
+                .focused($focus, equals: field)
+                .help(label)
+                .accessibilityLabel(label)
+        }
+    }
+
+    private var weightField: some View {
+        RosterFieldLabel(label: "Weight (oz)") {
+            TextField("", text: $model.draft.weight)
+                .font(.system(size: 17))
+                .rosterField(invalid: model.draft.problem == .invalidWeight)
+                .focused($focus, equals: .weight)
+                .help("Weight in ounces, such as 4.96. Over the limit still saves.")
+                .accessibilityLabel("Weight in ounces")
+        }
+    }
+
+    private var levelPicker: some View {
+        RosterFieldLabel(label: "Program level") {
+            Picker("Program level", selection: $model.draft.levelID) {
+                if model.draft.racerClass == .open { Text("None").tag(LevelID?.none) }
+                ForEach(model.levelChoices, id: \.id) { level in
+                    Text(level.name).tag(level.id)
+                }
+            }
+            .labelsHidden()
+            .frame(minHeight: RosterLayout.fieldHeight)
+            .help("Required for Official cars, optional for Open")
+        }
+    }
+
+    private var classPicker: some View {
+        RosterFieldLabel(label: "Class") {
+            Picker("Class", selection: $model.draft.racerClass) {
+                ForEach(model.classChoices, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .frame(minHeight: RosterLayout.fieldHeight)
+            .help("Official or Open class")
+        }
+    }
+
+    private var bodyPicker: some View {
+        RosterFieldLabel(label: "Body type") {
+            Picker("Body type", selection: $model.draft.bodyType) {
+                ForEach(BodyType.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .frame(minHeight: RosterLayout.fieldHeight)
+            .help("Wood block or 3D-printed / CNC")
+        }
+    }
+
+    private var inspectionPicker: some View {
+        RosterFieldLabel(label: "Inspection") {
+            Picker("Inspection", selection: $model.draft.inspection) {
+                ForEach(Inspection.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .frame(minHeight: RosterLayout.fieldHeight)
+            .help("Inspection result")
+        }
+    }
+
+    @ViewBuilder private var moveToOpen: some View {
+        if let offer = model.moveToOpenOffer {
+            HStack {
+                Button("Move to Open class") { Task { await model.moveToOpen() } }
+                    .buttonStyle(RosterButtonStyle())
+                    .disabled(offer != .available)
+                    .help(
+                        offer == .available
+                            ? "Save this car and move it to the Open class, keeping its level"
+                            : unavailableReason(offer))
+                Text("This car failed inspection.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.color(.inkMuted))
+            }
+        }
+    }
+
+    private func unavailableReason(_ offer: RosterModel.MoveToOpenOffer) -> String {
+        if case .unavailable(let reason) = offer { return reason }
+        return ""
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            Button("Save racer") { Task { await model.save() } }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(model.saveBlocker != nil)
+                .help(model.saveBlocker ?? "Save the racer and mark the car present (Command-S)")
+            if model.isLoadedCarWithdrawn {
+                Button("Reinstate racer") { model.reinstate() }
+                    .buttonStyle(RosterButtonStyle())
+                    .help("Put the withdrawn car back in the race")
+            } else {
+                Button("Withdraw racer") { model.withdraw() }
+                    .buttonStyle(RosterButtonStyle(kind: .destructive))
+                    .disabled(!model.canWithdraw)
+                    .help(
+                        model.canWithdraw
+                            ? "Withdraw the car; its heat lanes stay empty"
+                            : "Load a racer first")
+            }
+            Button("Remove racer") { confirmsRemoval = true }
+                .buttonStyle(RosterButtonStyle(kind: .destructive))
+                .disabled(!model.hasLoadedCar)
+                .help(
+                    model.hasLoadedCar
+                        ? "Remove the car from the rankings" : "Load a racer first")
+        }
+    }
+}
+
+struct RosterPhotoView: View {
+    let model: RosterModel
+    @State private var isTargeted = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            preview
+                .frame(height: 165)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14).stroke(
+                        Theme.color(isTargeted ? .orange : .fieldLine),
+                        style: StrokeStyle(lineWidth: 2, dash: [6]))
+                )
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let url = urls.first(where: \.isFileURL) else { return false }
+                    Task { await model.attachPhoto(from: url) }
+                    return true
+                } isTargeted: {
+                    isTargeted = $0
+                }
+                .accessibilityLabel("Car photo")
+            Button("Choose file…", action: choose)
+                .buttonStyle(RosterButtonStyle())
+                .frame(maxWidth: .infinity)
+                .help("Choose a photo of the car, or drop an image on the preview")
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let url = model.photoURL {
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color.clear
+            }
+        } else {
+            Text("Car photo preview\nDrop an image here")
+                .multilineTextAlignment(.center)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(.inkMuted))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.color(.photoPreviewStripe))
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "Choose a photo of the car"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.attachPhoto(from: url) }
+    }
+}

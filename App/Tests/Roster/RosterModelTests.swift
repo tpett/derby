@@ -453,22 +453,24 @@ final class RosterModelTests: XCTestCase {
 
     func testTheLevelChoicesKeepADisabledLevelTheLoadedCarStillUses() async throws {
         try await withSettingsFixture { f in
-            let id = try f.engine.addEntry(details(level: 2), carNumber: 2)
             try f.engine.setLevelEnabled(LevelID(2), enabled: false)
+            _ = try f.addEntry(number: 2, level: 2)
+            try f.engine.reload()
             let m = RosterModel(engine: f.engine)
             XCTAssertFalse(m.levelChoices.contains { $0.id == LevelID(2) })
-            m.edit(id)
+            m.edit(f.engine.snapshot.roster[0].id)
             XCTAssertTrue(m.levelChoices.contains { $0.id == LevelID(2) })
         }
     }
 
     func testOpenIsNotAClassChoiceWhenTheClassIsOffUnlessTheCarIsAlreadyOpen() async throws {
         try await withSettingsFixture { f in
-            let id = try f.engine.addEntry(details(level: nil, class: .open), carNumber: 2)
             try f.engine.updateSettings { $0.openClassEnabled = false }
+            _ = try f.addEntry(number: 2, open: true)
+            try f.engine.reload()
             let m = RosterModel(engine: f.engine)
             XCTAssertEqual(m.classChoices, [.official])
-            m.edit(id)
+            m.edit(f.engine.snapshot.roster[0].id)
             XCTAssertEqual(m.classChoices, [.official, .open])
         }
     }
