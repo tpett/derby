@@ -327,7 +327,8 @@ final class EventSession {
     }
 
     private static func translating<T>(
-        _ folder: URL, during operation: EventOperation, _ body: () throws -> T) throws -> T {
+        _ folder: URL, during operation: EventOperation, _ body: () throws -> T
+    ) throws -> T {
         do {
             return try body()
         } catch EventStoreError.alreadyExists {
