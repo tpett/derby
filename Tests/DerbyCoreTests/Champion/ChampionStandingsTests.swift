@@ -9,10 +9,12 @@ private let levels = [
     Level(id: foxes, name: "Foxes", sortOrder: 0), Level(id: hawks, name: "Hawks", sortOrder: 1),
 ]
 
-private func car(_ id: Int64, level: LevelID = foxes, withdrawn: Bool = false) -> Entry {
+private func car(
+    _ id: Int64, level: LevelID = foxes, withdrawn: Bool = false, class cls: RacerClass = .official
+) -> Entry {
     Entry(
         id: EntryID(id), racerName: "Racer \(id)", carName: "Car \(id)", carNumber: Int(id),
-        levelID: level, class: .official, bodyType: .wood, checkedIn: true,
+        levelID: cls == .open ? nil : level, class: cls, bodyType: .wood, checkedIn: true,
         withdrawnAt: withdrawn ? Date(timeIntervalSince1970: 1) : nil)
 }
 
@@ -115,6 +117,16 @@ private func places(_ s: Standings) -> [[Int64]] {
         race.run(2, stage: .champion, times: [3_100_000, 3_100_000])
         race.entries[0] = car(1, withdrawn: true)
         #expect(race.standings([1, 2]).rows.map(\.entry.rawValue) == [2])
+    }
+
+    @Test func aFinalistCorrectedToOpenIsNotRankedAndNeverInARunOff() {
+        var race = Race()
+        race.run(1, stage: .champion, times: [3_000_000, 3_000_000])
+        race.run(2, stage: .champion, times: [3_000_000, 3_000_000])
+        race.entries[0] = car(1, class: .open)
+        let standings = race.standings([1, 2])
+        #expect(standings.rows.map(\.entry.rawValue) == [2])
+        #expect(race.report([1, 2]).ties.isEmpty)
     }
 
     @Test func aFinalistWithoutEveryLaneIsProvisionalAndRanksBehindCompleteCars() {

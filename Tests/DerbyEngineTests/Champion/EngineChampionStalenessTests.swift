@@ -91,4 +91,67 @@ struct EngineChampionStalenessTests {
             #expect(rows.map(\.entry) == cars.reversed())
         }
     }
+
+    @Test func aTimeCorrectionThatChangesTheFinalistWarnsExactlyAndTouchesNothingBuilt() async throws {
+        try await withEngine { h in
+            let cars = try h.seedFiveLevels()
+            let runnerUp = try h.seedLevel(1, times: [3_150_000])[0]
+            try h.builtChampion()
+            try h.raceChampion(Dictionary(uniqueKeysWithValues: cars.map { ($0.rawValue, 3_300_000) }))
+            let heats = try h.championHeats()
+            let runs = try h.championRuns()
+
+            for lane in [1, 2] {
+                try h.engine.editRun(
+                    heat: try h.mainHeat(of: cars[0], lane: lane), lane: lane, time: "9.0",
+                    outcome: .finished)
+            }
+            #expect(
+                h.engine.snapshot.champion.finalistChange
+                    == FinalistChange(added: [runnerUp], removed: [cars[0]]))
+            #expect(try h.championHeats() == heats && h.championRuns() == runs)
+
+            for lane in [1, 2] {
+                try h.engine.editRun(
+                    heat: try h.mainHeat(of: cars[0], lane: lane), lane: lane, time: "3.1",
+                    outcome: .finished)
+            }
+            #expect(h.engine.snapshot.champion.finalistChange == nil)
+            #expect(try h.championHeats() == heats && h.championRuns() == runs)
+        }
+    }
+
+    @Test func aCorrectionBeforeAnyBuildPublishesNoWarningButMovesTheSelection() async throws {
+        try await withEngine { h in
+            let cars = try h.seedFiveLevels()
+            let runnerUp = try h.seedLevel(1, times: [3_150_000])[0]
+            for lane in [1, 2] {
+                try h.engine.editRun(
+                    heat: try h.mainHeat(of: cars[0], lane: lane), lane: lane, time: "9.0",
+                    outcome: .finished)
+            }
+            let champion = h.engine.snapshot.champion
+            #expect(champion.finalistChange == nil && !champion.isBuilt)
+            #expect(champion.selection.finalists.first?.entry == runnerUp)
+        }
+    }
+
+    @Test func aFinalistCorrectedToOpenIsReportedAndLeavesTheChampionRace() async throws {
+        try await withEngine { h in
+            let cars = try h.seedFiveLevels()
+            try h.builtChampion()
+            let heats = try h.championHeats()
+            try h.raceChampion(Dictionary(uniqueKeysWithValues: cars.map { ($0.rawValue, 3_000_000) }))
+            let runs = try h.championRuns()
+
+            _ = try h.engine.moveToOpen(cars[0])
+            #expect(h.engine.snapshot.champion.finalistChange == FinalistChange(added: [], removed: [cars[0]]))
+            let rows = try #require(h.engine.snapshot.champion.standings).rows
+            #expect(!rows.map(\.entry).contains(cars[0]) && rows.count == 4)
+            #expect(rows.map(\.place) == [1, 1, 1, 1])
+            #expect(h.engine.snapshot.runOffs.ties.allSatisfy { !$0.entries.contains(cars[0]) })
+            #expect(try h.championHeats().map(\.lanes) == heats.map(\.lanes))
+            #expect(try h.championRuns() == runs)
+        }
+    }
 }

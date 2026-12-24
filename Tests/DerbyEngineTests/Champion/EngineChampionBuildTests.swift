@@ -165,14 +165,18 @@ struct EngineChampionBuildTests {
         }
     }
 
-    @Test func aRebuildBeforeAnyChampionRunReplacesTheQueuedHeats() async throws {
+    @Test func aRebuildAsksFirstThenReplacesTheQueuedHeats() async throws {
         try await withEngine { h in
             try h.seedFiveLevels()
             let first = try h.builtChampion(seed: 1)
             try h.seedLevel(2, times: [2_900_000])
             #expect(h.engine.snapshot.champion.finalistChange != nil)
 
-            let second = try h.builtChampion(seed: 2)
+            let before = try h.tablesSnapshot()
+            let proposal = try h.proposal(seed: 2)
+            #expect(try h.tablesSnapshot() == before)
+
+            let second = try h.engine.confirm(proposal)
             #expect(second.replacedHeatIDs == first.heatIDs)
             let heats = try h.championHeats()
             #expect(heats.count == 5 && Set(heats.map { Int($0.id) }).isDisjoint(with: first.heatIDs))
@@ -184,28 +188,71 @@ struct EngineChampionBuildTests {
         }
     }
 
-    @Test func aRebuildIsLockedOnceAnyChampionRunIsAccepted() async throws {
+    @Test func aRebuildAfterChampionRunsVoidsTheRacedHeatAndKeepsItsRuns() async throws {
+        try await withEngine { h in
+            try h.seedFiveLevels()
+            let first = try h.builtChampion()
+            let raced = try #require(try h.championHeats().first).id
+            try h.acceptChampionHeat(raced)
+            let runsBefore = try h.runCount(heat: raced)
+            try h.seedLevel(2, times: [2_900_000])
+
+            let second = try h.engine.confirm(try h.proposal(seed: 2))
+            #expect(second.replacedHeatIDs == first.heatIDs.filter { $0 != Int(raced) })
+            let heats = try h.championHeats()
+            #expect(heats.first { $0.id == raced }?.status == .voided)
+            #expect(heats.filter { $0.status == .queued }.count == 5 && heats.count == 6)
+            #expect(try h.runCount(heat: raced) == runsBefore && runsBefore == 4)
+            let update = try h.auditRows().first {
+                $0.command == "build-champion-race" && $0.entity == "heat" && $0.field == "status"
+            }
+            #expect(update?.old == "done" && update?.new == "voided")
+            #expect(h.engine.snapshot.champion.entrants.count == 5)
+            #expect(h.engine.snapshot.champion.standings?.rows.allSatisfy { $0.isProvisional } == true)
+        }
+    }
+
+    @Test func aFullyRacedChampionRaceCanStillBeRebuiltAfterConfirmation() async throws {
+        try await withEngine { h in
+            let cars = try h.seedFiveLevels()
+            try h.builtChampion()
+            try h.raceChampion(Dictionary(uniqueKeysWithValues: cars.map { ($0.rawValue, 3_300_000) }))
+            let old = try h.championHeats()
+            let second = try h.engine.confirm(try h.proposal(seed: 2))
+            #expect(second.replacedHeatIDs.isEmpty)
+            let heats = try h.championHeats()
+            #expect(heats.filter { $0.status == .voided }.map(\.id) == old.map(\.id))
+            #expect(heats.filter { $0.status == .queued }.count == 5)
+        }
+    }
+
+    @Test func aProposalIsStaleWhenAChampionHeatWasRacedAfterIt() async throws {
         try await withEngine { h in
             try h.seedFiveLevels()
             try h.builtChampion()
+            let proposal = try h.proposal(seed: 2)
             try h.acceptChampionHeat(try #require(try h.championHeats().first).id)
-            try h.seedLevel(2, times: [2_900_000])
             let before = try h.tablesSnapshot()
-            #expect(throws: EngineError.championRaceLocked) { try h.engine.buildChampionRace(seed: 3) }
+            #expect(throws: EngineError.staleProposal) { try h.engine.confirm(proposal) }
             #expect(try h.tablesSnapshot() == before)
         }
     }
 
-    @Test func aVoidedChampionHeatWithAcceptedRunsStillLocksTheRebuild() async throws {
+    @Test func aVoidedRacedHeatNeedsNoConfirmationAndIsKept() async throws {
         try await withEngine { h in
             try h.seedFiveLevels()
-            try h.builtChampion()
-            let heat = try #require(try h.championHeats().first).id
-            try h.acceptChampionHeat(heat)
+            let first = try h.builtChampion()
+            for id in first.heatIDs { try h.engine.skipHeat(id) }
+            let raced = Int64(first.heatIDs[0])
             try h.store.database.write {
-                try $0.execute(sql: "UPDATE heat SET status = 'voided' WHERE id = ?", arguments: [heat])
+                try $0.execute(sql: "UPDATE heat SET status = 'done' WHERE id = ?", arguments: [raced])
             }
-            #expect(throws: EngineError.championRaceLocked) { try h.engine.buildChampionRace(seed: 3) }
+            try h.acceptChampionHeat(raced)
+            try h.engine.voidHeat(Int(raced))
+            let second = try h.builtChampion(seed: 2)
+            #expect(second.replacedHeatIDs == Array(first.heatIDs.dropFirst()))
+            #expect(try h.runCount(heat: raced) == 4)
+            #expect(try h.championHeats().filter { $0.status == .voided }.map(\.id) == [raced])
         }
     }
 

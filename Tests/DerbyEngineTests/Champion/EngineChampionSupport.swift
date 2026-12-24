@@ -72,6 +72,35 @@ extension EngineHarness {
         return proposal
     }
 
+    func runCount(heat: Int64) throws -> Int {
+        try store.database.read {
+            try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM run WHERE heat_id = ?", arguments: [heat])!
+        }
+    }
+
+    func mainHeat(of car: EntryID, lane: Int) throws -> Int {
+        try store.database.read {
+            try Int.fetchOne(
+                $0,
+                sql: """
+                    SELECT run.heat_id FROM run JOIN heat ON heat.id = run.heat_id
+                    WHERE run.entry_id = ? AND run.lane = ? AND heat.stage = 'main'
+                    """, arguments: [car.rawValue, lane])!
+        }
+    }
+
+    func championRuns() throws -> [String] {
+        try store.database.read {
+            try Row.fetchAll(
+                $0,
+                sql: """
+                    SELECT run.* FROM run JOIN heat ON heat.id = run.heat_id
+                    WHERE heat.stage = 'champion' ORDER BY run.id
+                    """
+            ).map(\.description)
+        }
+    }
+
     func tablesSnapshot() throws -> [String] {
         try store.database.read { db in
             try ["heat", "heat_lane", "run", "run_off_round", "schedule"].map { table in
