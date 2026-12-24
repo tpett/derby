@@ -12,19 +12,31 @@ struct StubTimerFailure: Error {}
 
 actor Latch {
     private var entered = false
-    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+    private var enteredWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var released = false
     private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
 
     func enter() async {
         entered = true
-        for waiter in enteredWaiters { waiter.resume() }
-        enteredWaiters = []
+        for waiter in enteredWaiters.values { waiter.resume(returning: true) }
+        enteredWaiters = [:]
         if released { return }
         await withCheckedContinuation { releaseWaiters.append($0) }
     }
 
-    func enteredWithin(_ timeout: Duration) async -> Bool { true }
+    /// A timeout also releases the latch so the gated worker does not outlive the failed test.
+    func enteredWithin(_ timeout: Duration) async -> Bool {
+        if entered { return true }
+        let id = UUID()
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            self.expire(id)
+        }
+        let didEnter = await withCheckedContinuation { enteredWaiters[id] = $0 }
+        timer.cancel()
+        if !didEnter { release() }
+        return didEnter
+    }
 
     func waitUntilEntered(
         _ what: String = "the stubbed operation to start", timeout: Duration = BoundedWait.defaultTimeout,
@@ -39,6 +51,10 @@ actor Latch {
         released = true
         for waiter in releaseWaiters { waiter.resume() }
         releaseWaiters = []
+    }
+
+    private func expire(_ id: UUID) {
+        enteredWaiters.removeValue(forKey: id)?.resume(returning: false)
     }
 }
 

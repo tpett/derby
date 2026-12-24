@@ -378,7 +378,7 @@ final class TimerLabModelTests: XCTestCase {
                     return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
                 })
             let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
-            while !(await gate.isWaiting) { await Task.yield() }
+            await waitPolling("the file read to start") { await gate.isWaiting }
             lab.inputFormat = .text
             lab.pastedText = "PASTE"
             lab.usePastedText()
@@ -398,7 +398,7 @@ final class TimerLabModelTests: XCTestCase {
                     return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
                 })
             let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
-            while !(await gate.isWaiting) { await Task.yield() }
+            await waitPolling("the file read to start") { await gate.isWaiting }
             await lab.clearCapture()
             await gate.open()
             await load.value

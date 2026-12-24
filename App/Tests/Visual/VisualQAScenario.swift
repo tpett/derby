@@ -234,9 +234,11 @@ final class VisualQAScenario {
         }
         await stub.emit(.raw(direction: .inbound, bytes: Data("A=3.0497 B=3.0594 C=3.0691 D=3.0788\r\n".utf8)))
         await stub.emit(.result(lanes))
-        await waitUntil { engine.snapshot.runs.contains { $0.heatID == heat.id && !$0.isAccepted } }
+        try await BoundedWait.require("the timer result to become a pending run") {
+            engine.snapshot.runs.contains { $0.heatID == heat.id && !$0.isAccepted }
+        }
         await stub.emit(.result(lanes))
-        await waitUntil { !engine.timerState.notices.isEmpty }
+        try await BoundedWait.require("the duplicate result notice") { !engine.timerState.notices.isEmpty }
         return stub
     }
 
