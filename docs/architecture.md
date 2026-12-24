@@ -84,7 +84,7 @@ Save the original and a center-cropped 4:3 JPEG of 1200×900. Apply EXIF rotatio
 - The event folder defaults to Application Support. If the operator picks a synced location (iCloud Drive, Desktop or Documents), warn first: sync can corrupt SQLite and uploads children's names and photos.
 - Never copy a live database folder. Back up with the SQLite online backup API or `VACUUM INTO`.
 - Photos and other assets are immutable. Copy each one once into the backup destination and deduplicate snapshots within that destination, so recovery works with the source laptop unavailable.
-- Retention is tiered: the last 10 backups, then one per 15 minutes, then one per hour.
+- Retention is tiered: the last 10 backups, then one per 15 minutes for 12 hours (a race day), then one per hour.
 - The backup destination is a setting (an external volume, for example), so the backups survive a failed laptop.
 - The same code runs on a schedule and after each accepted heat. A backup opens as an event.
 

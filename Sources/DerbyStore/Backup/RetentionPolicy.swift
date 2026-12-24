@@ -10,7 +10,7 @@ public struct RetentionPolicy: Hashable, Sendable {
     public static let standard = RetentionPolicy(
         recentCount: 10,
         fineInterval: 15 * 60 * 1_000_000,
-        fineWindow: 2 * 60 * 60 * 1_000_000,
+        fineWindow: 12 * 60 * 60 * 1_000_000,
         coarseInterval: 60 * 60 * 1_000_000)
 
     public init(recentCount: Int, fineInterval: Int64, fineWindow: Int64, coarseInterval: Int64) {

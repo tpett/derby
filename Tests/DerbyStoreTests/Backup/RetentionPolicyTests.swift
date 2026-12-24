@@ -13,6 +13,7 @@ struct RetentionPolicyTests {
     @Test func standardPolicyMatchesTheSpec() {
         #expect(policy.recentCount == 10)
         #expect(policy.fineInterval == 15 * minute)
+        #expect(policy.fineWindow == 12 * hour)
         #expect(policy.coarseInterval == hour)
     }
 
@@ -44,7 +45,7 @@ struct RetentionPolicyTests {
 
     @Test func beyondTheFineWindowKeepsOnePerHour() {
         let recent = (0..<10).map { at(now.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
-        let base = now.microsecondsSinceEpoch - 10 * hour
+        let base = now.microsecondsSinceEpoch - 30 * hour
         let aligned = base - base % hour
         let older = [0, 15, 30, 45, 60, 75].map { at(aligned + Int64($0) * minute) }
         let result = kept(recent + older)
@@ -64,14 +65,32 @@ struct RetentionPolicyTests {
         #expect(kept(recent2 + [atEdge, sameHourOlder], now: pastEdgeNow) == Set(recent2).union([sameHourOlder]))
     }
 
+    @Test func twelveHourBoundaryKeepsTheFifteenMinuteTier() {
+        let edgeNow = at(100 * hour)
+        let edge = at(edgeNow.microsecondsSinceEpoch - 12 * hour)
+        let sameQuarterLater = at(edge.microsecondsSinceEpoch + minute)
+        let recent = (0..<10).map { at(edgeNow.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        let nextQuarter = at(edge.microsecondsSinceEpoch + 15 * minute)
+        let result = kept(recent + [edge, sameQuarterLater, nextQuarter], now: edgeNow)
+        #expect(result == Set(recent).union([edge, nextQuarter]))
+    }
+
+    @Test func justBeyondTwelveHoursThinsToHourly() {
+        let edgeNow = at(100 * hour)
+        let older = at(87 * hour + 10 * minute)
+        let justBeyond = at(88 * hour - 1)
+        let recent = (0..<10).map { at(edgeNow.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        #expect(kept(recent + [older, justBeyond], now: edgeNow) == Set(recent).union([older]))
+    }
+
     @Test func sixHourEventWithABackupEveryFiveMinutes() {
         let start = 100 * hour
         let timeline = stride(from: 0, through: 360, by: 5).map { at(start + Int64($0) * minute) }
         let expectedMinutes =
-            [0, 60, 120, 180] + [240, 255, 270, 285, 300] + Array(stride(from: 315, through: 360, by: 5))
+            Array(stride(from: 0, through: 300, by: 15)) + Array(stride(from: 315, through: 360, by: 5))
         let expected = Set(expectedMinutes.map { at(start + Int64($0) * minute) })
         #expect(kept(timeline, now: at(start + 360 * minute)) == expected)
-        #expect(expected.count == 19)
+        #expect(expected.count == 31)
     }
 
     @Test func eventRunningSixHoursWithHeatBackupsOnlyAlsoThinsByTier() {
@@ -79,7 +98,7 @@ struct RetentionPolicyTests {
         let timeline = stride(from: 0, through: 360, by: 1).map { at(start + Int64($0) * minute) }
         let result = kept(timeline, now: at(start + 360 * minute))
         let minutes = result.map { ($0.microsecondsSinceEpoch - start) / minute }.sorted()
-        #expect(minutes == [0, 60, 120, 180, 240, 255, 270, 285, 300, 315, 330, 345] + Array(351...360))
+        #expect(minutes == Array(stride(from: 0, through: 345, by: 15)) + Array(351...360))
     }
 
     @Test func inputOrderDoesNotMatter() {
