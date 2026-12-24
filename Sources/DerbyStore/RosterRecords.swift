@@ -50,12 +50,15 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
     public var withdrawnAt: Timestamp?
     public var removedAt: Timestamp?
     public var removedReason: String?
+    /// Jumped-rail runs discarded before acceptance; they still count as the car's jumped rails.
+    public var discardedJumpedRails: Int
 
     public init(
         id: Int64? = nil, racerName: String, carName: String, carNumber: Int?, levelID: LevelID?,
         class: RacerClass, bodyType: BodyType, checkedIn: Bool = false, weight: Weight? = nil,
         inspection: Inspection = .none, overrideReady: Bool = false,
-        withdrawnAt: Timestamp? = nil, removedAt: Timestamp? = nil, removedReason: String? = nil
+        withdrawnAt: Timestamp? = nil, removedAt: Timestamp? = nil, removedReason: String? = nil,
+        discardedJumpedRails: Int = 0
     ) {
         self.id = id
         self.racerName = racerName
@@ -71,6 +74,7 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
         self.withdrawnAt = withdrawnAt
         self.removedAt = removedAt
         self.removedReason = removedReason
+        self.discardedJumpedRails = discardedJumpedRails
     }
 
     public init(row: Row) throws {
@@ -88,6 +92,7 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
         withdrawnAt = row["withdrawn_at"]
         removedAt = row["removed_at"]
         removedReason = row["removed_reason"]
+        discardedJumpedRails = row["discarded_jumped_rails"]
     }
 
     public func encode(to container: inout PersistenceContainer) {
@@ -105,6 +110,7 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
         container["withdrawn_at"] = withdrawnAt
         container["removed_at"] = removedAt
         container["removed_reason"] = removedReason
+        container["discarded_jumped_rails"] = discardedJumpedRails
     }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }

@@ -36,8 +36,12 @@ extension RaceEngine {
         }
     }
 
-    /// A nil `carNumber` keeps the stored number. Removed cars can still be corrected.
-    public func editEntry(_ id: EntryID, _ details: EntryDetails, carNumber: Int? = nil) throws {
+    /// A nil `carNumber` keeps the stored number. Removed cars can still be corrected. Returns the
+    /// make-up heats a change of level or class created for the lanes the car still needs.
+    @discardableResult
+    public func editEntry(_ id: EntryID, _ details: EntryDetails, carNumber: Int? = nil) throws
+        -> [Int]
+    {
         try execute("edit-entry") { tx in
             let old = try Self.entry(id, in: tx)
             let clean = try Self.validated(details, replacing: old, in: tx)
@@ -52,6 +56,7 @@ extension RaceEngine {
                 new.carNumber = carNumber
             }
             try Self.save(old, new, in: tx)
+            return try Self.makeUpsForGroupChange(from: old, to: new, in: tx)
         }
     }
 
@@ -113,15 +118,6 @@ extension RaceEngine {
         }
     }
 
-    public func reinstate(_ id: EntryID) throws {
-        try execute("reinstate-entry") { tx in
-            let old = try Self.liveEntry(id, in: tx)
-            var new = old
-            new.withdrawnAt = nil
-            try Self.save(old, new, in: tx)
-        }
-    }
-
     /// Runs and heat lanes are kept; the car leaves the rankings.
     public func remove(_ id: EntryID, reason: String?) throws {
         let reason = reason?.trimmingWhitespace
@@ -135,17 +131,20 @@ extension RaceEngine {
         }
     }
 
-    /// Keeps the car's program level and runs.
-    public func moveToOpen(_ id: EntryID) throws {
+    /// Keeps the car's program level and runs. Returns the make-up heats created for the lanes the
+    /// car still needs in the Open group.
+    @discardableResult
+    public func moveToOpen(_ id: EntryID) throws -> [Int] {
         try execute("move-to-open") { tx in
             let old = try Self.liveEntry(id, in: tx)
-            guard old.class != .open else { return }
+            guard old.class != .open else { return [] }
             guard try tx.settingsRecord().settings.openClassEnabled else {
                 throw EngineError.openClassDisabled
             }
             var new = old
             new.class = .open
             try Self.save(old, new, in: tx)
+            return try Self.makeUpsForGroupChange(from: old, to: new, in: tx)
         }
     }
 

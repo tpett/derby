@@ -161,7 +161,7 @@ extension RaceEngine {
             if refusePending, try !tx.unacceptedRuns(heat: Int64(id)).isEmpty {
                 throw EngineError.pendingResultExists(heat: id)
             }
-            if clearPending { try Self.deleteUnacceptedRuns(heat: Int64(id), in: tx) }
+            if clearPending { try Self.discardPendingRuns(heat: Int64(id), in: tx) }
             try step.commitStatuses(in: tx)
         }
     }

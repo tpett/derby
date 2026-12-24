@@ -53,6 +53,11 @@ public struct RunReassignment: Equatable, Sendable {
 public struct MakeUpNeed: Equatable, Sendable {
     public var entry: EntryID
     public var lanes: [Int]
+
+    public init(entry: EntryID, lanes: [Int]) {
+        self.entry = entry
+        self.lanes = lanes
+    }
 }
 
 public struct LaneSwapPlan: Equatable, Sendable {
@@ -69,6 +74,11 @@ public struct LaneRef: Equatable, Sendable {
 public struct ReinstatePlan: Equatable, Sendable {
     public var refilledLanes: [LaneRef]
     public var makeUps: [PlannedHeat]
+
+    public init(refilledLanes: [LaneRef], makeUps: [PlannedHeat]) {
+        self.refilledLanes = refilledLanes
+        self.makeUps = makeUps
+    }
 }
 
 public enum Corrections {
@@ -147,21 +157,27 @@ public enum Corrections {
 
         var needs: [MakeUpNeed] = []
         if source.heat.counts, source.heat.stage == .main {
-            let eligible = Set(
-                heats.filter { $0.counts && $0.status != .voided && $0.stage == .main }.map(\.id))
-            for entry in [carA, carB].sorted() {
-                let own = moved.filter {
-                    $0.entryID == entry && $0.acceptedAt != nil && eligible.contains($0.heatID)
-                }
-                let swapped = [a, b].sorted()
-                let perLane = swapped.map { lane in Set(own.filter { $0.lane == lane }.map(\.heatID)).count }
-                let missing = zip(swapped, perLane).filter { $0.1 == 0 }.map(\.0)
-                if !missing.isEmpty, perLane.contains(where: { $0 >= 2 }) {
-                    needs.append(MakeUpNeed(entry: entry, lanes: missing))
-                }
+            needs = [carA, carB].sorted().compactMap {
+                makeUpNeed(for: $0, lanes: [a, b], runs: moved, heats: heats)
             }
         }
         return LaneSwapPlan(lanes: lanes, reassignments: reassignments, needsMakeUp: needs)
+    }
+
+    /// Flags a car left with two runs in one of `lanes` and none in another.
+    public static func makeUpNeed(
+        for entry: EntryID, lanes: [Int], runs: [Run], heats: [Heat]
+    ) -> MakeUpNeed? {
+        let eligible = Set(
+            heats.filter { $0.counts && $0.status != .voided && $0.stage == .main }.map(\.id))
+        let own = runs.filter {
+            $0.entryID == entry && $0.acceptedAt != nil && eligible.contains($0.heatID)
+        }
+        let ordered = lanes.sorted()
+        let perLane = ordered.map { lane in Set(own.filter { $0.lane == lane }.map(\.heatID)).count }
+        let missing = zip(ordered, perLane).filter { $0.1 == 0 }.map(\.0)
+        guard !missing.isEmpty, perLane.contains(where: { $0 >= 2 }) else { return nil }
+        return MakeUpNeed(entry: entry, lanes: missing)
     }
 
     /// `history` holds every earlier run, replaced or not, and excludes the result under review.

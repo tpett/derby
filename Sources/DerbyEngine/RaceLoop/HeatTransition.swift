@@ -40,6 +40,25 @@ extension RaceEngine {
         for run in try tx.unacceptedRuns(heat: id) { try deleteRun(run, in: tx) }
     }
 
+    /// Abort and discard keep the jumped rails of the dropped result in the car's count.
+    nonisolated static func discardPendingRuns(heat id: Int64, in tx: AuditTransaction) throws {
+        let runs = try tx.unacceptedRuns(heat: id)
+        for run in runs { try deleteRun(run, in: tx) }
+        let jumps = Dictionary(grouping: runs.filter { $0.outcome == .jumpedRail }, by: \.entryID)
+        for entryID in jumps.keys.sorted() {
+            let old = try entry(EntryID(entryID), in: tx)
+            var new = old
+            new.discardedJumpedRails += jumps[entryID]!.count
+            try tx.update(
+                new,
+                changes: [
+                    FieldChange(
+                        field: "discarded_jumped_rails", old: String(old.discardedJumpedRails),
+                        new: String(new.discardedJumpedRails))
+                ], reason: nil)
+        }
+    }
+
     /// The audit row of a delete holds no field values, so the reason carries the whole run.
     nonisolated static func deleteRun(
         _ run: RunRecord, note: String? = nil, in tx: AuditTransaction

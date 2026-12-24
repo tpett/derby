@@ -17,6 +17,10 @@ enum EventSchema {
                     ALTER TABLE event ADD COLUMN welcome_awards TEXT;
                     """)
         }
+        migrator.registerMigration("entry-discarded-jumped-rails") { db in
+            try db.execute(
+                sql: "ALTER TABLE entry ADD COLUMN discarded_jumped_rails INTEGER NOT NULL DEFAULT 0")
+        }
         return migrator
     }
 
