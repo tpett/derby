@@ -43,6 +43,8 @@ for f in event.sqlite Race.derby docs/screens/../x.sqlite Sources/DerbyCore/phot
 done
 fresh; : > "$tmp/r/docs/screens/mock.png"; track
 expect "png under docs/screens passes privacy" 0 check-privacy
+fresh; mkdir -p "$tmp/r/docs/spikes"; : > "$tmp/r/docs/spikes/sample.png"; track
+expect "png under docs/spikes passes privacy" 0 check-privacy
 fresh; mkdir -p "$tmp/r/Tests/X/Fixtures/synthetic"; : > "$tmp/r/Tests/X/Fixtures/synthetic/logo.png"; track
 expect "synthetic fixture logo passes privacy" 0 check-privacy
 
