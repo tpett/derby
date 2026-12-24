@@ -43,12 +43,12 @@ final class RaceControlKeysTests: XCTestCase {
     }
 
     func testNewEventHasOneStableShortcutEverywhere() {
-        XCTAssertEqual(AppShortcuts.newEventModifiers, [.command, .option])
-        XCTAssertEqual(AppShortcuts.newEventKey, "n")
+        XCTAssertEqual(AppShortcut.newEvent.modifiers, [.command, .option])
+        XCTAssertEqual(AppShortcut.newEvent.key, "n")
     }
 
     func testNoRaceControlCommandSharesAShortcutWithNewEventOrWithAnother() {
-        var seen: [String] = ["\(AppShortcuts.newEventKey.character)-\(AppShortcuts.newEventModifiers.rawValue)"]
+        var seen: [String] = ["\(AppShortcut.newEvent.key)-\(AppShortcut.newEvent.modifiers.rawValue)"]
         for command in RaceControlCommand.allCases {
             let id = "\(command.key.character)-\(command.modifiers.rawValue)"
             XCTAssertFalse(seen.contains(id), "\(command)")

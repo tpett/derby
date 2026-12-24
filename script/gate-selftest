@@ -49,10 +49,14 @@ fresh; mkdir -p "$tmp/r/docs/spikes"; : > "$tmp/r/docs/spikes/sample.png"; track
 expect "png under docs/spikes passes privacy" 0 check-privacy
 fresh; mkdir -p "$tmp/r/Tests/X/Fixtures/synthetic"; : > "$tmp/r/Tests/X/Fixtures/synthetic/logo.png"; track
 expect "synthetic fixture logo passes privacy" 0 check-privacy
-fresh; mkdir -p "$tmp/r/App/Resources/Assets.xcassets/AppIcon.appiconset"; : > "$tmp/r/App/Resources/Assets.xcassets/AppIcon.appiconset/icon_16x16.png"; track
-expect "png in the app icon set passes privacy" 0 check-privacy
-fresh; mkdir -p "$tmp/r/App/Resources/Assets.xcassets/Other.imageset"; : > "$tmp/r/App/Resources/Assets.xcassets/Other.imageset/a.png"; track
-expect "png in another asset set fails privacy" 1 check-privacy
+icons="App/Resources/Assets.xcassets/AppIcon.appiconset"
+fresh; mkdir -p "$tmp/r/$icons"
+for size in 16 32 128 256 512; do : > "$tmp/r/$icons/icon_${size}x${size}.png"; : > "$tmp/r/$icons/icon_${size}x${size}@2x.png"; done; track
+expect "the ten generated icon files pass privacy" 0 check-privacy
+for f in "$icons/icon_16x16.jpg" "$icons/icon_64x64.png" "$icons/photo.png" "$icons/sub/icon_16x16.png" "App/Resources/Assets.xcassets/Other.imageset/icon_16x16.png"; do
+    fresh; mkdir -p "$(dirname "$tmp/r/$f")"; : > "$tmp/r/$f"; track
+    expect "tracked $f fails privacy" 1 check-privacy
+done
 
 fresh; mkdir -p "$tmp/r/App/Sources"; echo 'Text("a").font(.system(size: 14, weight: .bold))' > "$tmp/r/App/Sources/V.swift"; track
 expect "system font text fails fonts" 1 check-fonts
