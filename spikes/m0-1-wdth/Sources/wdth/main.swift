@@ -30,7 +30,7 @@ func make(size: CGFloat, wdth: Double, wght: Double, tabular: Bool = false) -> C
         kCTFontVariationAttribute: [wdthTag: wdth, wghtTag: wght] as [Int: Double],
     ]
     if tabular {
-        // Open Sans exposes tnum; use the OpenType feature tag. (AAT number-spacing also tried in report.)
+        // Request the OpenType tnum feature.
         attrs[kCTFontFeatureSettingsAttribute] = [
             [kCTFontOpenTypeFeatureTag: "tnum", kCTFontOpenTypeFeatureValue: 1] as [CFString: Any],
         ]
@@ -85,7 +85,7 @@ for (label, tab) in [("default figures", false), ("tnum", true)] {
 }
 
 // Render PNG
-let W = 1400, H = 520
+let W = 1600, H = 520
 let cs = CGColorSpaceCreateDeviceRGB()
 let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

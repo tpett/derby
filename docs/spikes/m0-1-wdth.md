@@ -41,6 +41,14 @@ The sample is `docs/spikes/m0-1-wdth-sample.png`. It shows a synthetic name at w
 
 Open Sans' default figures are already tabular: every digit has the same advance with no feature set. Setting the OpenType `tnum` feature through `kCTFontFeatureSettingsAttribute` with `kCTFontOpenTypeFeatureTag` is accepted and the result is the same. The app should still set `tnum` so it holds if the font is ever swapped. It could not be shown to have any effect with this font. [INFERENCE: the `tnum` setting is harmless here, not proven useful.]
 
+## Handoff
+
+- **Public design-system slice (6.3) owns the font factory.** It bundles `OpenSans[wdth,wght].ttf` with `OFL.txt`, and builds one shared, cached Core Text font factory (one `CTFont` per size and weight).
+- **Settings:** weights 700 and 800 with `wdth` = 75 for titles, names, numbers and times, and the `tnum` feature on for tabular figures.
+- **Fitting:** fit text to its box by measured width, never by a 0.75 factor.
+- **App shell and branding (S2):** bundles the font and licence in the app, as branding.md requires.
+- **Still to verify:** `Font(ctFont)` in a real SwiftUI view on macOS 14. The spike did not run it.
+
 ## SwiftUI integration recipe
 
 [INFERENCE] This part was not run inside a SwiftUI view. The spike covered Core Text only.
