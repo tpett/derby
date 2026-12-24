@@ -4,7 +4,9 @@ import SwiftUI
 /// bring their own off-screen windows.
 @main
 enum DerbyLaunch {
+    @MainActor
     static func main() {
+        AppAppearance.pin()
         if UserDefaults.standard.bool(forKey: "derbyBackgroundHost") {
             BackgroundHostApp.main()
         } else {
@@ -23,10 +25,6 @@ struct DerbyApp: App {
     @State private var navigation = AppNavigation()
     @State private var session = EventSession.live
     @State private var projector = ProjectorHost.live(session: EventSession.live)
-
-    init() {
-        AppAppearance.pin()
-    }
 
     var body: some Scene {
         WindowGroup("Worthy Derby", id: "management") {
