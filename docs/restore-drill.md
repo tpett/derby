@@ -7,7 +7,7 @@ The risk: the laptop fails during the event ([build-plan.md](build-plan.md#risks
 Two things in the app, as merged when this page was written, decide whether the drill can pass. Check both first; a failure here is a finding, not a drill failure to work around.
 
 1. **Backups must actually be written.** The engine and store have the whole mechanism (a snapshot after every accepted heat, and one every 5 minutes), and Event Settings stores a destination folder. Nothing in the app yet starts it: `RaceEngine.backUpOnAcceptance` is not called anywhere in the app, and no 5-minute timer runs. If the destination folder stays empty after accepting heats (step 2 below), the drill stops there.
-2. **There is no Restore button.** A backup opens as an event in the engine (`EventStore.open(backup:)`, `BackupSnapshot.restore(to:)`), but the app only has Open Event for an event folder. Step 5 builds that folder by hand with `cp`, exactly as `restore(to:)` does. Do not use Open Event on a snapshot folder: the app would write into the backup (journal files, and any schema upgrade) and its photos would not resolve.
+2. **There is no Restore button.** A backup opens as an event in the engine (`EventStore.open(backup:)`, `BackupSnapshot.restore(to:)`), but the app only has Open Event for an event folder. Step 5 builds that folder by hand with `cp`, as `restore(to:)` does, and is an interim recipe: another change is adding a Restore From Backup flow, after which the drill should use it and step 5 goes away. Do not use Open Event on a snapshot folder: the app would write into the backup (journal files, and any schema upgrade) and its photos would not resolve.
 
 ## What a backup holds
 
@@ -31,23 +31,29 @@ Retention thins old snapshots to the newest 10, then one per 15 minutes for two 
 ## Steps
 
 1. **Set up on Mac A.** Open the rehearsal event ([rehearsal.md](rehearsal.md)). In Event Settings > Backups, choose a folder on an external drive. The app warns if it is on the laptop's own disk, and the drill needs the drive. Take a photo for two cars (a toy car, never a child) so photos are in the test.
-2. **Race and record.** Accept at least 6 heats. Edit one accepted time. Note: the number of accepted heats, one level's standings (screenshot), and the edited time. After each accept, look at `snapshots/` on the drive: a new `backup-….derby` folder should appear within seconds. Wait for the last one before going on.
+2. **Race and record.** Accept at least 6 heats. Edit one accepted time. Then accept one more heat, so the newest snapshot is taken after the edit. Note the number of accepted heats, one level's standings (screenshot), and the edited time. Look at `snapshots/` on the drive: a new `backup-….derby` folder should appear within seconds of each accept. Write down the name of the newest one, and wait for it before going on.
 3. **Take the drive.** Eject it in Finder. Quit the app on Mac A, or leave it; the drill must work with Mac A switched off.
 4. **Prepare Mac B.** The app installed, macOS 14 or later, the date and time correct. Plug in the drive. Do not copy anything from Mac A's disk.
-5. **Restore the newest snapshot to a new folder.** In Terminal on Mac B, with `BACKUP` set to the destination folder on the drive:
+5. **Restore the newest snapshot to a new folder (interim recipe).** A real Restore From Backup flow is being added to the app; until it lands, build the folder by hand. In Terminal on Mac B, with `BACKUP` set to the destination folder on the drive. The script refuses an existing target, stops at the first failure, and only moves the finished folder into place:
 
    ```
+   set -euo pipefail
    BACKUP=/Volumes/DerbyBackup/Derby
-   NEWEST=$(ls -d "$BACKUP"/snapshots/backup-*.derby | sort | tail -1)
    TARGET="$HOME/Derby-Restored/Spring 2027.derby"
+   NEWEST=$(ls -d "$BACKUP"/snapshots/backup-*.derby | sort | tail -1)
+   [ -n "$NEWEST" ] && [ -f "$NEWEST/event.sqlite" ] || { echo "no snapshot found"; exit 1; }
+   [ ! -e "$TARGET" ] || { echo "$TARGET already exists"; exit 1; }
+   TMP="$TARGET.restoring"
+   [ ! -e "$TMP" ] || { echo "$TMP already exists"; exit 1; }
    shasum -a 256 "$NEWEST/event.sqlite"
-   mkdir -p "$TARGET/photos" "$TARGET/branding"
-   cp "$NEWEST/event.sqlite" "$TARGET/"
-   cp -R "$BACKUP/assets/photos/." "$TARGET/photos/"
-   cp -R "$BACKUP/assets/branding/." "$TARGET/branding/"
+   mkdir -p "$TMP/photos" "$TMP/branding"
+   cp "$NEWEST/event.sqlite" "$TMP/"
+   cp -R "$BACKUP/assets/photos/." "$TMP/photos/"
+   cp -R "$BACKUP/assets/branding/." "$TMP/branding/"
+   mv "$TMP" "$TARGET"
    ```
 
-   Folders whose names start with `.staging-` are a backup that was cut short; the `backup-*` pattern skips them. Use a folder outside iCloud Drive, Desktop and Documents.
+   Check that the snapshot named is the one you wrote down in step 2. Folders whose names start with `.staging-` are a backup that was cut short; the `backup-*` pattern skips them. If the script stops, delete `$TARGET.restoring` before trying again. Use a folder outside iCloud Drive, Desktop and Documents.
 6. **Open it.** In the app on Mac B: File > Open Event, choose `Spring 2027.derby`.
 7. **Check it** against the table below.
 8. **Race on.** Stage the next heat, type its times, and accept. Then run `shasum -a 256 "$NEWEST/event.sqlite"` again.

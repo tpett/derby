@@ -81,8 +81,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case championDisabled
     /// No level has a car with a finished run, so there is nobody to race.
     case championHasNoFinalists
-    /// The rehearsal kit only fills an event that has no cars yet.
     case rehearsalNeedsEmptyEvent
+    case rehearsalNeedsEveryLevel
 }
 
 public enum LaneResultFault: Equatable, Sendable {

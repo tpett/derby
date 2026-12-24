@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Writes a new rehearsal event package of 24 invented racers. Usage: script/rehearsal-kit <folder>.derby [seed]
+# A relative folder is taken from the caller's directory. Missing parent folders are created.
 set -euo pipefail
+target=${1:?usage: script/rehearsal-kit <folder>.derby [seed]}
+case $target in
+/*) ;;
+*) target=$PWD/$target ;;
+esac
 cd "$(dirname "$0")/.."
 # shellcheck source=script/env
 source script/env
-exec swift run DerbyRehearsal "$(cd "$(dirname "${1:?usage: script/rehearsal-kit <folder>.derby [seed]}")" && pwd)/$(basename "$1")" "${@:2}"
+exec swift run DerbyRehearsal "$target" "${@:2}"

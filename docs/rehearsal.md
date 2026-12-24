@@ -13,7 +13,7 @@ script/rehearsal-kit ~/Derby-Rehearsal/Rehearsal.derby        # seed 2027
 script/rehearsal-kit ~/Derby-Rehearsal/Rehearsal.derby 99     # another seed, another racers
 ```
 
-Then File > Open Event in the app. Keep the folder out of iCloud Drive, Desktop and Documents; the tool warns if you do not.
+A relative folder is taken from where you run the command, and missing parent folders are created. Running it again on the same path fails with `alreadyExists` and changes nothing; no argument prints the usage. Then File > Open Event in the app. Keep the folder out of iCloud Drive, Desktop and Documents; the tool warns if you do not.
 
 The same seed always gives the same racers, car names, numbers and weights. Names, car names and numbers are invented. No photos are made: the Welcome slideshow shows none, and the photo flow is rehearsed with a photo of any toy car, never a child.
 
@@ -109,7 +109,7 @@ Backed by: `EngineCorrectionsPromptTests` (`aFirstJumpedRailBeforeAcceptanceOffe
 
 #### 4. No result timeout
 
-Needs a timer that reports the gate opening (the simulator does). With one that never reports it, only step 4 applies.
+**Blocked in the app today.** The steps need a timer that reports the gate opening and then stays silent. The serial driver is not enabled in the app, and the simulator timer has no fault controls (no way to withhold a result), so nobody can run steps 1 to 3 and 5. Step 4 can be run now with no timer. Until a real driver or simulator fault controls exist, the rest is covered only by the automated engine tests named under "Backed by". Run the whole item once the real timer works (bead 10.x).
 
 1. Stage and arm a heat. Open the gate, and let no result arrive for 30 seconds.
 2. Press "Keep waiting".
@@ -127,9 +127,11 @@ Expect:
 
 Pass: the prompt time matches the setting; Running never changes by itself.
 
-Backed by: `EngineTimerTimeoutTests` (`theOfferAppearsThirtySecondsAfterTheGateOpensAndTheHeatDoesNotChange`, `armingAloneNeverStartsTheTimeout`, `aTimerThatNeverReportsTheGateGetsNoPrompt`, `keepWaitingClearsTheOfferAndAsksAgainAfterAnotherTimeout`, `aResultAfterTheOfferClearsIt`); [timer-integration.md](timer-integration.md#behavior).
+Automated engine coverage (not a runnable drill): `EngineTimerTimeoutTests` (`theOfferAppearsThirtySecondsAfterTheGateOpensAndTheHeatDoesNotChange`, `armingAloneNeverStartsTheTimeout`, `aTimerThatNeverReportsTheGateGetsNoPrompt`, `keepWaitingClearsTheOfferAndAsksAgainAfterAnotherTimeout`, `aResultAfterTheOfferClearsIt`); [timer-integration.md](timer-integration.md#behavior).
 
 #### 5. Timer unplug
+
+**Blocked in the app today.** There is no enabled USB driver to unplug and the simulator timer has no disconnect control, so this cannot be run on a screen yet. The engine behavior is covered by the automated tests under "Backed by"; run the steps when the real driver lands.
 
 1. Stage a heat and arm it. Pull the USB cable.
 2. Look at Race Control, Timer & Display, and try Arm gate on a different staged heat.
@@ -144,7 +146,7 @@ Expect:
 
 Pass: no accepted run changed; the heat never moved by itself; the timer reconnected without a restart.
 
-Backed by: `EngineTimerConnectionTests` (`aDisconnectIsShownAndRetriedEveryTwoSeconds`, `theHeatIsUntouchedWhileTheTimerIsGone`, `aSimulatedDropMidRaceIsRetriedAndTheHeatIsUnchanged`); [timer-integration.md](timer-integration.md#behavior).
+Automated engine coverage (not a runnable drill): `EngineTimerConnectionTests` (`aDisconnectIsShownAndRetriedEveryTwoSeconds`, `theHeatIsUntouchedWhileTheTimerIsGone`, `aSimulatedDropMidRaceIsRetriedAndTheHeatIsUnchanged`); [timer-integration.md](timer-integration.md#behavior).
 
 #### 6. Withdrawn car
 
@@ -184,7 +186,7 @@ Backed by: `EngineCorrectionsVoidRestoreTests` (`voidingADoneHeatKeepsItsRunsBut
 
 #### 8. Run-off
 
-1. Make two cars in one level tie for a podium place: edit their accepted times so each car's counting runs average the same to four decimals.
+1. Make two cars in one level tie for a podium place. Both must be active cars with an accepted run in every lane (4 heats each on 4 lanes), and every other car in that level must have finished slower or have runs missing. Then edit each car's four accepted times (Completed heats > Edit times) to 3.0000, 3.0100, 3.0200 and 3.0300 in any lane order. Drop slowest removes 3.0300, so both score (3.0000 + 3.0100 + 3.0200) / 3 = 3.0100 and tie for place 1. A tie needs every lane run; a car with a lane missing is ranked after the complete ones and its tie is not listed.
 2. Look for "TIES TO RACE OFF" on Race Control. Press "Build run-off".
 3. Stage and race the run-off heat. Give the two cars different times.
 4. Repeat from step 1 with a new tie, and give the run-off cars the same times.
@@ -228,7 +230,7 @@ Expect:
 - An Armed or Running heat comes back Staged, because the timer is no longer armed. Arm it again.
 - A timer result already received comes back as the heat's pending result, and can be accepted from Staged.
 - Times typed but not accepted are gone: type them again. (A typed result with a jumped rail or Disabled lane is saved so its prompt can come back.)
-- Every accepted run, heat and audit row is intact. Recovery writes one audit row, "restore-interrupted-heat"; a normal quit and reopen writes none.
+- Every accepted run, heat and audit row is intact. Reopening with an Armed or Running heat writes one audit row, "restore-interrupted-heat", however the app ended. Reopening with only a Staged heat, or none in play, writes none.
 - The scene and settings come back as they were.
 
 Pass: accepted runs before and after the quit are identical; the interrupted heat can be raced to acceptance.

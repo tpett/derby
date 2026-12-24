@@ -2,19 +2,16 @@ import DerbyCore
 import DerbyStore
 import Foundation
 
-/// Fills an event with the invented racers of `RehearsalRoster`, using the same engine commands
-/// the Roster screen does. Nothing in the app calls it; the `DerbyRehearsal` tool does.
 public enum RehearsalEvent {
     public static let title = "Rehearsal Derby"
     public static let troopLine = "Invented racers only"
 
-    /// Registers, numbers and checks in the cars, and marks the event as a rehearsal. The schedule
-    /// is left unbuilt. Refuses an event that already has cars, so it never mixes into a real one.
     @MainActor
     public static func fill(_ engine: RaceEngine, seed: UInt64) throws {
         guard engine.snapshot.roster.isEmpty else { throw EngineError.rehearsalNeedsEmptyEvent }
-        let cars = RehearsalRoster.cars(seed: seed)
         let levels = engine.snapshot.levels.filter(\.enabled).sorted { $0.sortOrder < $1.sortOrder }
+        guard levels.count >= Level.defaults.count else { throw EngineError.rehearsalNeedsEveryLevel }
+        let cars = RehearsalRoster.cars(seed: seed)
         func details(_ car: RehearsalCar) -> EntryDetails {
             EntryDetails(
                 racerName: car.racerName, carName: car.carName,
@@ -40,8 +37,6 @@ public enum RehearsalEvent {
         }
     }
 
-    /// Writes a new event package at `folder` and fills it, leaving every row in `event.sqlite` itself
-    /// so the package can be copied as it stands. Refuses a path that already exists.
     @MainActor
     public static func create(
         at folder: URL, seed: UInt64, clock: @escaping @Sendable () -> Timestamp = RaceEngine.systemClock
