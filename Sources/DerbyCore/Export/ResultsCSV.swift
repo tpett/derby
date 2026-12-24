@@ -9,7 +9,7 @@ public enum ResultsCSV {
     /// and so are not listed.
     public static func rows(
         title: String, levels: [Level], entries: [Entry], runs: [Run], heats: [Heat],
-        settings: Settings
+        runOffLineups: [Int: [EntryID]] = [:], settings: Settings
     ) -> [[String]] {
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let runsByEntry = Dictionary(grouping: runs, by: \.entryID)
