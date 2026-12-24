@@ -35,7 +35,8 @@ extension BackupError: LocalizedError {
         case .newerSchema: "This backup was made by a newer version of Derby."
         case .corruptSnapshot: "This backup's database cannot be read."
         case .exclusiveRenameUnsupported(let url):
-            "\(url.deletingLastPathComponent().path) cannot safely receive a restored event, so nothing was restored."
+            "\(url.deletingLastPathComponent().path) cannot safely receive a restored event,"
+                + " so nothing was restored."
         case .restoreTargetInsideBackup(let url):
             "\(url.path) is inside the backup folder, so nothing was restored."
         }
@@ -49,7 +50,8 @@ extension BackupError: LocalizedError {
         case .newerSchema: "Update Derby, or restore an older backup."
         case .corruptSnapshot: "Restore a different backup; this one is damaged."
         case .restoreTargetInsideBackup: "Choose a location outside the backup folder."
-        case .exclusiveRenameUnsupported: "Restore to a location on a disk that supports safe renames, such as the Mac's own disk."
+        case .exclusiveRenameUnsupported:
+            "Restore to a location on a disk that supports safe renames, such as the Mac's own disk."
         default: nil
         }
     }
