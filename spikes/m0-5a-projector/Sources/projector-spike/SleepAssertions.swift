@@ -8,7 +8,7 @@ final class SleepAssertions {
     private let reason = "Derby projector spike M0.5a"
 
     var hasActivity: Bool { activity != nil }
-    var hasIOPM: Bool { displayAssertion != 0 }
+    var hasIOPM: Bool { displayAssertion != 0 || systemAssertion != 0 }
 
     func setActivity(_ on: Bool) {
         if on, activity == nil {
@@ -23,22 +23,36 @@ final class SleepAssertions {
     }
 
     func setIOPM(_ on: Bool) {
-        if on, displayAssertion == 0 {
-            let d = IOPMAssertionCreateWithName(
-                kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
-                IOPMAssertionLevel(kIOPMAssertionLevelOn), reason as CFString, &displayAssertion)
-            let s = IOPMAssertionCreateWithName(
-                kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
-                IOPMAssertionLevel(kIOPMAssertionLevelOn), reason as CFString, &systemAssertion)
-            SpikeLog.shared.evt(
-                "sleep IOPMAssertion created display=\(d) id=\(displayAssertion) system=\(s) id=\(systemAssertion)")
-        } else if !on, displayAssertion != 0 {
-            IOPMAssertionRelease(displayAssertion)
-            IOPMAssertionRelease(systemAssertion)
-            displayAssertion = 0
-            systemAssertion = 0
-            SpikeLog.shared.evt("sleep IOPMAssertion released")
+        if on {
+            if displayAssertion == 0 {
+                displayAssertion = create(kIOPMAssertionTypePreventUserIdleDisplaySleep, label: "display")
+            }
+            if systemAssertion == 0 {
+                systemAssertion = create(kIOPMAssertionTypePreventUserIdleSystemSleep, label: "system")
+            }
+        } else {
+            release(&displayAssertion, label: "display")
+            release(&systemAssertion, label: "system")
         }
+    }
+
+    private func create(_ type: String, label: String) -> IOPMAssertionID {
+        var id = IOPMAssertionID(0)
+        let status = IOPMAssertionCreateWithName(
+            type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), reason as CFString, &id)
+        guard status == kIOReturnSuccess else {
+            SpikeLog.shared.evt("sleep IOPMAssertion \(label) create failed status=\(status)")
+            return 0
+        }
+        SpikeLog.shared.evt("sleep IOPMAssertion \(label) created id=\(id)")
+        return id
+    }
+
+    private func release(_ id: inout IOPMAssertionID, label: String) {
+        guard id != 0 else { return }
+        let status = IOPMAssertionRelease(id)
+        SpikeLog.shared.evt("sleep IOPMAssertion \(label) released id=\(id) status=\(status)")
+        id = 0
     }
 
     func releaseAll() {

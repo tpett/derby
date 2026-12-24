@@ -29,7 +29,6 @@ public enum ScreenResolution: Equatable, Sendable {
     case unavailable(missing: DisplayID?)
 }
 
-/// A remembered main screen is honoured, but a fallback never lands on the main screen: that is the operator's laptop.
 public func resolveScreen(remembered: DisplayID?, in screens: [ScreenInfo]) -> ScreenResolution {
     if let remembered, let match = screens.first(where: { $0.id == remembered }) {
         return .remembered(match)

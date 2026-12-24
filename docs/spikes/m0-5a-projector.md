@@ -79,13 +79,63 @@ Record the macOS version and display connection (HDMI, USB-C, AirPlay) for each 
 25. Quit the spike with a hold active. Is the assertion released?
 26. Choose one of the two sleep mechanisms for the product.
 
-### Decisions to write into M0.5b
+## M0.5b acceptance gate
 
-- Borderless or native full screen, with the evidence from steps 3 to 12.
-- Spaces on or off required? Does the operator need to be told?
-- Unplug policy: hide the window (harness behaviour), leave it, or fall back to another screen.
-- Sleep mechanism (step 26).
-- Anything that differs by macOS version.
+Each mode gets its own verdict. **YES for a mode requires all of its conditions on the real laptop and projector.** Mark every step PASS, FAIL, N/A or NOT RUN. N/A needs a reason. NOT RUN counts as a failure for required conditions.
+
+### Borderless mode: YES requires
+
+- **A. Coverage.** The window covers the whole projector, including the menu bar and Dock region, and the laptop display stays usable (steps 3, 4). Required with Spaces on **and** with Spaces off, or the result states which setting is required.
+- **B. Stays put.** It stays on the projector through Space switches and Cmd-Tab (steps 6, 7).
+- **C. Identity.** The UUID finds the projector after relaunch and after moving ports (step 4).
+- **D. Resolution change.** The window follows a projector mode change (step 8).
+- **E. Unplug and replug.** No crash, nothing left covering the laptop, and the window returns to the projector at full size after replug (steps 13, 14, 19).
+- **F. Pointer.** Hidden over the window and shown again on leave, close and unplug (steps 20, 21).
+- **G. Sleep.** At least one mechanism keeps the projector lit past the shortest display-off time and releases on close and quit (steps 22 to 25).
+- **H. Mirroring.** The mirrored state is detectable from the log (step 16).
+
+### Native full screen mode: YES requires
+
+- **A.** The projector goes full screen and the laptop stays usable with Spaces on (steps 9, 11).
+- **B.** The same with Spaces off, or the result states that Spaces must be on (step 10).
+- **C.** Unplug and replug recovers without a relaunch (step 15).
+- **D.** F and G above also hold.
+
+### Optional and N/A
+
+- Step 18 (AirPlay) is optional; NOT RUN does not fail a mode. The product still prefers a wired connection.
+- Step 17 is N/A if the projector cannot be made the primary display.
+- Step 5 is N/A if the Spaces setting cannot be changed on the laptop; say so.
+- Step 24 is N/A for a mechanism that step 22 or 23 showed does not hold an assertion.
+
+### Failure consequences
+
+- **Borderless fails A, B or E:** the public window is not reliable in that mode. Record what happened; the product must then use native full screen, or the operator needs a documented setup constraint.
+- **Borderless fails only with Spaces on or off:** YES with that setting required, stated as a limitation in the operator setup notes.
+- **Both modes fail A or E:** verdict NO. The projector would need another approach, for example an `NSWindow` at a shielding level, which has not been tried; record it as untested.
+- **Native full screen blanks or strands the laptop display:** NO for native full screen.
+- **Failing F:** a pointer that sticks visible is a defect to fix in 6.2, not a NO, provided hiding works at all. If it can never be hidden over the window, record it as a limitation.
+- **Failing G for both mechanisms:** NO for sleep blocking; 6.2 would then ask the operator to change the sleep settings.
+- A crash or a lasting CPU spin during E is a NO even if the signals arrive.
+- Any result seen on one macOS version is a limitation for others; do not generalise.
+
+### Result template
+
+Copy under a new "M0.5b result" heading in this file.
+
+```
+Environment: macOS <version, build>; laptop <model>; projector <model>; connection <HDMI|USB-C|AirPlay>, adapter <...>;
+  Displays have separate Spaces: <on|off|both tested>
+Evidence: <log excerpts from out/projector.log, pmset -g assertions output, photos kept off the repo if they show children>
+Step results: 3 <PASS|FAIL|N/A|NOT RUN> <note>; 4 ...; ... 26 ...
+Borderless verdict: <YES|NO|YES with condition> <reason, tied to gate letters>
+Native full screen verdict: <YES|NO|YES with condition> <reason>
+Selected approach: <borderless|native full screen> because <...>
+Unplug policy: <hide|leave|fallback>
+Sleep mechanism: <ProcessInfo activity|IOPMAssertion|both>
+Limitations: <setting requirements, OS-version differences, ports that failed>
+Untested assumptions: <e.g. AirPlay, other macOS versions, sleep/wake, a second projector>
+```
 
 ## Notes for the product Public window host (bead 6.2)
 

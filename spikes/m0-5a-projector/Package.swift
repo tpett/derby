@@ -1,7 +1,6 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Throwaway spike M0.5a. Never imported by the app.
 let package = Package(
     name: "m0-5a-projector",
     platforms: [.macOS(.v14)],
