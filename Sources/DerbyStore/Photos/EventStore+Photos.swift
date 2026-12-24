@@ -79,7 +79,7 @@ extension EventStore {
             record: record, cleanupIssues: removeSuperseded(previous, operations: operations))
     }
 
-    private func removeSuperseded(
+    func removeSuperseded(
         _ paths: [String], operations: PhotoFileOperations
     ) -> [PhotoCleanupIssue] {
         var issues: [PhotoCleanupIssue] = []

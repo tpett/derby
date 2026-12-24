@@ -46,5 +46,7 @@ public enum EngineError: Error, Equatable, Sendable {
     case awardAlreadyDecided(AwardKey, winner: EntryID)
     case photoUnreadable
     case photoTooSmall
-    case photoTooLarge
+    case photoFileTooLarge(bytes: Int)
+    case photoTooManyPixels
+    case carNumberCannotBeCleared
 }

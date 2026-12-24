@@ -144,7 +144,8 @@ struct EnginePhotoTests {
             let auditCount = try h.auditRows().count
             h.engine.photoHooks.beforeCommit = { throw Boom() }
             await #expect(throws: Boom.self) {
-                try await h.engine.setPhoto(id, from: try h.writeFile("b.png", try PNGFixture.png(width: 44, height: 33)))
+                try await h.engine.setPhoto(
+                    id, from: try h.writeFile("b.png", try PNGFixture.png(width: 44, height: 33)))
             }
             #expect(try h.auditRows().count == auditCount)
             #expect(h.engine.snapshot.photoURLs[id] == url)
@@ -158,7 +159,8 @@ struct EnginePhotoTests {
             let auditCount = try h.auditRows().count
             h.engine.photoHooks.beforeCommit = { throw Boom() }
             await #expect(throws: Boom.self) {
-                try await h.engine.setPhoto(id, from: try h.writeFile("a.png", try PNGFixture.png(width: 40, height: 30)))
+                try await h.engine.setPhoto(
+                    id, from: try h.writeFile("a.png", try PNGFixture.png(width: 40, height: 30)))
             }
             #expect(try h.auditRows().count == auditCount)
             #expect(h.engine.snapshot.photoURLs[id] == nil)
