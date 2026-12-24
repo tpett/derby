@@ -309,8 +309,8 @@ public enum ProfileFileError: Error, Equatable, Sendable {
         case .unsupportedVersion(let version):
             "This profile file is version \(version); this app reads version \(TimerProfile.currentVersion). Update the app to use it."
         case .unreadable(let detail): "This is not a timer profile file: \(detail)"
-        case .tooLarge(let bytes):
-            "This file is \(bytes) bytes; profile files are limited to \(TimerProfileStore.maximumFileBytes)."
+        case .tooLarge:
+            "This file is over the limit of \(TimerProfileStore.maximumFileBytes) bytes for profile files."
         case .reservedId(let id): "\"\(id)\" belongs to a built-in profile. Choose another id."
         }
     }

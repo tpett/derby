@@ -38,6 +38,17 @@ struct FrameInterpreter: Sendable {
         }
     }
 
+    mutating func apply(_ item: ProfileFramer.Item, compiled: CompiledTimerProfile)
+        -> (event: ParserEvent?, diagnostics: [ParserDiagnostic])
+    {
+        switch item {
+        case .frame(let frame): return apply(compiled.evaluate(frame: frame), frame: frame)
+        case .overflow:
+            poisoned = poisoned || usesPartialResults
+            return (nil, [Self.diagnostic("A line longer than \(ProfileFramer.maximumFrameLength) bytes was dropped.")])
+        }
+    }
+
     mutating func clear() {
         pending.removeAll()
         poisoned = false
@@ -102,8 +113,8 @@ public struct ProfileTimerParser: TimerParser {
 
     public mutating func consume(_ bytes: Data) -> [ParserEvent] {
         var events: [ParserEvent] = []
-        for frame in framer.append(bytes) {
-            let applied = interpreter.apply(compiled.evaluate(frame: frame), frame: frame)
+        for item in framer.appendItems(bytes) {
+            let applied = interpreter.apply(item, compiled: compiled)
             if let event = applied.event { events.append(event) }
             diagnostics += applied.diagnostics.prefix(max(Self.maximumDiagnostics - diagnostics.count, 0))
         }

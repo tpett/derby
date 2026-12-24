@@ -10,6 +10,11 @@ public struct ProfileFramer: Sendable {
         case startEnd(start: [UInt8], end: [UInt8])
     }
 
+    public enum Item: Equatable, Sendable {
+        case frame([UInt8])
+        case overflow
+    }
+
     private let mode: Mode
     private var buffer: [UInt8] = []
     private var discarding = false
@@ -37,7 +42,12 @@ public struct ProfileFramer: Sendable {
     }
 
     public mutating func append(_ data: Data) -> [[UInt8]] {
-        var frames: [[UInt8]] = []
+        appendItems(data).compactMap { if case .frame(let frame) = $0 { frame } else { nil } }
+    }
+
+    /// Frames in order, with `.overflow` where an overlong frame was dropped.
+    public mutating func appendItems(_ data: Data) -> [Item] {
+        var frames: [Item] = []
         for byte in data {
             switch mode {
             case .delimited(let terminators): appendDelimited(byte, terminators, &frames)
@@ -48,10 +58,12 @@ public struct ProfileFramer: Sendable {
         return frames
     }
 
-    private mutating func appendDelimited(_ byte: UInt8, _ terminators: [[UInt8]], _ frames: inout [[UInt8]]) {
+    private mutating func appendDelimited(_ byte: UInt8, _ terminators: [[UInt8]], _ frames: inout [Item]) {
         buffer.append(byte)
         if let terminator = terminators.first(where: { !$0.isEmpty && buffer.ends(with: $0) }) {
-            if !discarding, buffer.count > terminator.count { frames.append(Array(buffer.dropLast(terminator.count))) }
+            if !discarding, buffer.count > terminator.count {
+                frames.append(.frame(Array(buffer.dropLast(terminator.count))))
+            }
             buffer.removeAll(keepingCapacity: true)
             discarding = false
             return
@@ -60,6 +72,7 @@ public struct ProfileFramer: Sendable {
             trim(toLast: terminators.map(\.count).max() ?? 1)
         } else if buffer.count > Self.maximumFrameLength {
             discarding = true
+            frames.append(.overflow)
             trim(toLast: terminators.map(\.count).max() ?? 1)
         }
     }
@@ -69,23 +82,24 @@ public struct ProfileFramer: Sendable {
         if buffer.count > keep { buffer.removeFirst(buffer.count - keep) }
     }
 
-    private mutating func appendFixed(_ byte: UInt8, _ length: Int, _ frames: inout [[UInt8]]) {
+    private mutating func appendFixed(_ byte: UInt8, _ length: Int, _ frames: inout [Item]) {
         buffer.append(byte)
         guard buffer.count >= min(length, Self.maximumFrameLength) else { return }
-        frames.append(buffer)
+        frames.append(.frame(buffer))
         buffer.removeAll(keepingCapacity: true)
     }
 
-    private mutating func appendMarked(_ byte: UInt8, _ start: [UInt8], _ end: [UInt8], _ frames: inout [[UInt8]]) {
+    private mutating func appendMarked(_ byte: UInt8, _ start: [UInt8], _ end: [UInt8], _ frames: inout [Item]) {
         buffer.append(byte)
         if inFrame {
             if !end.isEmpty, buffer.ends(with: end) {
-                if buffer.count > end.count { frames.append(Array(buffer.dropLast(end.count))) }
+                if buffer.count > end.count { frames.append(.frame(Array(buffer.dropLast(end.count)))) }
                 buffer.removeAll(keepingCapacity: true)
                 inFrame = false
             } else if buffer.count > Self.maximumFrameLength {
                 buffer.removeAll(keepingCapacity: true)
                 inFrame = false
+                frames.append(.overflow)
             }
             return
         }
