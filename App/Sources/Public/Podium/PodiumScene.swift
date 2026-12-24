@@ -98,7 +98,7 @@ private struct PodiumCarLabel: View {
         let fit = PublicFit.name(
             baseSize: base,
             naturalWidth: CondensedFont.measuredWidth(of: car.racerName, size: CGFloat(base), weight: 700),
-            boxWidth: slot.slotWidth)
+            boxWidth: PodiumLayout.nameBox(slotWidth: slot.slotWidth))
         VStack(spacing: 6) {
             if let photo = slot.photo {
                 PhotoTile(data: photos.photoData(for: car.entry), size: photo)
