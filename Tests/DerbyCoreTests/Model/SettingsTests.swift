@@ -25,6 +25,6 @@ import Testing
     @Test func defaultLevelsAreTheFivePrograms() {
         #expect(Level.defaults.map(\.name) == ["Foxes", "Hawks", "Mountain Lions", "Navigators", "Adventurers"])
         #expect(Level.defaults.map(\.sortOrder) == [0, 1, 2, 3, 4])
-        #expect(Level.defaults.allSatisfy(\.enabled))
+        #expect(Level.defaults.allSatisfy { $0.enabled })
     }
 }
