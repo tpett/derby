@@ -52,12 +52,12 @@ extension RaceControlModel {
             fail(blocker)
             return
         }
+        let edits = row.cells.filter(\.hasRun).compactMap { cell -> RunEdit? in
+            guard let draft = editDrafts[cell.lane], changed(cell, to: draft) else { return nil }
+            return RunEdit(lane: cell.lane, time: draft.time, outcome: draft.outcome)
+        }
         do {
-            for cell in row.cells where cell.hasRun {
-                guard let draft = editDrafts[cell.lane], changed(cell, to: draft) else { continue }
-                try engine.editRun(
-                    heat: id, lane: cell.lane, time: draft.time, outcome: draft.outcome)
-            }
+            if !edits.isEmpty { try engine.editRuns(heat: id, edits: edits) }
             cancelEdit()
             lastAccepted = id
             succeed("Times saved.")

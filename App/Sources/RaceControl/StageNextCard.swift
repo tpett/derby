@@ -11,11 +11,7 @@ struct StageNextCard: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
-            Button(model.stageLabel) { Task { await model.stageNext() } }
-                .buttonStyle(RosterButtonStyle(kind: .primary))
-                .keyboardShortcut("n", modifiers: .command)
-                .disabled(model.stageBlocker != nil || model.isBusy)
-                .help(model.stageBlocker ?? "Place the next heat on the track (Command-N)")
+            CommandButton(model: model, command: .stageNext)
             if let blocker = model.stageBlocker {
                 Text(blocker).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             }

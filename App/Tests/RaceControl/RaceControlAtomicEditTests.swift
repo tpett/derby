@@ -30,7 +30,7 @@ final class RaceControlAtomicEditTests: XCTestCase {
             let id = f.heats[0].id
             m.beginEdit(heat: id)
             m.setEditTime(lane: 1, "2.9")
-            try f.store.database.write {
+            try await f.store.database.write {
                 try $0.execute(sql: "DELETE FROM run WHERE heat_id = ? AND lane = 2", arguments: [id])
             }
             m.setEditTime(lane: 2, "2.8")

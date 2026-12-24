@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RaceControlScreen: View {
     @State private var model: RaceControlModel
+    @FocusState private var focus: FocusField?
 
     init(engine: RaceEngine) {
         _model = State(initialValue: RaceControlModel(engine: engine))
@@ -12,7 +13,7 @@ struct RaceControlScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("RACE CONTROL").font(CondensedFont.font(size: 48, weight: 800))
+                header
                 if let message = model.message {
                     Text(message.text)
                         .font(.system(size: 16, weight: .semibold))
@@ -23,13 +24,13 @@ struct RaceControlScreen: View {
                 PromptsCard(model: model)
                 HStack(alignment: .top, spacing: 24) {
                     VStack(spacing: 24) {
-                        CurrentHeatCard(model: model)
+                        CurrentHeatCard(model: model, focus: $focus)
                         StageNextCard(model: model)
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 24) {
                         TiesCard(model: model)
-                        CompletedHeatsCard(model: model)
+                        CompletedHeatsCard(model: model, focus: $focus)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -54,7 +55,37 @@ struct RaceControlScreen: View {
     }
 }
 
-/// Changes whenever a result that may call for a prompt is saved or accepted.
+extension RaceControlScreen {
+    fileprivate var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("RACE CONTROL").font(CondensedFont.font(size: 48, weight: 800))
+                Spacer()
+                CommandButton(model: model, command: .rerun)
+            }
+            let indicator = model.timerIndicator
+            Text(indicator.text)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(indicator.isProblem ? .chipFailedText : .inkMuted))
+                .accessibilityLabel(indicator.text)
+        }
+    }
+}
+
+struct CommandButton: View {
+    let model: RaceControlModel
+    let command: RaceControlCommand
+
+    var body: some View {
+        let blocker = command.blocker(model)
+        Button(command.title(model)) { Task { await command.perform(model) } }
+            .buttonStyle(RosterButtonStyle(kind: command == .stageNext ? .primary : .secondary))
+            .keyboardShortcut(command.key, modifiers: command.modifiers)
+            .disabled(blocker != nil || (command == .stageNext && model.isBusy))
+            .help(blocker ?? "\(command.title(model)) (Command-\(command.key.character.uppercased()))")
+    }
+}
+
 private struct PromptTrigger: Equatable {
     var heat: Int?
     var status: HeatStatus?
@@ -111,7 +142,7 @@ private struct BannerCard: View {
         case .stage: (.navy, .cream)
         case .arm, .waiting, .running: (.chipAttentionBackground, .chipAttentionText)
         case .review: (.chipGoodBackground, .chipGoodText)
-        case .noResult, .warning: (.chipFailedBackground, .chipFailedText)
+        case .noResult: (.chipFailedBackground, .chipFailedText)
         }
     }
 }

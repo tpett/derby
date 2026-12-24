@@ -10,7 +10,6 @@ struct CompletedLaneCell: Identifiable, Equatable {
     var outcome: LaneOutcome
     var timeUs: Int?
     var place: Int?
-    /// A lane with a car but no accepted run cannot be edited.
     var hasRun: Bool
 
     var id: Int { lane }
@@ -75,7 +74,6 @@ enum CompletedHeats {
         return cells
     }
 
-    /// Cells re-labelled and re-placed for times the operator has typed but not saved.
     static func preview(_ cells: [CompletedLaneCell], drafts: [Int: LaneDraft]) -> [CompletedLaneCell] {
         var shown = cells.map { cell -> CompletedLaneCell in
             guard cell.hasRun, let draft = drafts[cell.lane] else { return cell }

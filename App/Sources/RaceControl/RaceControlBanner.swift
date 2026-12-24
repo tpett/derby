@@ -1,7 +1,7 @@
 import DerbyCore
 
 struct RaceControlBanner: Equatable {
-    enum Kind: Equatable { case idle, stage, arm, waiting, running, review, noResult, warning }
+    enum Kind: Equatable { case idle, stage, arm, waiting, running, review, noResult }
     enum TimerLink: Equatable { case detached, connected, disconnected }
 
     struct Input: Equatable {
@@ -22,6 +22,7 @@ struct RaceControlBanner: Equatable {
     static func make(_ input: Input) -> RaceControlBanner {
         guard let status = input.heat else { return idle(input) }
         let name = input.heatName ?? "The heat"
+        let lostTimer = input.timer == .disconnected
         if input.hasPendingResult || input.isComplete {
             return RaceControlBanner(
                 kind: .review, title: "Review the result, then accept",
@@ -32,25 +33,29 @@ struct RaceControlBanner: Equatable {
                 kind: .noResult, title: "No result from the timer",
                 detail: "Keep waiting, enter the times by hand, or re-run the heat.")
         }
-        if input.timer == .disconnected, status == .armed || status == .running {
-            return RaceControlBanner(
-                kind: .warning, title: "The timer is disconnected",
-                detail: "Retrying every 2 seconds. Type the times or re-run the heat.")
-        }
         switch status {
         case .armed:
             return RaceControlBanner(
-                kind: .waiting, title: "\(name) is armed", detail: "Waiting for the gate to open.")
+                kind: .waiting, title: "\(name) is armed",
+                detail: lostTimer ? Self.lostTimerAdvice : "Waiting for the gate to open.")
         case .running:
             return RaceControlBanner(
                 kind: .running, title: "\(name) is racing",
-                detail: "Waiting for the timer's result, or type the times.")
+                detail: lostTimer ? Self.lostTimerAdvice : "Waiting for the timer's result, or type the times.")
         default:
             return RaceControlBanner(
                 kind: .arm, title: "\(name) is staged",
-                detail: input.timer == .detached
-                    ? "No timer is connected. Type each lane's time, then accept."
-                    : "Arm the gate when the cars are in place, or type the times.")
+                detail: stagedAdvice(input.timer))
+        }
+    }
+
+    private static let lostTimerAdvice = "The timer is disconnected. Type the times or re-run the heat."
+
+    private static func stagedAdvice(_ timer: TimerLink) -> String {
+        switch timer {
+        case .detached: "No timer is connected. Type each lane's time, then accept."
+        case .disconnected: "The timer is disconnected. Type each lane's time, then accept."
+        case .connected: "Arm the gate when the cars are in place, or type the times."
         }
     }
 

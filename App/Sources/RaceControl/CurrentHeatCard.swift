@@ -4,7 +4,7 @@ import SwiftUI
 
 struct CurrentHeatCard: View {
     let model: RaceControlModel
-    @FocusState private var focus: Int?
+    var focus: FocusState<FocusField?>.Binding
 
     var body: some View {
         RosterCard {
@@ -18,7 +18,7 @@ struct CurrentHeatCard: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
                 ForEach(model.lanes) { lane in
-                    LaneRow(model: model, lane: lane, focus: $focus)
+                    LaneRow(model: model, lane: lane, focus: focus)
                 }
                 if model.swapHeat == heat.id { SwapPicker(model: model, laneCount: model.lanes.count) }
                 actions(heat)
@@ -28,7 +28,9 @@ struct CurrentHeatCard: View {
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
-        .onChange(of: model.focusLane) { _, lane in if let lane { focus = lane } }
+        .onChange(of: model.focusLane) { _, lane in
+            if let lane { focus.wrappedValue = .current(lane: lane) }
+        }
     }
 
     private func actions(_ heat: ScheduledHeat) -> some View {
@@ -36,18 +38,17 @@ struct CurrentHeatCard: View {
             HStack(spacing: 12) {
                 Button("Accept result") { model.accept() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
-                    .modifier(ReturnAccepts(active: RaceControlKeys.returnAccepts(fieldFocused: focus != nil)))
+                    .modifier(ReturnAccepts(active: RaceControlKeys.returnAccepts(focus: focus.wrappedValue)))
                     .disabled(model.acceptBlocker != nil)
                     .help(model.acceptBlocker ?? "Record this result (Return)")
                 Button("Arm gate") { Task { await model.arm() } }
                     .buttonStyle(RosterButtonStyle())
-                    .disabled(model.armBlocker != nil || model.isBusy)
+                    .disabled(model.armBlocker != nil)
                     .help(model.armBlocker ?? "Arm the timer for this heat")
-                Button("Re-run heat") { model.rerunCurrent() }
+                Button("Enter by hand") { model.enterByHand() }
                     .buttonStyle(RosterButtonStyle())
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(model.rerunBlocker != nil)
-                    .help(model.rerunBlocker ?? "Go back to staged and race again (Command-R)")
+                    .disabled(model.enterByHandBlocker != nil)
+                    .help(model.enterByHandBlocker ?? "Type the time for each lane")
             }
             HStack(spacing: 12) {
                 Button("Swap lanes") { model.beginSwap(heat: heat.id) }
@@ -111,7 +112,7 @@ struct HeatStatusChip: View {
 private struct LaneRow: View {
     let model: RaceControlModel
     let lane: RaceControlLane
-    var focus: FocusState<Int?>.Binding
+    var focus: FocusState<FocusField?>.Binding
 
     var body: some View {
         HStack(spacing: 12) {
@@ -133,7 +134,7 @@ private struct LaneRow: View {
                 .font(.system(size: 18).monospacedDigit())
                 .rosterField(invalid: lane.problem != nil && !lane.time.isEmpty)
                 .frame(width: 120)
-                .focused(focus, equals: lane.lane)
+                .focused(focus, equals: .current(lane: lane.lane))
                 .onSubmit { focus.wrappedValue = nil }
                 .disabled(lane.outcome != .finished)
                 .accessibilityLabel("Lane \(lane.lane) time in seconds")

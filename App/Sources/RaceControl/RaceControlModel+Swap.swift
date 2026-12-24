@@ -11,11 +11,12 @@ struct MakeUpPrompt: Identifiable, Equatable {
 
 extension RaceControlModel {
     func swapAvailability(for heat: ScheduledHeat) -> String? {
+        if isBusy, heat.status.isActive { return Self.arming }
         switch heat.status {
-        case .queued, .staged, .done: nil
-        case .armed: "Disarm the heat before swapping lanes."
-        case .running: "A running heat's lanes cannot be swapped."
-        case .voided: "Restore the heat before swapping its lanes."
+        case .queued, .staged, .done: return nil
+        case .armed: return "Disarm the heat before swapping lanes."
+        case .running: return "A running heat's lanes cannot be swapped."
+        case .voided: return "Restore the heat before swapping its lanes."
         }
     }
 
@@ -48,20 +49,34 @@ extension RaceControlModel {
     var swapBlocker: String? { swapSelection.count == 2 ? nil : "Pick two lanes to swap." }
 
     func cancelSwap() {
+        let resume = swapHeat != nil && swapHeat == current?.id
         swapHeat = nil
         swapSelection = []
         pendingSwap = nil
+        if resume { syncPending() }
+    }
+
+    private func reconcile(heat: Int, swapped pair: [Int]) {
+        rekeyDrafts(heat: heat, swapping: pair[0], pair[1])
+        if editingHeat == heat { cancelEdit() }
     }
 
     func confirmSwap() {
         guard let heat = swapHeat else { return }
+        if isBusy, heat == current?.id {
+            fail(Self.arming)
+            return
+        }
         if let blocker = swapBlocker {
             fail(blocker)
             return
         }
+        let isCurrent = heat == current?.id
         do {
+            if isCurrent { try releaseSavedResult() }
             switch try engine.swapLanes(heat: heat, swapSelection[0], swapSelection[1]) {
             case .applied(let outcome):
+                reconcile(heat: heat, swapped: swapSelection)
                 cancelSwap()
                 makeUpNeeds = outcome.needsMakeUp.map(makeUpPrompt)
                 succeed("Lanes swapped.")
@@ -71,6 +86,7 @@ extension RaceControlModel {
             }
         } catch {
             fail(error)
+            if isCurrent { syncPending() }
         }
     }
 
@@ -85,9 +101,11 @@ extension RaceControlModel {
     }
 
     func confirmSwapWarnings() {
-        guard let proposal = pendingSwap else { return }
+        guard let proposal = pendingSwap, let heat = swapHeat else { return }
+        let pair = swapSelection
         do {
             try engine.confirm(proposal)
+            reconcile(heat: heat, swapped: pair)
             cancelSwap()
             succeed("Lanes swapped.")
         } catch EngineError.staleProposal {
@@ -98,7 +116,10 @@ extension RaceControlModel {
         }
     }
 
-    func declineSwapWarnings() { pendingSwap = nil }
+    func declineSwapWarnings() {
+        pendingSwap = nil
+        syncPending()
+    }
 
     func scheduleMakeUp(for entry: EntryID) {
         makeUpNeeds.removeAll { $0.entry == entry }

@@ -147,7 +147,7 @@ The operator spends the day here.
 - Newest first. Edit times, Re-run, Void (or Restore). Re-running a single car builds a one-off heat with that car in the same lane, keeping the original stage and counts flag. Restoring a Voided heat is always allowed; a later replacement run keeps counting for its lane.
 - Unresolved ties appear above this list with "Build run-off".
 
-**Keys:** Return accepts, ⌘R re-runs, ⌘N stages the next heat, ⌘1 to ⌘7 pick scenes. The six sidebar screens use ⌥⌘1 to ⌥⌘6.
+**Keys:** Return accepts while no time field has focus, ⌘R re-runs, ⌘N stages the next heat, ⌘1 to ⌘7 pick scenes. The six sidebar screens use ⌥⌘1 to ⌥⌘6. New Event is ⌥⌘N on every screen.
 
 ### Roster & Check-in
 

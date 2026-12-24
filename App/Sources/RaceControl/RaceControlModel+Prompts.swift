@@ -42,6 +42,7 @@ extension RaceControlModel {
         dismissedPrompts.insert(row.id)
         do {
             _ = try engine.confirm(proposal)
+            if row.heat == current?.id { clearDrafts() }
             succeed(row.confirmLabel + ": done.")
         } catch {
             fail(error)

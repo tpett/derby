@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CompletedHeatsCard: View {
     let model: RaceControlModel
+    var focus: FocusState<FocusField?>.Binding
 
     var body: some View {
         let rows = model.completed
@@ -14,7 +15,7 @@ struct CompletedHeatsCard: View {
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             ForEach(rows) { row in
-                CompletedRow(model: model, row: row)
+                CompletedRow(model: model, row: row, focus: focus)
                 Divider()
             }
         }
@@ -24,6 +25,7 @@ struct CompletedHeatsCard: View {
 private struct CompletedRow: View {
     let model: RaceControlModel
     let row: CompletedHeatRow
+    var focus: FocusState<FocusField?>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -100,6 +102,8 @@ private struct CompletedRow: View {
                 )
                 .rosterField()
                 .frame(width: 110)
+                .focused(focus, equals: .completed(heat: row.id, lane: cell.lane))
+                .onSubmit { focus.wrappedValue = nil }
                 .disabled(model.editDraft(lane: cell.lane).outcome != .finished)
                 .accessibilityLabel("Lane \(cell.lane) time in seconds")
                 Picker(

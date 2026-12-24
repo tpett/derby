@@ -14,7 +14,6 @@ final class RaceControlModel {
     let engine: RaceEngine
     var message: Message?
     private(set) var confirmingRerun: Int?
-    /// Set when the operator chooses to type times; the screen moves focus there.
     private(set) var focusLane: Int?
     private(set) var isBusy = false
 
@@ -29,11 +28,16 @@ final class RaceControlModel {
     private var drafts: [Int: LaneDraft] = [:]
     private var draftHeat: Int?
     private var noResultDismissed: Int?
+    private var savedHeat: Int?
     var lastAccepted: Int?
     var dismissedPrompts: Set<RunPromptRow.ID> = []
     var promptProposals: [RunPromptRow.ID: RunPromptProposal] = [:]
 
+    static let arming = "Wait for the timer to finish arming."
+
     init(engine: RaceEngine) { self.engine = engine }
+
+    var timerIndicator: TimerIndicator { TimerIndicator.make(engine.timerState.connection) }
 
     var snapshot: EngineSnapshot { engine.snapshot }
     var laneCount: Int { snapshot.settings.laneCount }
@@ -64,8 +68,6 @@ final class RaceControlModel {
         Dictionary(snapshot.roster.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    // MARK: Lanes
-
     private var pendingRuns: [RunSnapshot] {
         guard let current else { return [] }
         let own = snapshot.runs.filter { $0.heatID == current.id && !$0.isAccepted }
@@ -92,6 +94,7 @@ final class RaceControlModel {
 
     func setTime(lane: Int, _ text: String) {
         edit(lane: lane) { $0.time = text }
+        syncPending()
     }
 
     func setOutcome(lane: Int, _ outcome: LaneOutcome) {
@@ -99,6 +102,7 @@ final class RaceControlModel {
             $0.outcome = outcome
             if outcome != .finished { $0.time = "" }
         }
+        syncPending()
     }
 
     private func edit(lane: Int, _ change: (inout LaneDraft) -> Void) {
@@ -113,13 +117,48 @@ final class RaceControlModel {
         drafts[lane] = draft
     }
 
-    private func clearDrafts() {
+    func clearDrafts() {
         drafts = [:]
         draftHeat = nil
         focusLane = nil
+        savedHeat = nil
     }
 
-    // MARK: Banner
+    func rekeyDrafts(heat: Int, swapping a: Int, _ b: Int) {
+        guard draftHeat == heat else { return }
+        let first = drafts[a]
+        drafts[a] = drafts[b]
+        drafts[b] = first
+    }
+
+    func releaseSavedResult() throws {
+        guard let current, savedHeat == current.id else { return }
+        savedHeat = nil
+        if hasPendingResult { try engine.discardPending(heat: current.id) }
+    }
+
+    func syncPending() {
+        guard let current, !isBusy else { return }
+        let rows = lanes
+        let unfinished = rows.contains {
+            $0.isEditable && ($0.outcome == .jumpedRail || $0.outcome == .disabled)
+        }
+        do {
+            if unfinished, !activeDrafts.isEmpty, RaceControlLanes.acceptBlocker(rows) == nil {
+                for row in rows where row.isEditable {
+                    drafts[row.lane] = LaneDraft(time: row.time, outcome: row.outcome)
+                }
+                try engine.saveTypedResult(heat: current.id, typed: RaceControlLanes.typed(rows))
+                savedHeat = current.id
+            } else {
+                try releaseSavedResult()
+            }
+        } catch {
+            fail(error)
+            return
+        }
+        refreshPrompts()
+    }
 
     var timerLink: RaceControlBanner.TimerLink {
         switch engine.timerState.connection {
@@ -141,11 +180,9 @@ final class RaceControlModel {
                 heat: current?.status, heatName: current.map { name(of: $0).title },
                 nextName: next.map { name(of: $0).title }, isScheduleBuilt: isScheduleBuilt,
                 hasPendingResult: hasPendingResult,
-                isComplete: current != nil && acceptBlocker == nil, timer: timerLink,
+                isComplete: current != nil && lanesBlocker == nil, timer: timerLink,
                 noResultPrompt: noResultPrompt))
     }
-
-    // MARK: Stage and arm
 
     var stageLabel: String {
         guard let next else { return "Stage next heat" }
@@ -185,6 +222,7 @@ final class RaceControlModel {
     }
 
     var armBlocker: String? {
+        if isBusy { return Self.arming }
         guard let current else { return "Stage a heat first." }
         guard current.status == .staged else { return "Only a staged heat can be armed." }
         switch timerLink {
@@ -192,7 +230,8 @@ final class RaceControlModel {
         case .disconnected: return "The timer is disconnected. It reconnects on its own."
         case .connected: break
         }
-        return hasPendingResult ? "Discard or accept the saved result before arming." : nil
+        let waiting = hasPendingResult && savedHeat != current.id
+        return waiting ? "Discard or accept the saved result before arming." : nil
     }
 
     func arm() async {
@@ -202,17 +241,20 @@ final class RaceControlModel {
         }
         guard let current, !isBusy else { return }
         isBusy = true
-        defer { isBusy = false }
         do {
+            try releaseSavedResult()
             try await engine.arm(heat: current.id)
             message = nil
         } catch {
             fail(error)
         }
+        isBusy = false
+        syncPending()
     }
 
     var disarmBlocker: String? {
         guard let current else { return "No heat is armed." }
+        if isBusy { return Self.arming }
         return current.status == .armed ? nil : "Only an armed heat can be disarmed."
     }
 
@@ -222,6 +264,7 @@ final class RaceControlModel {
 
     var unstageBlocker: String? {
         guard let current else { return "No heat is staged." }
+        if isBusy { return Self.arming }
         switch current.status {
         case .staged: return nil
         case .armed: return "Disarm the heat before unstaging it."
@@ -231,6 +274,7 @@ final class RaceControlModel {
 
     func unstage() {
         run(unstageBlocker) { heat in
+            try releaseSavedResult()
             try engine.unstage(heat: heat)
             clearDrafts()
         }
@@ -250,11 +294,14 @@ final class RaceControlModel {
         }
     }
 
-    // MARK: Accept
-
-    var acceptBlocker: String? {
+    private var lanesBlocker: String? {
         guard current != nil else { return "No heat is staged, armed or running." }
         return RaceControlLanes.acceptBlocker(lanes)
+    }
+
+    var acceptBlocker: String? {
+        if current != nil, isBusy { return Self.arming }
+        return lanesBlocker
     }
 
     func accept() {
@@ -279,8 +326,6 @@ final class RaceControlModel {
         }
     }
 
-    // MARK: Re-run
-
     var rerunTarget: ScheduledHeat? {
         current
             ?? completed.lazy.filter { $0.status == .done }.first.flatMap { row in
@@ -290,6 +335,7 @@ final class RaceControlModel {
 
     var rerunBlocker: String? {
         guard let target = rerunTarget else { return "No heat to re-run yet." }
+        if isBusy, target.status.isActive { return Self.arming }
         if target.status == .staged, !hasPendingResult {
             return "Nothing to re-run yet: the heat has no result."
         }
@@ -341,8 +387,6 @@ final class RaceControlModel {
         }
     }
 
-    // MARK: Timer
-
     var forceEndBlocker: String? {
         if timerLink == .detached { return "No timer is connected." }
         if !engine.timerState.supportsForceEnd { return "This timer cannot end a heat early." }
@@ -367,13 +411,13 @@ final class RaceControlModel {
         engine.keepWaitingForResult()
     }
 
+    var enterByHandBlocker: String? { current == nil ? "No heat is staged." : nil }
+
     func enterByHand() {
         guard let current else { return }
         noResultDismissed = current.id
         focusLane = lanes.first(where: \.isEditable)?.lane
     }
-
-    // MARK: Messages
 
     func fail(_ text: String) { message = Message(text: text, isError: true) }
 
