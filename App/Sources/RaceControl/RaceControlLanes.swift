@@ -11,7 +11,6 @@ struct LaneCar: Equatable {
     var racer: String
     var name: String
 
-    /// The car's name is what tells an unnumbered car apart on the track.
     var title: String { name.isEmpty ? number : "\(number) · \(name)" }
 
     var spokenLabel: String { "\(name.isEmpty ? number : "\(number), \(name)"), racer \(racer)" }
