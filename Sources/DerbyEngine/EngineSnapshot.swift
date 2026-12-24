@@ -7,6 +7,7 @@ public struct EventSnapshot: Sendable, Equatable {
     public var troopLine: String?
     /// Nil when there is no logo, or the stored path does not resolve inside `branding/`.
     public var logoURL: URL?
+    public var welcomeTimes: WelcomeTimes
 }
 
 public struct DisplayStateSnapshot: Sendable, Equatable {
@@ -37,7 +38,10 @@ public struct EngineSnapshot: Sendable, Equatable {
             event: EventSnapshot(
                 title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
                 troopLine: state.event.troopLine,
-                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) }),
+                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) },
+                welcomeTimes: WelcomeTimes(
+                    checkin: state.event.welcomeCheckin, racing: state.event.welcomeRacing,
+                    awards: state.event.welcomeAwards)),
             display: DisplayStateSnapshot(
                 scene: state.display.scene, sceneParameters: state.display.sceneParameters,
                 manualHold: state.display.manualHold),

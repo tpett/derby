@@ -4,6 +4,7 @@ import DerbyCore
 public enum EngineError: Error, Equatable, Sendable {
     case titleTooLong(length: Int)
     case troopLineTooLong(length: Int)
+    case welcomeTimeTooLong(length: Int)
     case logoUnreadable
     case logoNotPNG
     case logoCorrupt

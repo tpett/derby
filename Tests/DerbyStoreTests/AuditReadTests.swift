@@ -7,7 +7,8 @@ import Testing
 struct AuditReadTests {
     @Test func aFreshEventHasNoAuditEntries() throws {
         try withStore { store in
-            #expect(try store.auditEntries().isEmpty)
+            let entries = try store.auditEntries()
+            #expect(entries.isEmpty)
         }
     }
 
