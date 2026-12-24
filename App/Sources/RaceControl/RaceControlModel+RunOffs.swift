@@ -39,6 +39,28 @@ extension RaceControlModel {
         apply("Run-off built. Stage it from Up next.") { try engine.buildRunOff(for: row.tie) }
     }
 
+    func judgeLanesBlocker(_ row: TieRow) -> String? {
+        row.tie.entries.count > laneCount
+            ? "More cars are tied than there are lanes. Use the random draw." : nil
+    }
+
+    func buildRunOff(_ row: TieRow, judgeLanes: [EntryID: Int]) {
+        if let blocker = row.buildBlocker ?? judgeLanesBlocker(row) {
+            fail(blocker)
+            return
+        }
+        let slots = row.tie.entries.compactMap { car in
+            judgeLanes[car].map { RunOffLaneSlot(lane: $0, entry: car) }
+        }
+        guard slots.count == row.tie.entries.count else {
+            fail("Choose a lane for every tied car.")
+            return
+        }
+        apply("Run-off built with your lanes. Stage it from Up next.") {
+            try engine.buildRunOff(for: row.tie, lanes: .judgeChoice([slots]))
+        }
+    }
+
     private func title(of group: RankingGroup) -> String {
         switch group {
         case .level(let id): snapshot.levels.first { $0.id == id }?.name ?? "Level \(id.rawValue)"

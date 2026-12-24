@@ -8,6 +8,8 @@ struct RosterFormView: View {
     @FocusState private var focus: RosterModel.Focus?
     @State private var confirmsRemoval = false
     @State private var removalReason = ""
+    @State private var asksOverrideReason = false
+    @State private var overrideReason = ""
 
     var body: some View {
         RosterCard {
@@ -36,6 +38,16 @@ struct RosterFormView: View {
             Button("Cancel", role: .cancel) { removalReason = "" }
         } message: {
             Text("The car leaves the rankings. Its runs and heat lanes are kept.")
+        }
+        .alert(overrideTitle, isPresented: $asksOverrideReason) {
+            TextField("Reason", text: $overrideReason)
+            Button(overrideTitle) {
+                model.setOverrideReady(model.overrideOffer == .mark, reason: overrideReason)
+                overrideReason = ""
+            }
+            Button("Cancel", role: .cancel) { overrideReason = "" }
+        } message: {
+            Text("A reason is required. It is logged.")
         }
     }
 
@@ -191,6 +203,22 @@ struct RosterFormView: View {
         }
     }
 
+    private var overrideTitle: String {
+        model.overrideOffer == .clear ? "Clear override" : "Mark ready anyway"
+    }
+
+    private var overrideBlocker: String? {
+        if case .unavailable(let reason) = model.overrideOffer { return reason }
+        return nil
+    }
+
+    private var overrideHelp: String {
+        if let blocker = overrideBlocker { return blocker }
+        return model.overrideOffer == .clear
+            ? "Require this car to pass the check-in rules again (Command-Shift-O)"
+            : "Let this car be scheduled although it is not Ready; a reason is logged (Command-Shift-O)"
+    }
+
     private func unavailableReason(_ offer: RosterModel.MoveToOpenOffer) -> String {
         if case .unavailable(let reason) = offer { return reason }
         return ""
@@ -216,6 +244,11 @@ struct RosterFormView: View {
                             ? "Withdraw the car; its heat lanes stay empty"
                             : "Load a racer first")
             }
+            Button(overrideTitle) { asksOverrideReason = true }
+                .buttonStyle(RosterButtonStyle())
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(overrideBlocker != nil)
+                .help(overrideHelp)
             Button("Remove racer") { confirmsRemoval = true }
                 .buttonStyle(RosterButtonStyle(kind: .destructive))
                 .disabled(!model.hasLoadedCar)
