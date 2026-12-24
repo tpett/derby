@@ -1,0 +1,310 @@
+import DerbyCore
+import DerbyEngine
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class ScheduleModel {
+    struct Message: Equatable {
+        var text: String
+        var isError: Bool
+    }
+
+    static let staleEdit = "The schedule changed while you were deciding. Edit the lanes again."
+    static let heatInProgress = "Finish or unstage the heat in progress first."
+
+    let engine: RaceEngine
+    var oneOffCounts = false
+    var makeUpText = ""
+    private(set) var message: Message?
+    private(set) var editingHeat: Int?
+    private var oneOffTexts: [String] = []
+    private var editTexts: [String] = []
+    private var pending: LaneEditProposal?
+
+    init(engine: RaceEngine) { self.engine = engine }
+
+    private var snapshot: EngineSnapshot { engine.snapshot }
+    private var preview: SchedulePreview? { try? engine.previewSchedule() }
+
+    var laneCount: Int { snapshot.settings.laneCount }
+    var grouping: Grouping { snapshot.settings.grouping }
+    var totalHeats: Int { preview?.totalHeats ?? 0 }
+
+    var leftOutCount: Int {
+        (preview?.excluded ?? []).filter {
+            switch $0.reason {
+            case .status(.withdrawn), .status(.removed): false
+            default: true
+            }
+        }.count
+    }
+
+    var seedText: String? { snapshot.schedule.seed.map { "Seed \($0)" } }
+
+    var sections: [ScheduleSection] {
+        ScheduleListing.sections(
+            heats: snapshot.schedule.heats, roster: snapshot.roster, levels: snapshot.levels)
+    }
+
+    var isBuilt: Bool { snapshot.schedule.seed != nil }
+    var buildLabel: String { isBuilt ? "Rebuild schedule" : "Build schedule" }
+
+    var buildBlocker: String? {
+        if snapshot.racingStarted { return SettingsMessages.lockedAfterRacing }
+        if snapshot.schedule.heats.contains(where: { $0.status.isActive }) {
+            return Self.heatInProgress
+        }
+        return totalHeats == 0 ? "No car is ready to race yet." : nil
+    }
+
+    var settingsBlocker: String? {
+        snapshot.racingStarted ? SettingsMessages.lockedAfterRacing : nil
+    }
+
+    func build() {
+        if let blocker = buildBlocker {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        run {
+            let built = try engine.buildSchedule()
+            return "Built \(built.totalHeats) \(built.totalHeats == 1 ? "heat" : "heats")."
+        }
+    }
+
+    func setLaneCount(_ count: Int) {
+        guard count != laneCount else { return }
+        run {
+            try engine.updateSettings { $0.laneCount = count }
+            return nil
+        }
+    }
+
+    func setGrouping(_ grouping: Grouping) {
+        guard grouping != self.grouping else { return }
+        run {
+            try engine.updateSettings { $0.grouping = grouping }
+            return nil
+        }
+    }
+
+    /// Levels with no heats are skipped: a move always changes what the table shows.
+    func moveBlocker(_ id: LevelID, _ move: LevelMove) -> String? {
+        let shown = sections.compactMap(\.levelID)
+        guard let index = shown.firstIndex(of: id) else { return "That level has no heats." }
+        switch move {
+        case .up: return index == 0 ? "Already first." : nil
+        case .down: return index == shown.count - 1 ? "Already last." : nil
+        }
+    }
+
+    func moveLevel(_ id: LevelID, _ move: LevelMove) {
+        if let blocker = moveBlocker(id, move) {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        let shown = sections.compactMap(\.levelID)
+        let neighbour = shown[shown.firstIndex(of: id)! + (move == .up ? -1 : 1)]
+        run {
+            for _ in snapshot.levels {
+                try engine.moveLevel(id, move)
+                if precedes(id, neighbour) == (move == .up) { break }
+            }
+            return nil
+        }
+    }
+
+    private func precedes(_ a: LevelID, _ b: LevelID) -> Bool {
+        let order = Dictionary(
+            snapshot.levels.compactMap { level in level.id.map { ($0, level.sortOrder) } },
+            uniquingKeysWith: { first, _ in first })
+        return (order[a] ?? Int.max) < (order[b] ?? Int.max)
+    }
+
+    var oneOffInputs: LaneInputs {
+        LaneInputs.resolve(padded(oneOffTexts, to: laneCount), roster: snapshot.roster)
+    }
+
+    var oneOffBlocker: String? { oneOffInputs.blocker }
+
+    func oneOffText(_ lane: Int) -> String { oneOffTexts.indices.contains(lane) ? oneOffTexts[lane] : "" }
+
+    func setOneOff(lane: Int, text: String) {
+        oneOffTexts = padded(oneOffTexts, to: max(laneCount, lane + 1))
+        oneOffTexts[lane] = text
+    }
+
+    func addOneOff() {
+        let inputs = oneOffInputs
+        if let blocker = inputs.blocker {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        run {
+            try engine.addOneOffHeat(lanes: inputs.lanes, counts: oneOffCounts)
+            oneOffTexts = []
+            oneOffCounts = false
+            return "One-off heat added as the next heat."
+        }
+    }
+
+    func skip(_ heat: Int) {
+        run {
+            try engine.skipHeat(heat)
+            return "Heat skipped."
+        }
+    }
+
+    func delete(_ heat: Int) {
+        run {
+            try engine.deleteHeat(heat)
+            return "Heat deleted."
+        }
+    }
+
+    var editBlocker: String? { editInputs?.blocker }
+
+    var pendingEditWarnings: [LaneEditWarning] { pending?.warnings ?? [] }
+
+    var warningLines: [String] {
+        pendingEditWarnings.map { warning in
+            let car =
+                snapshot.roster.first { $0.id == warning.entry }?.carNumber.map { "#\($0)" }
+                ?? "A car"
+            switch warning {
+            case .missesLane(_, let lane): return "\(car) would miss lane \(lane)."
+            case .repeatsLane(_, let lane): return "\(car) would run lane \(lane) more than once."
+            }
+        }
+    }
+
+    func editText(_ lane: Int) -> String { editTexts.indices.contains(lane) ? editTexts[lane] : "" }
+
+    func setEditText(lane: Int, text: String) {
+        guard editingHeat != nil else { return }
+        editTexts = padded(editTexts, to: max(editTexts.count, lane + 1))
+        editTexts[lane] = text
+        pending = nil
+    }
+
+    func beginEdit(_ heatID: Int) {
+        guard let heat = snapshot.schedule.heats.first(where: { $0.id == heatID }) else {
+            message = Message(text: "That heat no longer exists.", isError: true)
+            return
+        }
+        guard heat.status == .queued else {
+            message = Message(text: "Only a queued heat can be changed.", isError: true)
+            return
+        }
+        let numbers = Dictionary(
+            snapshot.roster.compactMap { entry in entry.carNumber.map { (entry.id, $0) } },
+            uniquingKeysWith: { first, _ in first })
+        editTexts = heat.lanes.map { lane in lane.flatMap { numbers[$0] }.map(String.init) ?? "" }
+        editingHeat = heatID
+        pending = nil
+        message = nil
+    }
+
+    func cancelEdit() { closeEdit() }
+
+    func saveEdit() {
+        guard let heat = editingHeat, let inputs = editInputs else { return }
+        if let blocker = inputs.blocker {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        do {
+            switch try engine.editLanes(heat: heat, lanes: inputs.lanes) {
+            case .applied:
+                closeEdit()
+                message = Message(text: "Lanes saved.", isError: false)
+            case .needsConfirmation(let proposal):
+                pending = proposal
+                message = nil
+            }
+        } catch {
+            fail(error)
+        }
+    }
+
+    func confirmEdit() {
+        guard let proposal = pending else { return }
+        pending = nil
+        do {
+            try engine.confirm(proposal)
+            closeEdit()
+            message = Message(text: "Lanes saved.", isError: false)
+        } catch EngineError.staleProposal {
+            closeEdit()
+            message = Message(text: Self.staleEdit, isError: true)
+        } catch {
+            fail(error)
+        }
+    }
+
+    func declineWarnings() { pending = nil }
+
+    var makeUpBlocker: String? {
+        if !isBuilt { return "Build the schedule first." }
+        return makeUpCar.blocker
+    }
+
+    func scheduleMakeUps() {
+        if let blocker = makeUpBlocker {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        guard let car = makeUpCar.lanes.first, let id = car else { return }
+        run {
+            let heats = try engine.scheduleMakeUps(for: id)
+            makeUpText = ""
+            return heats.isEmpty
+                ? "That car needs no make-up heats."
+                : "Added \(heats.count) make-up \(heats.count == 1 ? "heat" : "heats")."
+        }
+    }
+
+    private var makeUpCar: LaneInputs {
+        let trimmed = makeUpText.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return LaneInputs(slots: [.problem(LaneInputs.badNumber)]) }
+        return LaneInputs.resolve([trimmed], roster: snapshot.roster)
+    }
+
+    private var editInputs: LaneInputs? {
+        guard let id = editingHeat,
+            let heat = snapshot.schedule.heats.first(where: { $0.id == id })
+        else { return nil }
+        return LaneInputs.resolve(
+            padded(editTexts, to: heat.lanes.count), roster: snapshot.roster,
+            keeping: Set(heat.lanes.compactMap { $0 }))
+    }
+
+    private func closeEdit() {
+        editingHeat = nil
+        editTexts = []
+        pending = nil
+    }
+
+    private func padded(_ texts: [String], to count: Int) -> [String] {
+        texts.count >= count
+            ? Array(texts.prefix(count))
+            : texts + [String](repeating: "", count: count - texts.count)
+    }
+
+    private func run(_ body: () throws -> String?) {
+        do {
+            message = try body().map { Message(text: $0, isError: false) }
+        } catch {
+            fail(error)
+        }
+    }
+
+    private func fail(_ error: Error) {
+        let text =
+            (error as? EngineError).map { SettingsMessages.message(for: $0, levelName: nil) }
+            ?? "Something went wrong: \(error.localizedDescription)"
+        message = Message(text: text, isError: true)
+    }
+}
