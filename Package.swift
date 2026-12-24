@@ -41,7 +41,7 @@ let package = Package(
         .testTarget(name: "DerbyCoreTests", dependencies: ["DerbyCore"]),
         .testTarget(
             name: "DerbyStoreTests", dependencies: ["DerbyStore", "DerbyAuditWriter"]),
-        .testTarget(name: "DerbyTimerTests", dependencies: ["DerbyTimer"]),
+        .testTarget(name: "DerbyTimerTests", dependencies: ["DerbyTimer"], exclude: ["Fixtures"]),
         .testTarget(name: "DerbyEngineTests", dependencies: ["DerbyEngine"]),
     ],
     swiftLanguageModes: [.v6]
