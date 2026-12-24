@@ -1,14 +1,28 @@
-/// Steps come up last place first. The host decides when each reveal happens.
-struct PodiumReveal: Equatable {
-    private var order: [Int]
-    private var revealed = 0
+import DerbyCore
 
-    init(places: [Int]) {
-        order = Self.order(places)
+struct PodiumReveal: Equatable {
+    private struct Identity: Equatable {
+        var group: PodiumGroup
+        var cars: [Int: [EntryID]]
+
+        init(group: PodiumGroup, steps: [PodiumStep]) {
+            self.group = group
+            cars = Dictionary(
+                steps.map { ($0.place, $0.cars.map(\.entry).sorted()) }, uniquingKeysWith: { $0 + $1 })
+        }
+
+        var order: [Int] { cars.keys.sorted(by: >) }
     }
 
-    var visiblePlaces: Set<Int> { Set(order.prefix(revealed)) }
-    var remaining: Int { order.count - revealed }
+    private var identity: Identity
+    private var revealed = 0
+
+    init(group: PodiumGroup, steps: [PodiumStep]) {
+        identity = Identity(group: group, steps: steps)
+    }
+
+    var visiblePlaces: Set<Int> { Set(identity.order.prefix(revealed)) }
+    var remaining: Int { identity.order.count - revealed }
     var isComplete: Bool { remaining == 0 }
 
     @discardableResult
@@ -22,16 +36,11 @@ struct PodiumReveal: Equatable {
         revealed = 0
     }
 
-    /// Progress survives a refresh only when the podium still has the same places.
-    mutating func update(places: [Int]) {
-        let next = Self.order(places)
-        if next != order {
-            order = next
+    mutating func update(group: PodiumGroup, steps: [PodiumStep]) {
+        let next = Identity(group: group, steps: steps)
+        if next != identity {
+            identity = next
             revealed = 0
         }
-    }
-
-    private static func order(_ places: [Int]) -> [Int] {
-        Set(places).sorted(by: >)
     }
 }

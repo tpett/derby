@@ -1,6 +1,5 @@
 import DerbyCore
 
-/// Moves between award groups that have something to show; empty groups are skipped.
 struct DesignAwardsPager: Equatable {
     enum Move: Equatable {
         case next, previous
@@ -47,7 +46,6 @@ struct DesignAwardsPager: Equatable {
         move(Self.move(for: key))
     }
 
-    /// Stays on the same group when it still has awards.
     mutating func update(groups next: [DesignAwardGroup]) {
         let staying = current.map { (level: $0.level, bodyType: $0.bodyType) }
         groups = next

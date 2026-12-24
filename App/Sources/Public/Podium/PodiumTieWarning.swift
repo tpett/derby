@@ -1,6 +1,5 @@
 import DerbyCore
 
-/// What Race Control shows before putting a podium with an unresolved tie on the projector.
 struct PodiumTieWarning: Equatable {
     var ties: [Tie]
 

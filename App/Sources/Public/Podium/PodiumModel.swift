@@ -8,6 +8,14 @@ struct PodiumCar: Equatable {
     /// Seconds to four decimals; `nil` when the car has no counted average.
     var averageText: String?
 
+    init(entry: EntryID, racerName: String, carNumber: Int?, carName: String, averageText: String?) {
+        self.entry = entry
+        self.racerName = racerName
+        self.carNumber = carNumber
+        self.carName = carName
+        self.averageText = averageText
+    }
+
     init(entry: Entry, averageText: String? = nil) {
         self.entry = entry.id
         racerName = entry.racerName
@@ -21,7 +29,6 @@ struct PodiumCar: Equatable {
     }
 }
 
-/// Cars sharing a place stand on one step.
 struct PodiumStep: Equatable {
     var place: Int
     var cars: [PodiumCar]
@@ -36,7 +43,6 @@ enum AverageText {
 }
 
 enum PodiumModel {
-    /// Best place first. Only settled cars standing at or inside `awardsPerLevel` appear.
     static func steps(standings: Standings, entries: [Entry], awardsPerLevel: Int) -> [PodiumStep] {
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let podium = standings.rows.filter { !$0.isProvisional && $0.place <= awardsPerLevel }

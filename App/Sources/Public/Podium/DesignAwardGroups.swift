@@ -16,7 +16,6 @@ struct DesignAwardGroup: Equatable {
 }
 
 enum DesignAwardGroups {
-    /// Groups in report order, each holding only its decided awards.
     static func groups(report: DesignAwardReport) -> [DesignAwardGroup] {
         var groups: [DesignAwardGroup] = []
         for result in report.awards {
@@ -44,7 +43,6 @@ struct OmittedAward: Equatable {
     var title: String
 }
 
-/// What Race Control shows before putting design awards on the projector with some undecided.
 struct DesignAwardsWarning: Equatable {
     var omitted: [OmittedAward]
 
