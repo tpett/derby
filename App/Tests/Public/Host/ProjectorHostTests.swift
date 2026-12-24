@@ -141,6 +141,16 @@ final class ProjectorHostTests: XCTestCase {
         XCTAssertFalse(r.driver.calls.contains(.close))
     }
 
+    func testQuittingClosesTheWindowAndEndsTheSleepHold() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        r.host.appWillTerminate()
+        XCTAssertEqual(r.driver.calls.last, .close)
+        XCTAssertEqual(r.sleep.ended, 1)
+        r.host.appWillTerminate()
+        XCTAssertEqual(r.sleep.ended, 1)
+    }
+
     func testReopeningAfterCloseShowsTheWindowAgain() {
         let r = rig([laptop, projector])
         r.host.open()

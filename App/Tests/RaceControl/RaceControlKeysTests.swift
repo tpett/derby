@@ -23,8 +23,23 @@ final class RaceControlKeysTests: XCTestCase {
         XCTAssertEqual(RaceControlKeys.displayKey(for: .space), .space)
         XCTAssertEqual(RaceControlKeys.displayKey(for: .leftArrow), .leftArrow)
         XCTAssertEqual(RaceControlKeys.displayKey(for: .downArrow), .downArrow)
-        XCTAssertNil(RaceControlKeys.displayKey(for: .return))
+        XCTAssertEqual(RaceControlKeys.displayKey(for: .return), .space)
         XCTAssertNil(RaceControlKeys.displayKey(for: "a"))
+    }
+
+    func testReturnGoesToAFocusedTimeFieldFirst() {
+        XCTAssertEqual(RaceControlKeys.returnTarget(focus: .current(lane: 1), displayTakesKeys: true), .field)
+        XCTAssertEqual(RaceControlKeys.returnTarget(focus: .current(lane: 1), displayTakesKeys: false), .field)
+    }
+
+    func testARevealOrPagerSceneConsumesReturnBeforeAcceptResult() {
+        XCTAssertEqual(RaceControlKeys.returnTarget(focus: nil, displayTakesKeys: true), .display)
+        XCTAssertFalse(RaceControlKeys.returnAccepts(focus: nil, displayTakesKeys: true))
+    }
+
+    func testOtherwiseReturnAcceptsTheResult() {
+        XCTAssertEqual(RaceControlKeys.returnTarget(focus: nil, displayTakesKeys: false), .accept)
+        XCTAssertTrue(RaceControlKeys.returnAccepts(focus: nil, displayTakesKeys: false))
     }
 
     func testNewEventHasOneStableShortcutEverywhere() {

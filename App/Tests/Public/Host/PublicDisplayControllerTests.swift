@@ -228,4 +228,86 @@ final class PublicDisplayControllerTests: XCTestCase {
             XCTAssertTrue(engine.snapshot.display.manualHold)
         }
     }
+
+    func testPickingAnotherAwardsGroupRepositionsThePagerButARefreshKeepsIt() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f, cars: 2, levels: [1, 2])
+            _ = try f.judges(1)
+            try f.engine.recordWinner(key: creativeWoodL1, entry: f.entryID(number: 1))
+            try f.engine.recordWinner(key: creativeWoodL2, entry: f.entryID(number: 3))
+            r.deliver()
+            let first = DisplayScene.designAwards(level: .only(LevelID(1)), bodyType: .only(.wood))
+            let second = DisplayScene.designAwards(level: .only(LevelID(2)), bodyType: .only(.wood))
+            _ = r.controller.pick(first)
+            r.controller.confirmPendingPick()
+            _ = r.controller.pick(second)
+            r.controller.confirmPendingPick()
+            XCTAssertEqual(r.controller.pager?.current?.level, .only(LevelID(2)))
+            r.deliver()
+            XCTAssertEqual(r.controller.pager?.current?.level, .only(LevelID(2)))
+            _ = r.controller.pick(first)
+            r.controller.confirmPendingPick()
+            XCTAssertEqual(r.controller.pager?.current?.level, .only(LevelID(1)))
+            XCTAssertEqual(r.controller.scene, first)
+        }
+    }
+
+    func testRepickingAPodiumHidesItsPlacesAgain() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f)
+            await r.raceEveryHeat(tied: false)
+            r.deliver()
+            _ = r.controller.pick(.podium(.level(LevelID(1))))
+            _ = r.controller.handle(.space)
+            _ = r.controller.pick(.podium(.level(LevelID(1))))
+            XCTAssertEqual(r.controller.reveal?.visiblePlaces, [])
+        }
+    }
+
+    func testAConfirmationIsRenewedWhenTheFactsChangedUnderIt() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f, cars: 2)
+            _ = try f.judges(1)
+            try f.engine.recordWinner(key: creativeWoodL1, entry: f.entryID(number: 1))
+            r.deliver()
+            let scene = DisplayScene.designAwards(level: .only(LevelID(1)), bodyType: .only(.wood))
+            guard case .needsConfirmation(let before) = r.controller.pick(scene) else { return XCTFail() }
+            try f.engine.recordWinner(key: patrioticWoodL1, entry: f.entryID(number: 2))
+            r.deliver()
+            guard case .renewed(let after) = r.controller.confirmPendingPick() else { return XCTFail() }
+            XCTAssertNotEqual(before, after)
+            XCTAssertEqual(r.controller.scene, .welcome)
+            XCTAssertEqual(r.controller.pendingPick?.message, after)
+            XCTAssertEqual(r.controller.confirmPendingPick(), .shown)
+            XCTAssertEqual(r.controller.scene, scene)
+        }
+    }
+
+    func testAnUnchangedConfirmationStaysValidAcrossASnapshotRefresh() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f, cars: 2)
+            _ = try f.judges(1)
+            try f.engine.recordWinner(key: creativeWoodL1, entry: f.entryID(number: 1))
+            r.deliver()
+            let scene = DisplayScene.designAwards(level: .only(LevelID(1)), bodyType: .only(.wood))
+            _ = r.controller.pick(scene)
+            try f.engine.updateSettings { $0.standingsTopN = 5 }
+            r.deliver()
+            XCTAssertEqual(r.controller.confirmPendingPick(), .shown)
+        }
+    }
+
+    func testAnEventSupersedesAPendingPickEvenWhenTheFactsAreTheSame() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f, cars: 2)
+            _ = try f.judges(1)
+            try f.engine.recordWinner(key: creativeWoodL1, entry: f.entryID(number: 1))
+            r.deliver()
+            _ = r.controller.pick(.designAwards(level: .only(LevelID(1)), bodyType: .only(.wood)))
+            await r.model.stageNext()
+            r.deliver()
+            XCTAssertNil(r.controller.pendingPick)
+            XCTAssertEqual(r.controller.scene, .nowRacing)
+        }
+    }
 }
