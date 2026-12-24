@@ -110,9 +110,9 @@ struct BackupSnapshotTests {
     @Test func photoSavedAfterTheSnapshotIsNeitherCopiedNorReferenced() throws {
         try withBackupFixture { store, destination, _ in
             try addPhoto(store, "a.jpg")
-            let report = try store.backup(to: destination, at: at(hour)) {
-                try addPhoto(store, "late.jpg")
-            }
+            let report = try store.performBackup(
+                to: destination, at: at(hour),
+                hooks: BackupHooks(afterSnapshot: { try addPhoto(store, "late.jpg") }))
             #expect(try fileNames(destination.photosFolder) == ["a.jpg"])
             let copy = try EventStore.open(at: report.snapshot.folder)
             defer { try? copy.close() }
@@ -127,7 +127,8 @@ struct BackupSnapshotTests {
     @Test func referencedAssetMissingFromTheEventFailsWithoutPublishing() throws {
         try withBackupFixture { store, destination, _ in
             try addPhotoRow(store, "ghost.jpg")
-            #expect(throws: BackupError.missingAsset("ghost.jpg")) {
+            #expect(throws: BackupError.missingAsset(path: store.photosFolder.appendingPathComponent("ghost.jpg").path))
+            {
                 try store.backup(to: destination, at: at(hour))
             }
             let snapshots = try destination.snapshots()
@@ -186,7 +187,8 @@ struct BackupSnapshotTests {
     @Test func restoreRebuildsAnEventWithItsPhotosWithoutTheSource() throws {
         try withBackupFixture { store, destination, root in
             try setTitle(store, "Restorable")
-            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
+            try addPhoto(store, "car-1.jpg", crop: "car-1-crop.jpg", bytes: "original bytes")
+            try addPhoto(store, ".portrait.jpg", bytes: "dot")
             try setLogo(store, "logo.png")
             let report = try store.backup(to: destination, at: at(hour))
             try store.close()
@@ -200,7 +202,66 @@ struct BackupSnapshotTests {
             #expect(
                 try Data(contentsOf: restored.photosFolder.appendingPathComponent("car-1.jpg"))
                     == Data("original bytes".utf8))
+            #expect(try fileNames(restored.photosFolder) == [".portrait.jpg", "car-1-crop.jpg", "car-1.jpg"])
             #expect(try fileNames(restored.brandingFolder) == ["logo.png"])
+        }
+    }
+
+    @Test func restoreCopiesOnlyTheAssetsItsSnapshotReferences() throws {
+        try withBackupFixture { store, destination, root in
+            try addPhoto(store, "old.jpg")
+            let first = try store.backup(to: destination, at: at(hour))
+            try store.database.write { try $0.execute(sql: "DELETE FROM photo") }
+            try addPhoto(store, "new.jpg")
+            try store.backup(to: destination, at: at(2 * hour))
+
+            let target = root.appendingPathComponent("restored.derby")
+            try first.snapshot.restore(to: target)
+            #expect(try fileNames(target.appendingPathComponent("photos")) == ["old.jpg"])
+        }
+    }
+
+    @Test func restoreFailsBeforePublishingWhenAReferencedAssetIsGone() throws {
+        try withBackupFixture { store, destination, root in
+            try addPhoto(store, ".portrait.jpg")
+            try setLogo(store, "logo.png")
+            let report = try store.backup(to: destination, at: at(hour))
+            let gone = destination.brandingFolder.appendingPathComponent("logo.png")
+            try FileManager.default.removeItem(at: gone)
+
+            let target = root.appendingPathComponent("restored.derby")
+            #expect(throws: BackupError.missingAsset(path: gone.path)) {
+                try report.snapshot.restore(to: target)
+            }
+            #expect(!FileManager.default.fileExists(atPath: target.path))
+            #expect(try fileNames(root).filter { $0.hasPrefix(".restoring") }.isEmpty)
+        }
+    }
+
+    @Test func sourcePhotoMayDisappearOnceItsCopyIsInTheDestination() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
+            try store.backup(to: destination, at: at(hour))
+            try FileManager.default.removeItem(at: store.photosFolder.appendingPathComponent("car-1.jpg"))
+            try store.backup(to: destination, at: at(2 * hour))
+            #expect(try destination.snapshots().count == 2)
+        }
+    }
+
+    @Test func missingEverywhereReportsAPathAndARemediation() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhotoRow(store, "ghost.jpg")
+            let path = store.photosFolder.appendingPathComponent("ghost.jpg").path
+            do {
+                try store.backup(to: destination, at: at(hour))
+                Issue.record("expected a failure")
+            } catch let error as BackupError {
+                #expect(error == .missingAsset(path: path))
+                let message = try #require(error.errorDescription)
+                #expect(message.contains(path))
+                #expect(message.contains("never been backed up"))
+                #expect(try #require(error.recoverySuggestion).contains("photo record"))
+            }
         }
     }
 

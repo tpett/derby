@@ -89,7 +89,8 @@ struct BackupSafetyTests {
                 at: store.photosFolder.appendingPathComponent("link.jpg"),
                 withDestinationURL: root.appendingPathComponent("secret.txt"))
             try addPhotoRow(store, "link.jpg")
-            #expect(throws: BackupError.missingAsset("link.jpg")) {
+            #expect(throws: BackupError.missingAsset(path: store.photosFolder.appendingPathComponent("link.jpg").path))
+            {
                 try store.backup(to: destination, at: at(hour))
             }
         }
@@ -139,6 +140,86 @@ struct BackupSafetyTests {
             let older = try store.backup(to: destination, at: at(5 * hour), retention: none)
             #expect(FileManager.default.fileExists(atPath: older.snapshot.folder.path))
             #expect(try destination.snapshots().map(\.timestamp).contains(at(50 * hour)))
+        }
+    }
+
+    @Test func overlappingBackupIsRefusedAndLeavesTheActiveStagingAlone() throws {
+        try withBackupFixture { store, destination, _ in
+            var busy: BackupError?
+            var stagingSeenAfterSecond = false
+            let report = try store.performBackup(
+                to: destination, at: at(hour),
+                hooks: BackupHooks(afterSnapshot: {
+                    do {
+                        try store.performBackup(to: destination, at: at(2 * hour), waitForLock: false)
+                    } catch let error as BackupError {
+                        busy = error
+                    }
+                    stagingSeenAfterSecond = try fileNames(destination.snapshotsFolder)
+                        .contains { $0.hasPrefix(".staging-") }
+                }))
+            #expect(busy == .destinationBusy(destination.folder))
+            #expect(stagingSeenAfterSecond)
+            #expect(try destination.snapshots().map(\.timestamp) == [report.snapshot.timestamp])
+        }
+    }
+
+    @Test func lockIsReleasedAfterABackupAndAfterAFailure() throws {
+        try withBackupFixture { store, destination, _ in
+            try store.backup(to: destination, at: at(hour))
+            #expect(throws: BackupError.invalidTimestamp(at(-1))) { try store.backup(to: destination, at: at(-1)) }
+            try store.performBackup(to: destination, at: at(2 * hour), waitForLock: false)
+            #expect(try destination.snapshots().count == 2)
+        }
+    }
+
+    @Test func stagingNewerThanTheRunningOperationIsLeftAlone() throws {
+        try withBackupFixture { store, destination, _ in
+            let newer = try destination.makeStagingFolder()
+            try FileManager.default.setAttributes(
+                [.creationDate: Date().addingTimeInterval(3600)], ofItemAtPath: newer.path)
+            let older = try destination.makeStagingFolder()
+            try FileManager.default.setAttributes(
+                [.creationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: older.path)
+            try store.backup(to: destination, at: at(hour))
+            #expect(FileManager.default.fileExists(atPath: newer.path))
+            #expect(!FileManager.default.fileExists(atPath: older.path))
+        }
+    }
+
+    @Test func stagingKeepsItsOwnershipMarkerThroughPublication() throws {
+        try withBackupFixture { store, destination, _ in
+            var namesAtPublication: [String] = []
+            let report = try store.performBackup(
+                to: destination, at: at(hour),
+                hooks: BackupHooks(beforePublish: { staging in
+                    namesAtPublication = try fileNames(staging)
+                }))
+            #expect(namesAtPublication == ["derby-backup.json", "derby-staging", "event.sqlite"])
+            #expect(try fileNames(report.snapshot.folder) == ["derby-backup.json", "event.sqlite"])
+        }
+    }
+
+    @Test func aFailureBeforePublicationLeavesNoSnapshotAndNoOrphan() throws {
+        struct Boom: Error {}
+        try withBackupFixture { store, destination, _ in
+            #expect(throws: Boom.self) {
+                try store.performBackup(
+                    to: destination, at: at(hour),
+                    hooks: BackupHooks(beforePublish: { _ in throw Boom() }))
+            }
+            let leftovers = try fileNames(destination.snapshotsFolder)
+            #expect(leftovers.isEmpty)
+        }
+    }
+
+    @Test func stagingAbandonedAfterTheMarkerStepIsStillRecognisedAndCleaned() throws {
+        try withBackupFixture { store, destination, _ in
+            let abandoned = try destination.makeStagingFolder()
+            try BackupDestination.writeMarker(at(hour), in: abandoned)
+            try store.backup(to: destination, at: at(2 * hour))
+            #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+            #expect(try destination.snapshots().map(\.timestamp) == [at(2 * hour)])
         }
     }
 }
