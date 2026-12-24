@@ -61,6 +61,23 @@ public struct AuditTransaction {
         try audit(Record.databaseTableName, rowID, nil, reason: reason)
     }
 
+    /// A lane has no id of its own, so its audit row is keyed by the heat and the lane number.
+    public func insertLane(_ lane: HeatLaneRecord) throws {
+        try lane.insert(db)
+        try audit(
+            HeatLaneRecord.databaseTableName, lane.heatID,
+            FieldChange(field: "lane \(lane.lane)", old: nil, new: String(lane.entryID)),
+            reason: nil)
+    }
+
+    public func deleteLane(_ lane: HeatLaneRecord) throws {
+        try lane.delete(db)
+        try audit(
+            HeatLaneRecord.databaseTableName, lane.heatID,
+            FieldChange(field: "lane \(lane.lane)", old: String(lane.entryID), new: nil),
+            reason: nil)
+    }
+
     public func fetchAll<Record: FetchableRecord>(_ request: QueryInterfaceRequest<Record>) throws
         -> [Record]
     {

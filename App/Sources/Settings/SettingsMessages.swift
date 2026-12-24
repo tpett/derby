@@ -67,6 +67,16 @@ enum SettingsMessages {
         case .photoTooManyPixels: "That photo is over 64 million pixels. Use a smaller image."
         case .carNumberCannotBeCleared:
             "A car's number cannot be removed. Enter another number or keep this one."
+        case .scheduleLocked: "Locked once the first heat is accepted."
+        case .noSchedulableCars: "No car is ready to race yet."
+        case .scheduleNotBuilt: "Build the schedule first."
+        case .heatNotQueued: "Only a queued heat can be changed."
+        case .heatInProgress: "Finish or unstage the heat in progress first."
+        case .wrongLaneCount(let expected, _): "Fill \(expected) lanes, leaving any empty."
+        case .emptyHeat: "Put at least one car in the heat."
+        case .duplicateCarInHeat: "A car can only race once in a heat."
+        case .entryWithdrawn: "That car is withdrawn."
+        case .entryNotSchedulable: "That car is not ready to be scheduled."
         }
     }
 
