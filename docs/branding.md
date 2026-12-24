@@ -8,7 +8,7 @@ Set in Event Settings, saved with the event, applied everywhere at once.
 |---|---|---|
 | Main title | Worthy Derby | 1 to 40 characters after trimming. If cleared, it returns to the default. |
 | Troop line | Troop TX-2456 | 0 to 40 characters. Hidden when empty. |
-| Logo | None | PNG, up to 10 MB |
+| Logo | None | PNG, up to 10 MB and 4096×4096 pixels. The whole file must decode; a truncated or corrupt PNG is refused. |
 
 **Title.** Appears in the public header, Welcome scene, sidebar, window titles, check-in sheet, ballots and CSV. It is shown in capitals but stored as typed. In the header it shrinks to fit, down to half size, then truncates. On Welcome it wraps to at most two lines and shrinks to fit. In the sidebar it wraps to two lines.
 

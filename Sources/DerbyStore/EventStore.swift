@@ -12,6 +12,7 @@ public final class EventStore: Sendable {
     public static let databaseFileName = "event.sqlite"
     public static let photosFolderName = "photos"
     public static let brandingFolderName = "branding"
+    public static let defaultTroopLine = "Troop TX-2456"
 
     public let folder: URL
     public let database: DatabasePool
@@ -43,7 +44,7 @@ public final class EventStore: Sendable {
 
         let database = try openDatabase(at: folder)
         try database.write { db in
-            try EventRecord(title: "").insert(db)
+            try EventRecord(title: "", troopLine: defaultTroopLine).insert(db)
             try SettingsRecord(settings: Settings()).insert(db)
             try DisplayStateRecord(scene: "welcome").insert(db)
             for level in Level.defaults {
