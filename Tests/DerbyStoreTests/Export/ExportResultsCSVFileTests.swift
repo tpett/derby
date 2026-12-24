@@ -114,7 +114,7 @@ struct ExportResultsCSVFileTests {
             let file = store.folder.deletingLastPathComponent().appendingPathComponent("r.csv")
             var hooks = ExportHooks()
             hooks.afterRead = {
-                try? addRacedCar(store, number: 99, name: "Late", times: [1_000_000, 1_000_000])
+                try addRacedCar(store, number: 99, name: "Late", times: [1_000_000, 1_000_000])
             }
             try store.exportResultsCSV(to: file, hooks: hooks)
             #expect(!(try read(file)).contains("Late"))
