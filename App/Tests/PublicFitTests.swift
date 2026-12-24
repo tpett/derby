@@ -43,13 +43,33 @@ final class PublicFitTests: XCTestCase {
         XCTAssertEqual(fit, TextFit(size: 56, truncates: false))
     }
 
-    func testNameBaseBelowFloorIsRaisedTo56() {
+    func testNameAtMinimumBaseNeverShrinksAndTruncatesWhenOverflowing() {
         XCTAssertEqual(
-            PublicFit.name(baseSize: 40, naturalWidth: 1000, boxWidth: 100),
+            PublicFit.name(baseSize: 56, naturalWidth: 140, boxWidth: 120),
             TextFit(size: 56, truncates: true))
         XCTAssertEqual(
-            PublicFit.name(baseSize: 40, naturalWidth: 100, boxWidth: 1000),
+            PublicFit.name(baseSize: 56, naturalWidth: 120, boxWidth: 120),
             TextFit(size: 56, truncates: false))
+    }
+
+    func testNameTruncationUsesTheMeasuredWidthAtTheSuppliedBase() {
+        XCTAssertEqual(
+            PublicFit.name(baseSize: 64, naturalWidth: 150, boxWidth: 120),
+            TextFit(size: 56, truncates: true))
+        XCTAssertEqual(
+            PublicFit.name(baseSize: 64, naturalWidth: 130, boxWidth: 120),
+            TextFit(size: 59, truncates: false))
+    }
+
+    func testDocumentedNameSizesRespectTheLegibilityRules() {
+        for size in [NameSize.nowRacing, NameSize.heatResult] {
+            XCTAssertGreaterThanOrEqual(size, 64)
+        }
+        for size in NameSize.all {
+            XCTAssertGreaterThanOrEqual(size, PublicFit.minimumNameSize)
+        }
+        XCTAssertEqual(NameSize.nowRacing, 84)
+        XCTAssertEqual(NameSize.heatResult, 84)
     }
 
     func testNameWithHugeBaseSizeDoesNotOverflow() {
