@@ -145,7 +145,12 @@ final class CheckInSheetGeometryTests: XCTestCase {
             var run = 0
             var best = 0
             for x in 0..<sheet.width {
-                if sheet.dark(x, y) { run += 1; best = max(best, run) } else { run = 0 }
+                if sheet.dark(x, y) {
+                    run += 1
+                    best = max(best, run)
+                } else {
+                    run = 0
+                }
             }
             if best >= 14 { runs.append(best) }
             longestRun = max(longestRun, best)
