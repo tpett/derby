@@ -43,7 +43,7 @@ struct SettingsCommandTests {
     }
 
     @Test func oneAuditRowPerChangedFieldSharingOneGroup() throws {
-        try withEngine(clock: { at(900) }) { h in
+        try withEngine(now: at(900)) { h in
             try h.engine.updateSettings {
                 $0.dropSlowest = false
                 $0.weightLimit = Weight(hundredths: 450)

@@ -65,7 +65,7 @@ struct TitleCommandTests {
     }
 
     @Test func auditsTheChangeWithCommandTimeAndOldAndNewValue() throws {
-        try withEngine(clock: { at(777) }) { h in
+        try withEngine(now: at(777)) { h in
             try h.engine.setTitle("First")
             try h.engine.setTitle("Second")
             let rows = try h.auditRows()

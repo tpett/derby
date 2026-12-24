@@ -74,7 +74,7 @@ struct EngineHarness {
 @MainActor
 @discardableResult
 func withEngine<T>(
-    clock: @escaping @Sendable () -> Timestamp = { at(5_000) },
+    now: Timestamp = at(5_000),
     _ body: (EngineHarness) throws -> T
 ) throws -> T {
     let root = FileManager.default.temporaryDirectory
@@ -85,7 +85,7 @@ func withEngine<T>(
     defer { try? store.close() }
     let scratch = root.appendingPathComponent("scratch", isDirectory: true)
     try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-    let engine = try RaceEngine(store: store, clock: clock)
+    let engine = try RaceEngine(store: store, clock: { now })
     return try body(EngineHarness(engine: engine, store: store, scratch: scratch))
 }
 
