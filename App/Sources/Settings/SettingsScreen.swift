@@ -87,7 +87,7 @@ private struct AuditSheet: View {
     }
 }
 
-private struct ScoringConfirmation: View {
+struct ScoringConfirmation: View {
     let model: SettingsModel
 
     var body: some View {
@@ -101,9 +101,11 @@ private struct ScoringConfirmation: View {
             HStack {
                 Spacer()
                 Button("Keep current scoring") { model.cancelPending() }
+                    .buttonStyle(SettingsButtonStyle())
                     .keyboardShortcut(.cancelAction)
                     .help("Leave the scoring settings as they are (Escape)")
                 Button("Change scoring") { model.confirmPending() }
+                    .buttonStyle(SettingsButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .help("Apply the change and recalculate standings (Return)")
             }
