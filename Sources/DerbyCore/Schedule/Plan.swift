@@ -1,3 +1,8 @@
+public enum PlanError: Error, Equatable, Sendable {
+    case unsupportedLaneCount(Int)
+    case duplicateEntryID(EntryID)
+}
+
 public struct PlannedHeat: Equatable, Sendable {
     public var groupKey: String
     public var stage: HeatStage
@@ -31,16 +36,18 @@ public struct HeatPlan: Equatable, Sendable {
     public var seed: UInt64
     public var groups: [PlanGroup]
     public var heats: [PlannedHeat]
-    /// Cars that are present in the roster but cannot be scheduled, ascending by id.
     public var excluded: [ExcludedEntry]
     /// Scheduled only because the operator overrode; the caller logs these.
     public var overridden: [EntryID]
 
-    /// Levels are grouped in `sortOrder`; disabled levels and levels without an id are skipped.
-    /// Withdrawn and removed cars are neither scheduled nor listed as excluded.
     public static func build(
         entries: [Entry], levels: [Level], settings: Settings, seed: UInt64
-    ) -> HeatPlan {
+    ) throws -> HeatPlan {
+        try validate(laneCount: settings.laneCount)
+        var seen = Set<EntryID>()
+        for entry in entries where !seen.insert(entry.id).inserted {
+            throw PlanError.duplicateEntryID(entry.id)
+        }
         let racingLevels = levels.filter { $0.enabled && $0.id != nil }
             .sorted { $0.sortOrder < $1.sortOrder }
         let racingLevelIDs = Set(racingLevels.compactMap(\.id))
@@ -57,7 +64,6 @@ public struct HeatPlan: Equatable, Sendable {
         }
 
         for entry in entries.sorted(by: { $0.id < $1.id }) {
-            if entry.isWithdrawn || entry.isRemoved { continue }
             switch entry.schedulingEligibility(weightLimit: settings.weightLimit) {
             case .ineligible:
                 excluded.append(
@@ -118,17 +124,16 @@ public struct HeatPlan: Equatable, Sendable {
             seed: seed, groups: groups, heats: heats, excluded: excluded, overridden: overridden)
     }
 
-    /// Grouping and lane count lock once any heat has an accepted run.
     public static func canRebuild(heats: [Heat]) -> Bool {
         !heats.contains { $0.hasAcceptedRuns }
     }
 
-    /// One counting one-off heat per lane (1-based) the car has no counting run in.
     public static func makeUpHeats(
         for entry: EntryID, groupKey: String, laneCount: Int, countedLanes: Set<Int>,
         firstSequence: Int
-    ) -> [PlannedHeat] {
-        let missing = Array(stride(from: 1, through: laneCount, by: 1)).filter { !countedLanes.contains($0) }
+    ) throws -> [PlannedHeat] {
+        try validate(laneCount: laneCount)
+        let missing = (1...laneCount).filter { !countedLanes.contains($0) }
         return missing.enumerated().map { offset, lane in
             var lanes = [EntryID?](repeating: nil, count: laneCount)
             lanes[lane - 1] = entry
@@ -136,5 +141,9 @@ public struct HeatPlan: Equatable, Sendable {
                 groupKey: groupKey, stage: .main, kind: .oneOff, sequence: firstSequence + offset,
                 counts: true, lanes: lanes)
         }
+    }
+
+    private static func validate(laneCount: Int) throws {
+        guard (2...4).contains(laneCount) else { throw PlanError.unsupportedLaneCount(laneCount) }
     }
 }
