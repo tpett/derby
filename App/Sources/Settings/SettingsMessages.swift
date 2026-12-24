@@ -1,0 +1,104 @@
+import DerbyCore
+import DerbyEngine
+import DerbyStore
+
+enum SettingsFieldID: Hashable {
+    case title, troopLine, logo
+    case welcomeCheckin, welcomeRacing, welcomeAwards
+    case setting(SettingsField)
+    case level(LevelID)
+}
+
+enum SettingsMessages {
+    static let lockedAfterRacing = "Locked once the first heat is accepted."
+    static let weightFormat = "Enter a weight such as 5.00."
+    static let oneToThree = "Enter 1, 2 or 3."
+    static let positiveWhole = "Enter a whole number of 1 or more."
+    static let fullPath = "Enter a full path, such as /Volumes/Backup."
+
+    static func message(for error: EngineError, levelName: String?) -> String {
+        switch error {
+        case .titleTooLong: "Use \(RaceEngine.maxTitleLength) characters or fewer."
+        case .troopLineTooLong: "Use \(RaceEngine.maxTroopLineLength) characters or fewer."
+        case .welcomeTimeTooLong: "Use \(RaceEngine.maxWelcomeTimeLength) characters or fewer."
+        case .logoUnreadable: "The logo file could not be read."
+        case .logoNotPNG: "The logo must be a PNG file."
+        case .logoCorrupt: "That PNG is damaged and could not be read."
+        case .logoTooLarge: "The logo file is over 10 MB."
+        case .logoDimensionsTooLarge(let width, let height):
+            "The logo is \(width)×\(height) pixels. The limit is 4096×4096."
+        case .invalidSetting(let field): invalid(field)
+        case .settingLockedAfterRacing: lockedAfterRacing
+        case .openClassHasCars(let count):
+            "The Open class has \(cars(count)). Remove \(count == 1 ? "it" : "them")"
+                + " before turning it off."
+        case .levelHasCars(_, let count):
+            "\(levelName ?? "This level") has \(cars(count)). Move or remove"
+                + " \(count == 1 ? "it" : "them") before turning the level off."
+        case .levelNotFound: "That level no longer exists."
+        case .staleProposal: "Settings changed while you were deciding. Make the change again."
+        }
+    }
+
+    static func invalid(_ field: SettingsField) -> String {
+        switch field {
+        case .weightLimit: weightFormat
+        case .awardsPerLevel, .finalistsPerLevel: oneToThree
+        default: positiveWhole
+        }
+    }
+
+    static func backupWarning(_ warning: BackupWarning) -> String {
+        switch warning {
+        case .synced:
+            "This folder may be synced to the cloud. Pick a folder that is not synced."
+        case .sameDiskAsEvent, .destinationOnInternalDisk:
+            "This folder is on the laptop's own disk. If the laptop fails, the backups go with it."
+        }
+    }
+
+    static func lines(for proposal: ScoringProposal) -> [String] {
+        proposal.changes.map { change in
+            let render = { (value: String?) in text(of: change.field, value) }
+            return "\(label(of: change.field)): \(render(change.old)) → \(render(change.new))"
+        }
+    }
+
+    static func label(of field: SettingsField) -> String {
+        switch field {
+        case .laneCount: "Lanes"
+        case .grouping: "Heat grouping"
+        case .dropSlowest: "Drop each car's slowest run"
+        case .weightLimit: "Weight limit"
+        case .awardsPerLevel: "Awards per level"
+        case .mergeBodyTypes: "Merge body types"
+        case .mergeLevels: "Merge levels"
+        case .openClassEnabled: "Allow an Open class"
+        case .championEnabled: "Run a champion race"
+        case .finalistsPerLevel: "Finalists per level"
+        case .showPhotos: "Show photos"
+        case .standingsTopN: "Top N only"
+        case .stageAndArm: "Stage and arm in one step"
+        case .autoShowResult: "Show results automatically"
+        case .resultSeconds: "Result seconds"
+        case .standingsSeconds: "Standings seconds"
+        case .backupFolder: "Backup folder"
+        case .cameraDevice: "Camera"
+        }
+    }
+
+    private static func text(of field: SettingsField, _ value: String?) -> String {
+        guard let value else { return "none" }
+        switch field {
+        case .weightLimit:
+            return Int(value).map { Weight(hundredths: $0).text + " oz" } ?? value
+        case .dropSlowest, .mergeBodyTypes, .mergeLevels, .openClassEnabled, .championEnabled,
+            .showPhotos, .stageAndArm, .autoShowResult:
+            return value == "1" ? "on" : "off"
+        default:
+            return value
+        }
+    }
+
+    private static func cars(_ count: Int) -> String { count == 1 ? "1 car" : "\(count) cars" }
+}
