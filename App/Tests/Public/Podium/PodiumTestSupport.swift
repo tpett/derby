@@ -41,3 +41,18 @@ func standings(
     return Ranking.standings(
         group: group, entries: entries, runs: runs, heats: heats, settings: settings)
 }
+
+struct InMemoryPhotoProvider: PhotoProvider {
+    var photos: [EntryID: Data] = [:]
+
+    func hasPhoto(for entry: EntryID) -> Bool { photos[entry] != nil }
+    func photoData(for entry: EntryID) -> Data? { photos[entry] }
+}
+
+func podiumStep(_ place: Int, cars ids: [Int64]) -> PodiumStep {
+    PodiumStep(
+        place: place,
+        cars: ids.map {
+            PodiumCar(entry: EntryID($0), racerName: "Racer \($0)", carNumber: nil, carName: "C", averageText: "3.0000")
+        })
+}
