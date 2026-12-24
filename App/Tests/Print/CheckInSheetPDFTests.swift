@@ -77,4 +77,20 @@ final class CheckInSheetPDFTests: XCTestCase {
         XCTAssertTrue(page.contains("Page 1 of 1"))
         XCTAssertTrue(page.contains("Racer \(CheckInSheetPaginator.rowsPerPage)"))
     }
+
+    func testEveryGlyphIsSetInOpenSansAndLabelsAreCapitals() throws {
+        let doc = try document(roster(3))
+        let attributed = try XCTUnwrap(doc.page(at: 0)?.attributedString)
+        var names = Set<String>()
+        attributed.enumerateAttribute(.font, in: NSRange(location: 0, length: attributed.length)) {
+            value, _, _ in
+            if let font = value as? NSFont { names.insert(font.fontName) }
+        }
+        XCTAssertFalse(names.isEmpty)
+        XCTAssertTrue(names.allSatisfy { $0.contains("OpenSans") }, "\(names)")
+        let page = text(doc, page: 0)
+        for label in ["NO.", "RACER", "CAR", "LEVEL", "HERE", "WEIGHT", "CHECK-IN SHEET"] {
+            XCTAssertTrue(page.contains(label), label)
+        }
+    }
 }
