@@ -4,6 +4,7 @@ import DerbyStore
 import DerbyTimer
 import Foundation
 import Observation
+import XCTest
 
 @testable import DerbyApp
 
@@ -11,27 +12,49 @@ struct StubTimerFailure: Error {}
 
 actor Latch {
     private var entered = false
-    private var enteredWaiters: [CheckedContinuation<Void, Never>] = []
+    private var enteredWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
     private var released = false
     private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
 
     func enter() async {
         entered = true
-        for waiter in enteredWaiters { waiter.resume() }
-        enteredWaiters = []
+        for waiter in enteredWaiters.values { waiter.resume(returning: true) }
+        enteredWaiters = [:]
         if released { return }
         await withCheckedContinuation { releaseWaiters.append($0) }
     }
 
-    func waitUntilEntered() async {
-        if entered { return }
-        await withCheckedContinuation { enteredWaiters.append($0) }
+    /// A timeout also releases the latch so the gated worker does not outlive the failed test.
+    func enteredWithin(_ timeout: Duration) async -> Bool {
+        if entered { return true }
+        let id = UUID()
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            self.expire(id)
+        }
+        let didEnter = await withCheckedContinuation { enteredWaiters[id] = $0 }
+        timer.cancel()
+        if !didEnter { release() }
+        return didEnter
+    }
+
+    func waitUntilEntered(
+        _ what: String = "the stubbed operation to start", timeout: Duration = BoundedWait.defaultTimeout,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        if await !enteredWithin(timeout) {
+            XCTFail(WaitTimeout(what: what, timeout: timeout).description, file: file, line: line)
+        }
     }
 
     func release() {
         released = true
         for waiter in releaseWaiters { waiter.resume() }
         releaseWaiters = []
+    }
+
+    private func expire(_ id: UUID) {
+        enteredWaiters.removeValue(forKey: id)?.resume(returning: false)
     }
 }
 
@@ -124,27 +147,10 @@ final class ManualScheduler: TimerScheduler {
     }
 }
 
-@MainActor
-func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
-    while !condition() {
-        await withCheckedContinuation { resume in
-            withObservationTracking {
-                _ = condition()
-            } onChange: {
-                resume.resume()
-            }
-        }
-    }
-}
-
 /// For conditions Observation cannot see, such as a store row or a link's call count.
 @MainActor
 func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
-    for _ in 0..<50_000 {
-        if condition() { return true }
-        await Task.yield()
-    }
-    return condition()
+    await BoundedWait.polling { condition() }
 }
 
 final class RecordingLogWriter: TimerLogWriting, @unchecked Sendable {

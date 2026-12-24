@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import Vision
 
 @testable import DerbyApp
 
@@ -12,10 +11,42 @@ enum SnapshotError: Error {
 
 @MainActor
 enum SnapshotRenderer {
-    static func render<V: View>(_ view: V, size: CGSize) async throws -> NSBitmapImageRep {
-        let (host, window) = await hosted(view, size: size)
-        defer { window.orderOut(nil) }
+    private static let stableRenderLimit = 5
 
+    /// The image once two displays in a row, separated by a settled layout, are the same pixels.
+    static func render<V: View>(_ view: V, size: CGSize) async throws -> NSBitmapImageRep {
+        try await HostedWindow.with(
+            view.appDefaultFont().frame(width: size.width, height: size.height), size: size, lightAppearance: true
+        ) { hosted in
+            var image = try bitmap(of: hosted.host, size: size)
+            for _ in 0..<stableRenderLimit {
+                await hosted.settle()
+                let next = try bitmap(of: hosted.host, size: size)
+                if next.hasSamePixels(as: image) { return next }
+                image = next
+            }
+            return image
+        }
+    }
+
+    /// Every native AppKit control the view puts on screen, with the frame it is laid out at, once the set stops changing
+    /// (views that load their content asynchronously fill in late).
+    static func nativeControls<V: View>(in view: V, size: CGSize) async -> [NativeControl] {
+        await HostedWindow.with(
+            view.appDefaultFont().frame(width: size.width, height: size.height), size: size, lightAppearance: true
+        ) { hosted in
+            var previous = NativeControl.collect(in: hosted.host)
+            for _ in 0..<100 {
+                await hosted.settle()
+                let current = NativeControl.collect(in: hosted.host)
+                if current.map(\.description) == previous.map(\.description) { return current }
+                previous = current
+            }
+            return previous
+        }
+    }
+
+    private static func bitmap(of host: NSView, size: CGSize) throws -> NSBitmapImageRep {
         guard
             let rep = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
@@ -26,67 +57,16 @@ enum SnapshotRenderer {
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep
     }
-
-    /// The text a reader would see in the rendered view, found by text recognition.
-    static func visibleText<V: View>(of view: V, size: CGSize) async throws -> [String] {
-        let image = try await render(view, size: size)
-        guard let cgImage = image.cgImage else { throw SnapshotError.noBitmap }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: cgImage).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-    }
-
-    /// Every native AppKit control the view puts on screen, with the frame it is laid out at, once the set stops changing
-    /// (views that load their content asynchronously fill in late).
-    static func nativeControls<V: View>(in view: V, size: CGSize) async -> [NativeControl] {
-        let (host, window) = await hosted(view, size: size)
-        defer { window.orderOut(nil) }
-        var previous = NativeControl.collect(in: host)
-        for _ in 0..<100 {
-            try? await Task.sleep(for: .milliseconds(30))
-            await settle(host)
-            let current = NativeControl.collect(in: host)
-            if current.map(\.description) == previous.map(\.description) { return current }
-            previous = current
-        }
-        return previous
-    }
-
-    private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
-        // SwiftUI builds its accessibility elements only once the process reports an assistive client.
-        for name in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
-            NSApp.accessibilitySetOverrideValue(true, forAttribute: NSAccessibility.Attribute(rawValue: name))
-        }
-        let host = NSHostingView(rootView: view.appDefaultFont().frame(width: size.width, height: size.height))
-        host.frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
-        window.contentView = host
-        window.orderFront(nil)
-        await settle(host)
-        return (host, window)
-    }
-
-    private static func settle(_ host: NSHostingView<some View>) async {
-        for _ in 0..<8 {
-            host.layoutSubtreeIfNeeded()
-            host.displayIfNeeded()
-            await Task.yield()
-            turnRunLoop()
-        }
-    }
-
-    private static func turnRunLoop() {
-        RunLoop.current.run(mode: .default, before: Date())
-    }
 }
 
 extension NSBitmapImageRep {
+    func hasSamePixels(as other: NSBitmapImageRep) -> Bool {
+        guard pixelsWide == other.pixelsWide, pixelsHigh == other.pixelsHigh, bytesPerRow == other.bytesPerRow,
+            let mine = bitmapData, let theirs = other.bitmapData
+        else { return false }
+        return memcmp(mine, theirs, bytesPerRow * pixelsHigh) == 0
+    }
+
     /// Distinct colors among a 32 x 32 grid of pixels; 1 means the image is one flat color.
     var distinctSampledColors: Int {
         var seen = Set<UInt32>()
@@ -105,10 +85,15 @@ extension NSBitmapImageRep {
     }
 }
 
-enum VisualQAOutput {
-    static var directory: URL { base.appendingPathComponent("screenshots", isDirectory: true) }
+/// One export's own screenshot folder, so concurrent runs and repeated runs never delete or overwrite each other's PNGs.
+struct VisualQARun {
+    let directory: URL
 
-    private static var base: URL {
+    init(base: URL = VisualQARun.defaultBase, id: String = VisualQARun.freshID()) {
+        directory = base.appendingPathComponent(id, isDirectory: true)
+    }
+
+    static var defaultBase: URL {
         if let override = ProcessInfo.processInfo.environment["DERBY_VISUAL_QA_DIR"] {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
@@ -118,7 +103,15 @@ enum VisualQAOutput {
             .appendingPathComponent(".build/visual-qa", isDirectory: true)
     }
 
-    static func write(_ image: NSBitmapImageRep, named name: String) throws -> URL {
+    static func freshID() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: Date())
+        return "\(stamp)-\(UUID().uuidString.prefix(8))"
+    }
+
+    func write(_ image: NSBitmapImageRep, named name: String) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let data = image.representation(using: .png, properties: [:]) else {
             throw SnapshotError.noPNG
@@ -127,27 +120,29 @@ enum VisualQAOutput {
         try data.write(to: url)
         return url
     }
-}
 
-struct ThemeSwatchView: View {
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach([ThemeToken.navyDeep, .orange, .sky, .tan, .green], id: \.self) { token in
-                Theme.color(token)
-            }
-        }
+    func remove() {
+        try? FileManager.default.removeItem(at: directory)
     }
 }
 
 struct Shot {
     var name: String
     var size: CGSize
-    var view: AnyView
+    var needs: VisualQANeeds
+    private let build: () -> AnyView
 
-    init(_ name: String, width: CGFloat, height: CGFloat, _ view: some View) {
+    var view: AnyView { build() }
+
+    /// The view is built when read, so a test that renders one shot does not pay for the others.
+    init<V: View>(
+        _ name: String, needs: VisualQANeeds = [], width: CGFloat, height: CGFloat,
+        _ view: @autoclosure @escaping () -> V
+    ) {
         self.name = name
+        self.needs = needs
         size = CGSize(width: width, height: height)
-        self.view = AnyView(view)
+        build = { AnyView(view()) }
     }
 }
 

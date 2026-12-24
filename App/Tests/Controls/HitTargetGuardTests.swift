@@ -14,19 +14,19 @@ final class HitTargetGuardTests: XCTestCase {
 
     private typealias Measured = (measured: Int, short: [String], kinds: Set<String>)
 
-    private func shortControls(_ shotNames: [String]) async throws -> Measured {
-        let scenario = try await VisualQAScenario.make()
-        var measured = 0
-        var short: [String] = []
-        var kinds = Set<String>()
-        for shot in scenario.shots() where shotNames.contains(shot.name) {
-            let controls = await SnapshotRenderer.nativeControls(in: shot.view, size: shot.size)
-            measured += controls.count
-            kinds.formUnion(controls.map(\.kind))
-            short += Self.tooShort(controls, in: shot.name)
+    private func shortControls(_ shotNames: [String], needs: VisualQANeeds = .midRace) async throws -> Measured {
+        try await VisualQAScenario.with(needs: needs) { scenario in
+            var measured = 0
+            var short: [String] = []
+            var kinds = Set<String>()
+            for shot in try scenario.shots(named: shotNames) {
+                let controls = await SnapshotRenderer.nativeControls(in: shot.view, size: shot.size)
+                measured += controls.count
+                kinds.formUnion(controls.map(\.kind))
+                short += Self.tooShort(controls, in: shot.name)
+            }
+            return (measured, short, kinds)
         }
-        await scenario.close()
-        return (measured, short, kinds)
     }
 
     func testAnUndersizedControlFailsTheSameCheck() async {
@@ -42,13 +42,14 @@ final class HitTargetGuardTests: XCTestCase {
     }
 
     func testAuditLogHasNoShortNativeControl() async throws {
-        let result = try await shortControls(["sheet-audit-log"])
+        let result = try await shortControls(["sheet-audit-log"], needs: [])
         XCTAssertEqual(result.short, [])
         XCTAssertTrue(result.kinds.contains("AXButton"), "\(result.kinds)")
     }
 
     func testRaceControlHasNoShortNativeControl() async throws {
-        let result = try await shortControls(["admin-race-control", "admin-race-control-finished"])
+        let result = try await shortControls(
+            ["admin-race-control", "admin-race-control-finished"], needs: [.midRace, .finished])
         XCTAssertEqual(result.short, [])
         XCTAssertTrue(result.kinds.contains("AXButton"), "SwiftUI-drawn buttons should be measured: \(result.kinds)")
         XCTAssertGreaterThan(result.measured, 0, "the heat's time fields should be measured")
@@ -61,7 +62,8 @@ final class HitTargetGuardTests: XCTestCase {
     }
 
     func testScheduleHasNoShortNativeControl() async throws {
-        let result = try await shortControls(["admin-schedule", "admin-schedule-finished"])
+        let result = try await shortControls(
+            ["admin-schedule", "admin-schedule-finished"], needs: [.midRace, .finished])
         XCTAssertEqual(result.short, [])
         XCTAssertGreaterThan(result.measured, 0)
     }
@@ -90,7 +92,8 @@ final class HitTargetGuardTests: XCTestCase {
     }
 
     func testWelcomeAndEventSheetsHaveNoShortNativeControl() async throws {
-        let result = try await shortControls(["admin-welcome", "sheet-create-event", "sheet-restore-backup"])
+        let result = try await shortControls(
+            ["admin-welcome", "sheet-create-event", "sheet-restore-backup"], needs: .welcome)
         XCTAssertEqual(result.short, [])
         XCTAssertGreaterThan(result.measured, 0)
     }

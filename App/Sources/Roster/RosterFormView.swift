@@ -288,10 +288,7 @@ struct RosterPhotoView: View {
         }
         .sheet(isPresented: $showsCamera) {
             CameraSheetHost(
-                attach: { url in
-                    await model.attachCapture(from: url)
-                        ? nil : model.message?.text ?? "The photo was not saved."
-                },
+                attach: { url in await model.attachFromCamera(url) },
                 onChooseFile: choose)
         }
     }

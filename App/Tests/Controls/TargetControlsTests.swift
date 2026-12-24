@@ -37,11 +37,13 @@ final class TargetControlsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(fields[0].frame.height, minimum)
     }
 
-    func testPickerShowsTheSelectedOptionTitle() async throws {
+    func testPickerExposesItsSelectedOptionTitleAsItsValue() async {
         let view = TargetPicker(
             title: "Lanes", selection: .constant(3), options: (2...4).map { TargetOption($0, "\($0) lanes") })
         let size = CGSize(width: 240, height: 80)
-        let text = try await SnapshotRenderer.visibleText(of: view.frame(width: size.width), size: size)
-        XCTAssertTrue(text.contains { $0.contains("3 lanes") }, "\(text)")
+        let elements = await HostedWindow.with(view.frame(width: size.width), size: size) {
+            AccessibilityTree.elements(in: $0.host)
+        }
+        XCTAssertTrue(elements.contains { $0.label == "Lanes" && $0.value == "3 lanes" }, "\(elements)")
     }
 }

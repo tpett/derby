@@ -122,11 +122,11 @@ final class CameraSheetModelTests: XCTestCase {
         let provider = FakeCaptureProvider(cameras: [FakeCaptureProvider.builtIn, FakeCaptureProvider.usb])
         provider.startFailures["built-in"] = "slow camera failed"
         let gate = CameraGate()
+        addTeardownBlock { @MainActor in gate.open() }
         provider.beforeStart = { id in if id == "built-in" { await gate.wait() } }
         let model = make(provider)
         let opening = Task { await model.open() }
-        await Task.yield()
-        while provider.started.isEmpty { await Task.yield() }
+        await gate.waitUntilWaiting("the slow camera start")
         provider.beforeStart = { _ in }
         await model.select("usb-1")
         gate.open()
@@ -201,12 +201,13 @@ final class CameraSheetModelTests: XCTestCase {
     func testASecondCaptureWhileOneIsInFlightIsIgnored() async {
         let provider = FakeCaptureProvider()
         let gate = CameraGate()
+        addTeardownBlock { @MainActor in gate.open() }
         provider.beforeCapture = { await gate.wait() }
         let recorder = Recorder()
         let model = make(provider, recorder: recorder)
         await model.open()
         let first = Task { await model.capture() }
-        while provider.captureCount == 0 { await Task.yield() }
+        await gate.waitUntilWaiting("the capture to be in flight")
         XCTAssertTrue(model.isCapturing)
         XCTAssertNotNil(model.captureBlocker)
         await model.capture()
@@ -253,12 +254,13 @@ final class CameraSheetModelTests: XCTestCase {
     func testClosingStopsTheCameraAndDropsAnInFlightCapture() async {
         let provider = FakeCaptureProvider()
         let gate = CameraGate()
+        addTeardownBlock { @MainActor in gate.open() }
         provider.beforeCapture = { await gate.wait() }
         let recorder = Recorder()
         let model = make(provider, recorder: recorder)
         await model.open()
         let capturing = Task { await model.capture() }
-        while provider.captureCount == 0 { await Task.yield() }
+        await gate.waitUntilWaiting("the capture to be in flight")
         model.close()
         XCTAssertEqual(provider.stopCount, 1)
         gate.open()
@@ -270,13 +272,14 @@ final class CameraSheetModelTests: XCTestCase {
     func testAnUnplugDuringCaptureDropsTheStalePhotoAndKeepsCaptureBusyUntilItReturns() async {
         let provider = FakeCaptureProvider(cameras: [FakeCaptureProvider.builtIn, FakeCaptureProvider.usb])
         let gate = CameraGate()
+        addTeardownBlock { @MainActor in gate.open() }
         let recorder = Recorder()
         let model = make(provider, recorder: recorder)
         await model.open()
         await model.select("usb-1")
         provider.beforeCapture = { await gate.wait() }
         let first = Task { await model.capture() }
-        while provider.captureCount == 0 { await Task.yield() }
+        await gate.waitUntilWaiting("the capture to be in flight")
 
         provider.unplug("usb-1")
         await model.pendingRefresh?.value
@@ -301,6 +304,7 @@ final class CameraSheetModelTests: XCTestCase {
     func testAnUnplugWhileSavingStillFinishesThatPhotoAndBlocksASecondCapture() async {
         let provider = FakeCaptureProvider(cameras: [FakeCaptureProvider.builtIn, FakeCaptureProvider.usb])
         let gate = CameraGate()
+        addTeardownBlock { @MainActor in gate.open() }
         let model = CameraSheetModel(provider: provider) { _ in
             await gate.wait()
             return nil
@@ -308,8 +312,9 @@ final class CameraSheetModelTests: XCTestCase {
         await model.open()
         await model.select("usb-1")
         let first = Task { await model.capture() }
-        while !model.isCapturing || provider.captureCount == 0 { await Task.yield() }
-        await Task.yield()
+        await gate.waitUntilWaiting("the photo to be inside the save callback")
+        XCTAssertEqual(provider.captureCount, 1)
+        XCTAssertTrue(model.isCapturing)
 
         provider.unplug("usb-1")
         await model.pendingRefresh?.value
@@ -337,6 +342,7 @@ final class CameraSheetModelTests: XCTestCase {
 final class CameraGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var arrivalWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
     func open() {
         isOpen = true
@@ -346,6 +352,31 @@ final class CameraGate {
 
     func wait() async {
         if isOpen { return }
+        for arrival in arrivalWaiters.values { arrival.resume(returning: true) }
+        arrivalWaiters = [:]
         await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Whether a task is parked at the gate; a timeout opens the gate so the parked task is not leaked.
+    func waitingWithin(_ timeout: Duration) async -> Bool {
+        if !waiters.isEmpty { return true }
+        let id = UUID()
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            self.arrivalWaiters.removeValue(forKey: id)?.resume(returning: false)
+        }
+        let arrived = await withCheckedContinuation { arrivalWaiters[id] = $0 }
+        timer.cancel()
+        if !arrived { open() }
+        return arrived
+    }
+
+    func waitUntilWaiting(
+        _ what: String, timeout: Duration = BoundedWait.defaultTimeout,
+        file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        if await !waitingWithin(timeout) {
+            XCTFail(WaitTimeout(what: what, timeout: timeout).description, file: file, line: line)
+        }
     }
 }

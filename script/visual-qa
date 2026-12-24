@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Manual visual QA: renders every screen to PNGs in a folder of its own and prints the folder.
+# Not part of script/gate, which renders only a few screens (VisualQASmokeTests).
+# DERBY_VISUAL_QA_DIR changes where run folders are created (default .build/visual-qa).
+# DERBY_VISUAL_QA_OCR=1 also runs the optional text-recognition diagnostic.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+export TEST_RUNNER_DERBY_VISUAL_QA_EXPORT=1
+[ -z "${DERBY_VISUAL_QA_DIR:-}" ] || export TEST_RUNNER_DERBY_VISUAL_QA_DIR=$DERBY_VISUAL_QA_DIR
+only=(-only-testing:DerbyAppTests/VisualQAExportTests)
+if [ "${DERBY_VISUAL_QA_OCR:-}" = 1 ]; then
+    export TEST_RUNNER_DERBY_VISUAL_QA_OCR=1
+    only+=(-only-testing:DerbyAppTests/TextRecognitionDiagnosticTests)
+fi
+xcodegen generate --quiet
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+xcodebuild -project Derby.xcodeproj -scheme DerbyApp -destination 'platform=macOS' \
+    -derivedDataPath .build/xcode test "${only[@]}" >"$log" 2>&1 || { tail -40 "$log" >&2; exit 1; }
+grep -h 'VISUAL-QA screenshots:' "$log"

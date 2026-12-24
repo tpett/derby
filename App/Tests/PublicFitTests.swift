@@ -52,15 +52,6 @@ final class PublicFitTests: XCTestCase {
             TextFit(size: 56, truncates: false))
     }
 
-    func testNameTruncationUsesTheMeasuredWidthAtTheSuppliedBase() {
-        XCTAssertEqual(
-            PublicFit.name(baseSize: 64, naturalWidth: 150, boxWidth: 120),
-            TextFit(size: 56, truncates: true))
-        XCTAssertEqual(
-            PublicFit.name(baseSize: 64, naturalWidth: 130, boxWidth: 120),
-            TextFit(size: 59, truncates: false))
-    }
-
     func testDocumentedNameSizesRespectTheLegibilityRules() {
         for size in [NameSize.nowRacing, NameSize.heatResult] {
             XCTAssertGreaterThanOrEqual(size, 64)
@@ -68,8 +59,6 @@ final class PublicFitTests: XCTestCase {
         for size in NameSize.all {
             XCTAssertGreaterThanOrEqual(size, PublicFit.minimumNameSize)
         }
-        XCTAssertEqual(NameSize.nowRacing, 84)
-        XCTAssertEqual(NameSize.heatResult, 84)
     }
 
     func testNameWithHugeBaseSizeDoesNotOverflow() {

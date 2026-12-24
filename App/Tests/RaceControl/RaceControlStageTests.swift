@@ -26,18 +26,20 @@ final class RaceControlStageTests: XCTestCase {
         }
     }
 
-    func testTheUpNextCardShowsEachLanesRacerAndCarNumber() async throws {
+    func testTheUpNextCardShowsEachLanesRacerAndCarNumberInThatLanesRow() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()
-            let shown = try await SnapshotRenderer.visibleText(
-                of: StageNextCard(model: m), size: CGSize(width: 520, height: 600))
-            let joined = shown.joined(separator: "\n")
+            let size = CGSize(width: 520, height: 600)
+            let rows = await HostedWindow.with(StageNextCard(model: m).frame(width: size.width), size: size) {
+                AccessibilityTree.elements(in: $0.host).map(\.text)
+            }
             for lane in m.nextLanes {
                 guard case .car(let car) = lane.occupant else {
                     return XCTFail("lane \(lane.lane) is empty")
                 }
-                XCTAssertTrue(joined.contains(car.racer), "\(car.racer) missing from \(shown)")
-                XCTAssertTrue(joined.contains(car.number), "\(car.number) missing from \(shown)")
+                let row = try XCTUnwrap(rows.first { $0.contains(car.racer) }, "\(car.racer) missing from \(rows)")
+                XCTAssertTrue(row.contains(car.number), "\(car.number) missing from \(row)")
+                XCTAssertTrue(row.hasPrefix("\(lane.lane)"), "lane \(lane.lane) missing from \(row)")
             }
         }
     }

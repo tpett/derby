@@ -4,21 +4,26 @@ import XCTest
 
 @testable import DerbyApp
 
-private final class CaptureLink: SerialLink, @unchecked Sendable {
+final class CaptureLink: SerialLink, @unchecked Sendable {
     let events: AsyncStream<SerialLinkEvent>
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let lock = NSLock()
     private var _opens: [SerialSettings] = []
+    private var _closes = 0
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
     var opens: [SerialSettings] { lock.withLock { _opens } }
+    var closes: Int { lock.withLock { _closes } }
     func inject(_ text: String) { continuation.yield(.received(Data(text.utf8))) }
     func open(settings: SerialSettings) {
         lock.withLock { _opens.append(settings) }
         continuation.yield(.opened)
     }
-    func close() { continuation.yield(.closed) }
+    func close() {
+        lock.withLock { _closes += 1 }
+        continuation.yield(.closed)
+    }
     func send(_ data: Data) -> Bool { true }
 }
 
@@ -248,11 +253,12 @@ final class TimerLabModelTests: XCTestCase {
             await lab.startCapture()
             XCTAssertEqual(link.opens, [BuiltInTimerProfiles.dtx000.serial])
             link.inject("1 3.100 2 3.200\r\n")
-            for _ in 0..<500 where lab.capturedBytes.isEmpty {
+            await waitPolling("the injected bytes to be captured") {
                 await lab.refreshCapture()
-                try await Task.sleep(for: .milliseconds(5))
+                return !lab.capturedBytes.isEmpty
             }
             await lab.stopCapture()
+            await lab.settle()
             XCTAssertEqual(lab.capturedBytes, Data("1 3.100 2 3.200\r\n".utf8))
             XCTAssertEqual(lab.report.heats.count, 1)
             XCTAssertEqual(lab.captureState, .stopped)
@@ -378,7 +384,7 @@ final class TimerLabModelTests: XCTestCase {
                     return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
                 })
             let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
-            while !(await gate.isWaiting) { await Task.yield() }
+            await waitPolling("the file read to start") { await gate.isWaiting }
             lab.inputFormat = .text
             lab.pastedText = "PASTE"
             lab.usePastedText()
@@ -398,7 +404,7 @@ final class TimerLabModelTests: XCTestCase {
                     return .success(.init(segments: [Data("FILE".utf8)], isLog: false))
                 })
             let load = Task { await lab.loadFile(try! f.writeFile("slow.bin", Data("x".utf8))) }
-            while !(await gate.isWaiting) { await Task.yield() }
+            await waitPolling("the file read to start") { await gate.isWaiting }
             await lab.clearCapture()
             await gate.open()
             await load.value
