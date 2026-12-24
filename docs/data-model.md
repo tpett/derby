@@ -72,7 +72,7 @@ stateDiagram-v2
 
 - **Next** is derived: the first Queued heat by sequence. It is not a status.
 - Only one heat may be Staged, Armed or Running at a time. Staging another heat returns the current Staged heat to Queued. Nothing can be staged while a heat is Armed or Running.
-- A result from the timer, or typed times, is saved as a pending result on the heat. The heat stays where it is until the operator accepts, which makes it Done. Accepting typed times is allowed from Staged, Armed or Running; accepting a timer result is from Armed or Running.
+- A result from the timer, or typed times, is saved as a pending result on the heat. The heat stays where it is until the operator accepts, which makes it Done. Accepting typed times is allowed from Staged, Armed or Running; accepting a timer result is from Armed or Running. A pending result that was saved before a crash or reopen can be accepted from Staged: it is saved data, not a new timer event, and new timer events are still received only while Armed or Running.
 - **Re-run before acceptance:** aborts the Armed or Running heat back to Staged. Its unaccepted runs and pending results stay in the audit history and never count.
 - **Re-run after acceptance (Done):** creates a new one-off heat. A Done heat is never reopened.
 - Some timers do not report the gate opening. Then the heat stays Armed until the result arrives.

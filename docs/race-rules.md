@@ -76,8 +76,8 @@ After the lock:
 | Jumped rail | No | Left its lane |
 | Disabled | No | Broke and could not be repaired in one minute |
 
-- **First jumped rail:** the app prompts to re-run the whole heat as a new counting one-off heat with the same lineup. The jumped run stays in history and is replaced once the re-run is accepted.
-- **Second jumped rail by the same car:** the app prompts to remove the car. The other cars are re-run in a new counting one-off heat, in the same lanes.
+- **First jumped rail:** the app prompts to re-run the whole heat with the same lineup: before acceptance, the same heat is retried; after acceptance, a new one-off heat with the same stage and counts flag is created. The jumped run stays in history and is replaced once the re-run is accepted.
+- **Second jumped rail by the same car:** the app prompts to remove the car. The other cars are re-run in a new one-off heat in the same lanes, with the same stage and counts flag as the original.
 - **Disabled:** the app prompts to remove the car.
 
 These are prompts. The Race Judge can choose otherwise. Jumped rails are counted per car across all runs, including replaced ones.
@@ -146,7 +146,7 @@ For each effective group, one per level and body type unless merged in Settings:
 - Any undecided award, whether tied or missing a judge's vote, can be decided by the Race Judge. The ruling is recorded.
 - The operator can record a winner directly, without entering votes.
 - Settings can merge body types and/or levels. With both merged there are four awards in total. Awards follow the effective merged groups and carry combined labels, such as "All levels, Wood Block". A merged award draws from every car in the merged cells.
-- A vote for a car whose level, body type or class later changes is ignored and flagged.
+- A vote for a car that no longer belongs to the award's effective group or class is ignored and flagged.
 - If only one car is eligible, it still needs votes. If none are, the award is hidden.
 - An Official car that is Withdrawn or Removed from racing can still win a design award. An Open car cannot (default).
 

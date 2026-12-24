@@ -42,7 +42,7 @@ Planning size is about 24 racers. The app must stay responsive at 100 entries an
 4. **Race.** Stage, arm, run, review, accept. Repeat. A setting combines stage and arm into one button (default off).
 5. **Settle.** Run off any tie that affects an award.
 6. **Champion race.** Build it when levels are settled. Unsettled levels need a confirm, never a block.
-7. **Awards.** Show a podium and design awards for each effective group (levels and body types as merged in Settings), then the champion podium.
+7. **Awards.** Show speed podiums per level and for Open class, design awards per effective award group (levels and body types as merged in Settings), then the champion podium.
 
 Design votes can be entered at any point after check-in.
 
