@@ -142,6 +142,7 @@ final class ScheduleModel {
 
     struct BuildReview: Equatable {
         var leftOut: [LeftOutCar]
+        var notice: String?
     }
 
     func continueBuild() {
@@ -153,8 +154,12 @@ final class ScheduleModel {
         }
         let current = leftOut
         guard current == review.leftOut else {
-            buildReview = current.isEmpty ? nil : BuildReview(leftOut: current)
-            message = Message(text: Self.leftOutChanged, isError: true)
+            if current.isEmpty {
+                buildReview = nil
+                message = Message(text: Self.leftOutChanged, isError: true)
+            } else {
+                buildReview = BuildReview(leftOut: current, notice: Self.leftOutChanged)
+            }
             return
         }
         buildNow()

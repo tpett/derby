@@ -227,6 +227,12 @@ struct BuildReviewSheet: View {
                 "\(review.leftOut.count) \(review.leftOut.count == 1 ? "car is" : "cars are") not ready and will not race in this schedule."
             )
             .font(Theme.font(size: 16, weight: .semibold))
+            if let notice = review.notice {
+                Text(notice)
+                    .font(Theme.font(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.color(.red))
+                    .accessibilityLabel("Error: \(notice)")
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(review.leftOut, id: \.entry) { car in

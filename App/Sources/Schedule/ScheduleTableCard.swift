@@ -171,7 +171,7 @@ struct ScheduleRowView: View {
             Button("Restore") { model.restore(row.id) }
                 .buttonStyle(RosterButtonStyle())
                 .fixedSize()
-                .help("Put this heat back in the run order")
+                .help("Restore this heat: back to Queued, or to Done if it has results")
         } else if model.editingHeat != row.id {
             let reason = "Only a queued heat can be changed."
             Button("Edit lanes") { model.beginEdit(row.id) }
