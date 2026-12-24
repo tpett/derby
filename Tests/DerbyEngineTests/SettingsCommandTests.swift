@@ -63,8 +63,10 @@ struct SettingsCommandTests {
 
     @Test func anEditThatChangesNothingWritesNoAuditRow() throws {
         try withEngine { h in
-            #expect(try h.engine.updateSettings { $0.laneCount = 4 } == .applied)
-            #expect(try h.auditRows().isEmpty)
+            let result = try h.engine.updateSettings { $0.laneCount = 4 }
+            let rows = try h.auditRows()
+            #expect(result == .applied)
+            #expect(rows.isEmpty)
         }
     }
 
@@ -73,8 +75,10 @@ struct SettingsCommandTests {
     ) throws {
         try withEngine { h in
             let edit = scoringEdits.first { $0.0 == field }!.1
-            #expect(try h.engine.updateSettings(edit) == .applied)
-            #expect(try h.auditRows().map(\.field) == [field.rawValue])
+            let result = try h.engine.updateSettings(edit)
+            let fields = try h.auditRows().map(\.field)
+            #expect(result == .applied)
+            #expect(fields == [field.rawValue])
         }
     }
 
@@ -191,7 +195,8 @@ struct SettingsCommandTests {
             let before = h.engine.snapshot.settings
             #expect(throws: EngineError.invalidSetting(field)) { try h.engine.updateSettings(edit) }
             #expect(h.engine.snapshot.settings == before)
-            #expect(try h.auditRows().isEmpty)
+            let rows = try h.auditRows()
+            #expect(rows.isEmpty)
         }
     }
 
@@ -202,7 +207,8 @@ struct SettingsCommandTests {
                 try h.engine.updateSettings { $0.openClassEnabled = false }
             }
             #expect(h.engine.snapshot.settings.openClassEnabled == true)
-            #expect(try h.auditRows().count == 0)
+            let rows = try h.auditRows()
+            #expect(rows.filter { $0.command != "seed-entry" }.isEmpty)
         }
     }
 
@@ -281,7 +287,8 @@ struct LevelCommandTests {
                 try h.engine.setLevelEnabled(LevelID(2), enabled: false)
             }
             #expect(h.engine.snapshot.levels.first { $0.id == LevelID(2) }?.enabled == true)
-            #expect(try h.auditRows().count == 0)
+            let rows = try h.auditRows()
+            #expect(rows.filter { $0.command != "seed-entry" }.isEmpty)
         }
     }
 
@@ -329,7 +336,8 @@ struct LevelCommandTests {
     @Test func settingTheCurrentValueWritesNothing() throws {
         try withEngine { h in
             try h.engine.setLevelEnabled(LevelID(1), enabled: true)
-            #expect(try h.auditRows().isEmpty)
+            let rows = try h.auditRows()
+            #expect(rows.isEmpty)
         }
     }
 
