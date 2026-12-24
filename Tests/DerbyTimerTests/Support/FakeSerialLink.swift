@@ -24,12 +24,12 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     func deferOpen() { lock.withLock { _openOutcome = nil } }
     func holdCloses() { lock.withLock { _holdCloses = true } }
 
-    func completeCloses() {
+    func completeCloses(failingWith code: Int32? = nil) {
         let held = lock.withLock {
             defer { _heldCloses = 0 }
             return _heldCloses
         }
-        for _ in 0..<held { continuation.yield(.closed) }
+        for _ in 0..<held { continuation.yield(code.map { .closeFailed(code: $0) } ?? .closed) }
     }
 
     func succeedOpen() { lock.withLock { _openOutcome = .opened } }

@@ -289,3 +289,32 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
     #expect(!SerialLinkEvent.error(code: 25).isDisconnect)
     #expect(!SerialLinkEvent.opened.isDisconnect)
 }
+
+@Test func failedCloseSurfacesAsATypedErrorOnTheNextConnect() async throws {
+    let rig = try await Rig().connected()
+    rig.link.holdCloses()
+    rig.link.inject(.removed)
+    #expect(await rig.reader.next(1) == [.disconnected(reason: "Device removed")])
+    rig.link.completeCloses(failingWith: 5)
+    await #expect(throws: SerialAdapterError.closeFailed(code: 5)) {
+        try await rig.adapter.connect()
+    }
+    await #expect(throws: SerialAdapterError.closeFailed(code: 5)) {
+        try await rig.adapter.connect()
+    }
+    #expect(rig.link.opens.count == 1)
+}
+
+@Test func connectWaitingOnACloseThatFailsThrowsInsteadOfHanging() async throws {
+    let rig = try await Rig().connected()
+    rig.link.holdCloses()
+    await rig.adapter.disconnect()
+    let adapter = rig.adapter
+    let reconnecting = Task { try await adapter.connect() }
+    for _ in 0..<50 { await Task.yield() }
+    rig.link.completeCloses(failingWith: 16)
+    await #expect(throws: SerialAdapterError.closeFailed(code: 16)) {
+        try await reconnecting.value
+    }
+    #expect(rig.link.opens.count == 1)
+}
