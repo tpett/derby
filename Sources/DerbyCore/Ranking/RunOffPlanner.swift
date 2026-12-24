@@ -62,6 +62,12 @@ public enum RunOffPlanner {
         return RunOffPlan(tied: Set(cars), method: .randomDraw, heats: heats)
     }
 
+    /// The same seed always draws the same lanes, so the seed alone reproduces the draw.
+    public static func draw(tied: [EntryID], laneCount: Int, seed: UInt64) throws -> RunOffPlan {
+        var generator = SplitMix64(seed: seed)
+        return try draw(tied: tied, laneCount: laneCount, using: &generator)
+    }
+
     public static func judgeChoice(
         tied: [EntryID], laneCount: Int, heats: [[RunOffLaneSlot]]
     ) throws -> RunOffPlan {

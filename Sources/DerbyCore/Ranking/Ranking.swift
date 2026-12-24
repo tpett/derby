@@ -29,6 +29,9 @@ public struct Standings: Sendable, Hashable {
     public var group: RankingGroup
     public var rows: [RankedCar]
     public var awardTies: [Tie]
+    /// Rounds built for exactly the cars that were tied at some point, whether or not raced yet.
+    /// A round absent here is stale.
+    public var matchedRunOffs: [RunOffRound] = []
 }
 
 /// A run-off built for one tie. A round applies only while exactly `tied` are still tied.
@@ -63,6 +66,7 @@ public enum Ranking {
 
         var rows: [RankedCar] = []
         var awardTies: [Tie] = []
+        var matched: [RunOffRound] = []
         var start = 0
         while start < scored.count {
             var end = start + 1
@@ -74,7 +78,8 @@ public enum Ranking {
             let groups =
                 tied.count > 1 && settled
                 ? resolve(
-                    Set(tied.map(\.entry)), rounds: rounds, runs: runs, heats: heats)
+                    Set(tied.map(\.entry)), rounds: rounds, runs: runs, heats: heats,
+                    matched: &matched)
                 : [tied.map(\.entry)]
             let bySplit = groups.count > 1
             var next = place
@@ -93,7 +98,8 @@ public enum Ranking {
             }
             start = end
         }
-        return Standings(group: group, rows: rows, awardTies: awardTies)
+        return Standings(
+            group: group, rows: rows, awardTies: awardTies, matchedRunOffs: matched)
     }
 
     private static func isMember(_ entry: Entry, of group: RankingGroup) -> Bool {
@@ -107,17 +113,23 @@ public enum Ranking {
 
     /// Ordered groups of cars still tied after applying every round for exactly this tie.
     private static func resolve(
-        _ tied: Set<EntryID>, rounds: [RunOffRound], runs: [Run], heats: [Heat]
+        _ tied: Set<EntryID>, rounds: [RunOffRound], runs: [Run], heats: [Heat],
+        matched: inout [RunOffRound]
     ) -> [[EntryID]] {
         for (index, round) in rounds.enumerated() where round.tied == tied {
+            matched.append(round)
             guard let ordered = RunOff.order(round, runs: runs, heats: heats),
                 ordered.count > 1
             else { continue }
             let later = Array(rounds[(index + 1)...])
-            return ordered.flatMap { ids in
-                ids.count > 1
-                    ? resolve(Set(ids), rounds: later, runs: runs, heats: heats) : [ids]
+            var inner: [[EntryID]] = []
+            for ids in ordered {
+                inner +=
+                    ids.count > 1
+                    ? resolve(Set(ids), rounds: later, runs: runs, heats: heats, matched: &matched)
+                    : [ids]
             }
+            return inner
         }
         return [tied.sorted()]
     }
