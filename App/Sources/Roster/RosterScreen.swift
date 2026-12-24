@@ -28,11 +28,12 @@ struct RosterScreen: View {
         .onAppear {
             navigation.departureGuard = { [model, navigation] target in
                 guard model.isDirty else { return true }
-                model.requestLeave { if $0 { navigation.leave(to: target) } }
+                model.requestExit { if $0 { navigation.leave(to: target) } }
                 return false
             }
         }
         .onDisappear { navigation.departureGuard = nil }
+        .background(ExitGuardInstaller(model: model))
         .alert(
             "Save changes to this racer?",
             isPresented: Binding(

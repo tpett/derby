@@ -1,13 +1,21 @@
 import AppKit
 import SwiftUI
 
+/// A screen model with edits that a window close or an app quit must ask about first.
 @MainActor
-final class TimerLabExitGuard {
-    private let model: TimerLabModel
+protocol ExitGuardedModel: AnyObject {
+    var isDirty: Bool { get }
+    /// Answers `true` once leaving is allowed, `false` when the user keeps the edits.
+    func requestExit(_ completion: @escaping (Bool) -> Void)
+}
+
+@MainActor
+final class ExitGuard {
+    private let model: any ExitGuardedModel
     private let finishTermination: (Bool) -> Void
     private let finishClose: (Bool) -> Void
 
-    init(model: TimerLabModel, finishTermination: @escaping (Bool) -> Void, finishClose: @escaping (Bool) -> Void) {
+    init(model: any ExitGuardedModel, finishTermination: @escaping (Bool) -> Void, finishClose: @escaping (Bool) -> Void) {
         self.model = model
         self.finishTermination = finishTermination
         self.finishClose = finishClose
@@ -26,21 +34,21 @@ final class TimerLabExitGuard {
     }
 }
 
-/// Stands in for the window's and the app's delegates while the Lab is open, asks the Lab first, and
+/// Stands in for the window's and the app's delegates while the screen is open, asks its model first, and
 /// hands every other message to the delegate it replaced.
 private final class ExitDelegateProxy: NSObject, NSWindowDelegate, NSApplicationDelegate {
-    let exit: TimerLabExitGuard
+    let exit: ExitGuard
     weak var window: NSWindow?
     private(set) weak var originalWindowDelegate: (any NSWindowDelegate)?
     private(set) weak var originalAppDelegate: (any NSApplicationDelegate)?
 
     @MainActor
-    init(model: TimerLabModel, window: NSWindow) {
+    init(model: any ExitGuardedModel, window: NSWindow) {
         self.window = window
         originalWindowDelegate = window.delegate
         originalAppDelegate = NSApp.delegate
         var proxy: ExitDelegateProxy?
-        exit = TimerLabExitGuard(
+        exit = ExitGuard(
             model: model,
             finishTermination: { NSApp.reply(toApplicationShouldTerminate: $0) },
             finishClose: { if $0 { proxy?.window?.close() } })
@@ -87,8 +95,8 @@ private final class ExitDelegateProxy: NSObject, NSWindowDelegate, NSApplication
     }
 }
 
-struct TimerLabExitGuardInstaller: NSViewRepresentable {
-    let model: TimerLabModel
+struct ExitGuardInstaller: NSViewRepresentable {
+    let model: any ExitGuardedModel
 
     final class Coordinator {
         fileprivate var proxy: ExitDelegateProxy?

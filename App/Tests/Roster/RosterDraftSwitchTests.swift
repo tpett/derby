@@ -184,12 +184,12 @@ final class RosterDraftSwitchTests: XCTestCase {
             let m = RosterModel(engine: f.engine)
             m.draft.racerName = "Pat"
             var answers: [Bool] = []
-            m.requestLeave { answers.append($0) }
+            m.requestExit { answers.append($0) }
             XCTAssertEqual(m.pendingChange, .leave)
             XCTAssertEqual(answers, [])
             m.cancelPendingChange()
             XCTAssertEqual(answers, [false])
-            m.requestLeave { answers.append($0) }
+            m.requestExit { answers.append($0) }
             m.discardAndContinue()
             XCTAssertEqual(answers, [false, true])
         }
@@ -199,7 +199,7 @@ final class RosterDraftSwitchTests: XCTestCase {
         try await withSettingsFixture { f in
             let m = RosterModel(engine: f.engine)
             var answers: [Bool] = []
-            m.requestLeave { answers.append($0) }
+            m.requestExit { answers.append($0) }
             XCTAssertEqual(answers, [true])
         }
     }
@@ -210,7 +210,7 @@ final class RosterDraftSwitchTests: XCTestCase {
             m.draft.carNumber = "4"
             m.draft.racerName = "Pat"
             var answers: [Bool] = []
-            m.requestLeave { answers.append($0) }
+            m.requestExit { answers.append($0) }
             await m.saveAndContinue()
             XCTAssertEqual(answers, [true])
             XCTAssertEqual(roster(f, 4)?.racerName, "Pat")
@@ -223,7 +223,7 @@ final class RosterDraftSwitchTests: XCTestCase {
             let m = RosterModel(engine: f.engine)
             m.draft.racerName = "Pat"
             var answers: [Bool] = []
-            m.requestLeave { answers.append($0) }
+            m.requestExit { answers.append($0) }
             m.edit(other)
             XCTAssertEqual(answers, [false])
             XCTAssertEqual(m.pendingChange, .edit(other, focus: nil))
@@ -242,5 +242,26 @@ final class RosterDraftSwitchTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .schedule)
         navigation.selection = .judging
         XCTAssertEqual(navigation.selection, .judging)
+    }
+
+    func testQuittingOrClosingTheWindowWithAnUnsavedRacerAsksFirst() async throws {
+        try await withSettingsFixture { f in
+            let m = RosterModel(engine: f.engine)
+            var quit: [Bool] = []
+            var closed: [Bool] = []
+            let exit = ExitGuard(
+                model: m, finishTermination: { quit.append($0) }, finishClose: { closed.append($0) })
+            XCTAssertEqual(exit.shouldTerminate(), .terminateNow)
+            XCTAssertTrue(exit.shouldClose())
+            m.draft.racerName = "Pat"
+            XCTAssertEqual(exit.shouldTerminate(), .terminateLater)
+            XCTAssertEqual(m.pendingChange, .leave)
+            m.cancelPendingChange()
+            XCTAssertFalse(exit.shouldClose())
+            await m.saveAndContinue()
+            XCTAssertEqual(quit, [false])
+            XCTAssertEqual(closed, [true])
+            XCTAssertEqual(f.engine.snapshot.roster.map(\.racerName), ["Pat"])
+        }
     }
 }

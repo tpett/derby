@@ -6,7 +6,7 @@ import XCTest
 @testable import DerbyApp
 
 @MainActor
-final class TimerLabExitGuardTests: XCTestCase {
+final class ExitGuardTests: XCTestCase {
     private final class Outcomes {
         var termination: [Bool] = []
         var close: [Bool] = []
@@ -17,8 +17,8 @@ final class TimerLabExitGuardTests: XCTestCase {
             hub: makeHub(f), store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")))
     }
 
-    private func guardFor(_ lab: TimerLabModel, _ out: Outcomes) -> TimerLabExitGuard {
-        TimerLabExitGuard(
+    private func guardFor(_ lab: TimerLabModel, _ out: Outcomes) -> ExitGuard {
+        ExitGuard(
             model: lab, finishTermination: { out.termination.append($0) }, finishClose: { out.close.append($0) })
     }
 

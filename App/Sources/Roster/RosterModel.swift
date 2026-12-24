@@ -5,7 +5,7 @@ import Observation
 
 @MainActor
 @Observable
-final class RosterModel {
+final class RosterModel: ExitGuardedModel {
     struct Message: Equatable {
         var text: String
         var isError: Bool
@@ -150,7 +150,7 @@ final class RosterModel {
         request(.edit(match.id, focus: nil), dirty: typed != cleanDraft)
     }
 
-    func requestLeave(_ completion: @escaping (Bool) -> Void) {
+    func requestExit(_ completion: @escaping (Bool) -> Void) {
         finishLeave(false)
         guard isDirty else { return completion(true) }
         leaveCompletion = completion
