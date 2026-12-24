@@ -31,7 +31,10 @@ let package = Package(
         ),
         .target(
             name: "DerbyEngine",
-            dependencies: ["DerbyCore", "DerbyStore", "DerbyTimer"]
+            dependencies: [
+                "DerbyCore", "DerbyStore", "DerbyTimer",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
         ),
         .executableTarget(
             name: "DerbyAuditWriter",
