@@ -84,7 +84,7 @@ struct TimerScreen: View {
     }
 
     private func openLab() {
-        lab = TimerLabModel(hub: model.hub, store: TimerProfileStore(directory: TimerProfileLocation.directory))
+        lab = model.makeLab(store: TimerProfileStore(directory: TimerProfileLocation.directory))
     }
 
     private var header: some View {
@@ -116,12 +116,15 @@ private struct TimerConnectionCard: View {
             HStack(spacing: 8) {
                 choiceButton("Manual entry", .manual, disabled: nil)
                 choiceButton("Simulator", .simulator, disabled: nil)
-                choiceButton("Track timer (USB)", nil, disabled: model.serialUnavailableReason)
+                choiceButton("Track timer (USB)", .usb, disabled: model.serialUnavailableReason)
             }
             if let reason = model.switchDisabledReason {
                 Text(reason).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             }
-            Text(portsText).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            portRow
+            if let detail = model.connectionDetail {
+                Text(detail).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            }
             HStack(spacing: 12) {
                 Button("Test connection") { Task { await model.testConnection() } }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
@@ -145,16 +148,49 @@ private struct TimerConnectionCard: View {
         }
     }
 
-    private var portsText: String {
-        model.detectedPorts.isEmpty
-            ? "No serial ports found."
-            : "Serial ports found: " + model.detectedPorts.joined(separator: ", ")
+    private var portLocked: String? {
+        model.choice == .usb ? "Disconnect the timer before choosing another port." : nil
     }
 
-    private func choiceButton(_ title: String, _ choice: TimerChoice?, disabled: String?) -> some View {
-        let selected = choice != nil && model.choice == choice
+    private var portRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                RosterFieldLabel(label: "Serial port") {
+                    TargetPicker(
+                        title: "Serial port",
+                        selection: Binding(
+                            get: { model.selectedPort ?? "" }, set: { model.selectPort($0) }),
+                        options: portOptions
+                    )
+                    .disabled(portLocked != nil || model.detectedPorts.isEmpty)
+                    .help(portLocked ?? "The USB serial port the track timer is plugged into")
+                }
+                Button("Refresh ports") { model.refreshPorts() }
+                    .buttonStyle(RosterButtonStyle())
+                    .help("Look for newly plugged-in serial ports")
+            }
+            TargetToggle(
+                "Show Bluetooth and system ports",
+                isOn: Binding(get: { model.showSystemPorts }, set: { model.setShowSystemPorts($0) })
+            )
+            .help("Bluetooth and debug ports are hidden because no track timer uses them")
+            if model.detectedPorts.isEmpty {
+                Text("No USB serial ports found.").font(Theme.font(size: 14))
+                    .foregroundStyle(Theme.color(.inkMuted))
+            }
+        }
+    }
+
+    private var portOptions: [TargetOption<String>] {
+        var names = model.detectedPorts
+        if let chosen = model.selectedPort, !names.contains(chosen) { names.insert(chosen, at: 0) }
+        return names.map { TargetOption($0, ($0 as NSString).lastPathComponent) }
+    }
+
+    private func choiceButton(_ title: String, _ choice: TimerChoice, disabled: String?) -> some View {
+        let selected = model.choice == choice
         return Button(title) {
-            if let choice { Task { await model.select(choice) } }
+            Task { await model.select(choice) }
         }
         .buttonStyle(RosterButtonStyle(kind: selected ? .primary : .secondary))
         .disabled(disabled != nil || (!selected && model.switchDisabledReason != nil))

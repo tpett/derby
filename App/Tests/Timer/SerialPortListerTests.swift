@@ -15,16 +15,33 @@ final class SerialPortListerTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    func testOnlyCalloutDevicesAreListedInNameOrder() throws {
-        for name in ["tty.usbserial-1", "cu.usbserial-2", "cu.Bluetooth-Incoming-Port", "null"] {
+    private func makePorts() {
+        for name in [
+            "tty.usbserial-1", "cu.usbserial-2", "cu.Bluetooth-Incoming-Port", "cu.debug-console", "cu.usbmodem-1",
+            "null",
+        ] {
             FileManager.default.createFile(atPath: root.appending(path: name).path, contents: nil)
         }
+    }
+
+    func testOnlyUSBCalloutDevicesAreListedInNameOrder() {
+        makePorts()
         XCTAssertEqual(
-            DeviceDirectoryPorts(directory: root).portNames(),
-            [root.appending(path: "cu.Bluetooth-Incoming-Port").path, root.appending(path: "cu.usbserial-2").path])
+            DeviceDirectoryPorts(directory: root).portNames(includeSystem: false),
+            [root.appending(path: "cu.usbmodem-1").path, root.appending(path: "cu.usbserial-2").path])
+    }
+
+    func testTheOverrideAlsoListsBluetoothAndDebugPorts() {
+        makePorts()
+        XCTAssertEqual(
+            DeviceDirectoryPorts(directory: root).portNames(includeSystem: true),
+            ["cu.Bluetooth-Incoming-Port", "cu.debug-console", "cu.usbmodem-1", "cu.usbserial-2"].map {
+                root.appending(path: $0).path
+            })
     }
 
     func testAMissingDirectoryListsNothing() {
-        XCTAssertEqual(DeviceDirectoryPorts(directory: root.appending(path: "absent")).portNames(), [])
+        XCTAssertEqual(
+            DeviceDirectoryPorts(directory: root.appending(path: "absent")).portNames(includeSystem: true), [])
     }
 }

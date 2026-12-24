@@ -8,14 +8,14 @@ private final class CaptureLink: SerialLink, @unchecked Sendable {
     let events: AsyncStream<SerialLinkEvent>
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let lock = NSLock()
-    private var _opens: [Int] = []
+    private var _opens: [SerialSettings] = []
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
-    var opens: [Int] { lock.withLock { _opens } }
+    var opens: [SerialSettings] { lock.withLock { _opens } }
     func inject(_ text: String) { continuation.yield(.received(Data(text.utf8))) }
-    func open(baudRate: Int) {
-        lock.withLock { _opens.append(baudRate) }
+    func open(settings: SerialSettings) {
+        lock.withLock { _opens.append(settings) }
         continuation.yield(.opened)
     }
     func close() { continuation.yield(.closed) }
@@ -30,8 +30,10 @@ final class TimerLabModelTests: XCTestCase {
     ) -> TimerLabModel {
         let source: (@MainActor () -> (any SerialLink)?)?
         if let link { source = { link } } else { source = nil }
+        let hub = makeHub(f)
+        hub.selectSerialPort("/dev/cu.usbserial-1")
         return TimerLabModel(
-            hub: makeHub(f), store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
+            hub: hub, store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
             makeCaptureLink: source, readRecording: reader)
     }
 
@@ -236,7 +238,7 @@ final class TimerLabModelTests: XCTestCase {
         }
     }
 
-    func testLiveCaptureCollectsBytesAtTheDraftsBaudAndFeedsTheTest() async throws {
+    func testLiveCaptureCollectsBytesWithTheDraftsSerialSettingsAndFeedsTheTest() async throws {
         try await withSettingsFixture { f in
             let link = CaptureLink()
             let lab = makeLab(f, link: link)
@@ -244,7 +246,7 @@ final class TimerLabModelTests: XCTestCase {
             await lab.settle()
             XCTAssertNil(lab.captureDisabledReason)
             await lab.startCapture()
-            XCTAssertEqual(link.opens, [9600])
+            XCTAssertEqual(link.opens, [BuiltInTimerProfiles.dtx000.serial])
             link.inject("1 3.100 2 3.200\r\n")
             for _ in 0..<500 where lab.capturedBytes.isEmpty {
                 await lab.refreshCapture()
@@ -257,12 +259,12 @@ final class TimerLabModelTests: XCTestCase {
         }
     }
 
-    func testWithoutADriverCaptureSaysWhyAndPastingStillWorks() async throws {
+    func testWithoutALiveSourceCaptureSaysWhyAndPastingStillWorks() async throws {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             XCTAssertEqual(
                 lab.captureDisabledReason,
-                "No driver for a USB track timer yet. Paste bytes or open a saved log instead.")
+                "Live capture is not available here. Paste bytes or open a saved log instead.")
         }
     }
 

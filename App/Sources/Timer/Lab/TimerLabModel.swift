@@ -154,7 +154,10 @@ final class TimerLabModel: ExitGuardedModel {
 
     var captureDisabledReason: String? {
         guard makeCaptureLink != nil else {
-            return "No driver for a USB track timer yet. Paste bytes or open a saved log instead."
+            return "Live capture is not available here. Paste bytes or open a saved log instead."
+        }
+        if hub.serialPort == nil {
+            return "Choose a serial port under Timer Connection first, or paste bytes instead."
         }
         if hub.engine.timerState.connection != .detached {
             return "The timer is connected. Choose Manual entry under Timer Connection first."
@@ -500,7 +503,7 @@ final class TimerLabModel: ExitGuardedModel {
         clearMessages()
         let session = RawCapture(link: link)
         capture = session
-        await session.start(baudRate: draft.serial.baudRate)
+        await session.start(settings: draft.serial)
         await refreshCapture()
     }
 

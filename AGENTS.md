@@ -9,7 +9,7 @@ Derby is a native macOS SwiftUI app for running a Trail Life USA Worthy Derby (p
 
 ## Modules and rules
 
-- Targets: `DerbyCore` (pure Swift), `DerbyStore` (GRDB), `DerbyTimer` (ORSSerialPort), `DerbyEngine` (depends on the other three).
+- Targets: `DerbyCore` (pure Swift), `DerbyStore` (GRDB), `DerbyTimer` (POSIX serial, no dependency), `DerbyEngine` (depends on the other three).
 - Logic goes in `DerbyCore` as pure value types. No SwiftUI, AppKit, Cocoa or GRDB there; no SwiftUI or AppKit in the other targets.
 - Times are integer µs and weights are integer hundredths of an ounce. No floating point on either path.
 - Standings are computed, never stored.

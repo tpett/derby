@@ -14,7 +14,7 @@ private final class ScriptedLink: SerialLink, @unchecked Sendable {
 
     var sent: [String] { lock.withLock { _sent.map { String(decoding: $0, as: UTF8.self) } } }
     func inject(_ text: String) { continuation.yield(.received(Data(text.utf8))) }
-    func open(baudRate: Int) { continuation.yield(.opened) }
+    func open(settings: SerialSettings) { continuation.yield(.opened) }
     func close() { continuation.yield(.closed) }
     func send(_ data: Data) -> Bool {
         lock.withLock { _sent.append(data) }

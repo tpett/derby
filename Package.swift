@@ -12,7 +12,6 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1"),
-        .package(url: "https://github.com/armadsen/ORSSerialPort.git", from: "2.1.0"),
     ],
     targets: [
         .target(name: "DerbyCore"),
@@ -23,12 +22,7 @@ let package = Package(
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]
         ),
-        .target(
-            name: "DerbyTimer",
-            dependencies: [
-                .product(name: "ORSSerial", package: "ORSSerialPort")
-            ]
-        ),
+        .target(name: "DerbyTimer"),
         .target(
             name: "DerbyEngine",
             dependencies: ["DerbyCore", "DerbyStore", "DerbyTimer"]

@@ -21,7 +21,7 @@ Use Swift packages so the logic builds and tests without the app.
 |---|---|---|
 | `DerbyCore` | Scheduling, scoring, ranking, ties, awards, heat state machine. Pure functions and value types. | Nothing |
 | `DerbyStore` | GRDB records, migrations, audit writes, backups, import and export | `DerbyCore`, GRDB |
-| `DerbyTimer` | `TimerAdapter`, simulator, serial driver, timer profiles and their parser | ORSSerialPort |
+| `DerbyTimer` | `TimerAdapter`, simulator, serial driver, timer profiles and their parser | none: POSIX termios and `/dev/cu.*` |
 | `DerbyEngine` | `RaceEngine`: command validation, transactions, published state and read-only snapshots. No views. | `DerbyCore`, `DerbyStore`, `DerbyTimer` |
 | `DerbyApp` | Views, windows, camera, printing | All of the above |
 

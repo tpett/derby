@@ -1,7 +1,8 @@
 import DerbyEngine
+import DerbyTimer
 
 enum TimerChoice: Equatable, Sendable {
-    case manual, simulator
+    case manual, simulator, usb
 }
 
 enum TimerSwitchError: Error, Equatable {
@@ -10,5 +11,8 @@ enum TimerSwitchError: Error, Equatable {
     case noTimerChosen
     case unavailable
     case noSimulator
+    case noPort
+    case noProfile
+    case serial(SerialAdapterError)
     case engine(EngineError)
 }
