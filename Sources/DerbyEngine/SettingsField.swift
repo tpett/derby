@@ -64,8 +64,8 @@ extension Settings {
         if !(1...3).contains(awardsPerLevel) { return .awardsPerLevel }
         if !(1...3).contains(finalistsPerLevel) { return .finalistsPerLevel }
         if let top = standingsTopN, top < 1 { return .standingsTopN }
-        if resultSeconds < 1 { return .resultSeconds }
-        if standingsSeconds < 1 { return .standingsSeconds }
+        if !Settings.sceneSecondsRange.contains(resultSeconds) { return .resultSeconds }
+        if !Settings.sceneSecondsRange.contains(standingsSeconds) { return .standingsSeconds }
         return nil
     }
 }
