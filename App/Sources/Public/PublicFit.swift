@@ -37,14 +37,26 @@ enum LogoPlacement {
     }
 }
 
+enum NameSize {
+    static let nowRacing = 84
+    static let heatResult = 84
+    static let podium = 84
+    static let podiumWinner = 108
+    static let designAwards = 84
+    static let upNext = 64
+    static let standings = 56
+
+    static let all = [nowRacing, heatResult, podium, podiumWinner, designAwards, upNext, standings]
+}
+
 enum PublicFit {
     static let minimumNameSize = 56
     static let minimumLabelSize = 24
 
     static func name(baseSize: Int, naturalWidth: Int, boxWidth: Int) -> TextFit {
-        let base = max(minimumNameSize, baseSize)
-        let floor = max(minimumNameSize, IntMath.ceilMulDiv(base, 70, 100))
-        return fit(baseSize: base, floor: floor, naturalWidth: naturalWidth, boxWidth: boxWidth)
+        precondition(baseSize >= minimumNameSize, "Racer name base size must be at least 56 px")
+        let floor = max(minimumNameSize, IntMath.ceilMulDiv(baseSize, 70, 100))
+        return fit(baseSize: baseSize, floor: floor, naturalWidth: naturalWidth, boxWidth: boxWidth)
     }
 
     static func headerTitle(baseSize: Int, naturalWidth: Int, boxWidth: Int) -> TextFit {
