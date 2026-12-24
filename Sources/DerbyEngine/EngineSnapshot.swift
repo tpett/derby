@@ -51,7 +51,7 @@ public struct EngineSnapshot: Sendable, Equatable {
             event: EventSnapshot(
                 title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
                 troopLine: state.event.troopLine,
-                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) },
+                logoURL: state.event.logoFile.flatMap { store.brandingAssetURL($0) },
                 welcomeTimes: WelcomeTimes(
                     checkin: state.event.welcomeCheckin, racing: state.event.welcomeRacing,
                     awards: state.event.welcomeAwards)),
@@ -95,15 +95,5 @@ extension Entry {
             inspection: record.inspection, overrideReady: record.overrideReady,
             withdrawnAt: record.withdrawnAt?.date, removedAt: record.removedAt?.date,
             removedReason: record.removedReason)
-    }
-}
-
-extension EventStore {
-    func brandingURL(forStoredPath path: String) -> URL? {
-        guard !path.hasPrefix("/") else { return nil }
-        let root = brandingFolder.resolvingSymlinksInPath().path
-        let resolved = folder.appendingPathComponent(path).resolvingSymlinksInPath()
-        guard resolved.path.hasPrefix(root + "/") else { return nil }
-        return folder.appendingPathComponent(path)
     }
 }

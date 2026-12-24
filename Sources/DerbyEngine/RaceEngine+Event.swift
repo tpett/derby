@@ -155,7 +155,7 @@ extension RaceEngine {
 
     private func discardLogoFile(_ stored: String?) -> [LogoCleanupIssue] {
         guard let stored else { return [] }
-        guard let url = store.brandingURL(forStoredPath: stored) else {
+        guard let url = store.brandingAssetURL(stored) else {
             return [LogoCleanupIssue(path: stored, reason: .outsideBranding)]
         }
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
