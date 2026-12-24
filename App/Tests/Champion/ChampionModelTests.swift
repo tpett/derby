@@ -185,6 +185,21 @@ final class ChampionModelTests: XCTestCase {
         }
     }
 
+    func testAnEarlierVoidedRaceIsNotCountedAgainInTheRebuildWarning() async throws {
+        try await withSettingsFixture { f in
+            try self.settled(f)
+            let m = ChampionModel(engine: f.engine)
+            m.requestBuild()
+            try f.raceChampionHeats()
+            m.requestBuild()
+            m.confirm()
+            m.requestBuild()
+            XCTAssertEqual(
+                m.confirmation?.rebuildWarning,
+                "Building again deletes the 4 champion heats that have not run.")
+        }
+    }
+
     func testAChampionHeatInProgressBlocksTheButtonWithTheEngineReason() async throws {
         try await withSettingsFixture { f in
             try self.settled(f)

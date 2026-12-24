@@ -22,17 +22,12 @@ final class ChampionConfirmationTests: XCTestCase {
             finalists: finalists, unsettled: unsettled, levelsWithoutFinalists: without.map(LevelID.init))
     }
 
-    private func heat(_ id: Int, _ status: HeatStatus) -> ScheduledHeat {
-        ScheduledHeat(
-            id: id, stage: .champion, groupKey: "champion", sequence: id, kind: .scheduled,
-            counts: true, status: status, lanes: [nil, nil, nil, nil])
-    }
-
     private func make(
-        _ selection: FinalistSelection, heats: [ScheduledHeat] = [], lanes: Int = 4
+        _ selection: FinalistSelection, deleting: Int = 0, voiding: Int = 0, lanes: Int = 4
     ) -> ChampionConfirmation {
         ChampionConfirmation.make(
-            selection: selection, levels: levels, laneCount: lanes, championHeats: heats)
+            selection: selection, levels: levels, laneCount: lanes, deleting: deleting,
+            voiding: voiding)
     }
 
     func testUnsettledLevelsAreListedWithEveryReasonInPlainWords() {
@@ -87,7 +82,7 @@ final class ChampionConfirmationTests: XCTestCase {
 
     func testRebuildOverUnracedHeatsSaysTheyAreDeleted() {
         let result = make(
-            selection([finalist(1, level: 1)]), heats: (1...4).map { heat($0, .queued) })
+            selection([finalist(1, level: 1)]), deleting: 4)
         XCTAssertEqual(
             result.rebuildWarning, "Building again deletes the 4 champion heats that have not run.")
         XCTAssertEqual(result.title, "Build the champion race again?")
@@ -96,7 +91,7 @@ final class ChampionConfirmationTests: XCTestCase {
 
     func testRebuildOverRacedHeatsSaysTheyAreVoidedAndRunsKept() {
         let result = make(
-            selection([finalist(1, level: 1)]), heats: (1...4).map { heat($0, .done) })
+            selection([finalist(1, level: 1)]), voiding: 4)
         XCTAssertEqual(
             result.rebuildWarning,
             "Building again voids the 4 champion heats already raced. Their runs are kept but leave the champion standings."
@@ -105,18 +100,21 @@ final class ChampionConfirmationTests: XCTestCase {
 
     func testRebuildOverAMixSaysBoth() {
         let result = make(
-            selection([finalist(1, level: 1)]),
-            heats: [heat(1, .done), heat(2, .queued), heat(3, .queued)])
+            selection([finalist(1, level: 1)]), deleting: 2, voiding: 1)
         XCTAssertEqual(
             result.rebuildWarning,
             "Building again deletes 2 champion heats that have not run and voids 1 already raced. Raced runs are kept but leave the champion standings."
         )
     }
 
-    func testVoidedChampionHeatsDoNotCountAsARace() {
-        let result = make(
-            selection([finalist(1, level: 1)]), heats: (1...4).map { heat($0, .voided) })
-        XCTAssertNil(result.rebuildWarning)
+    func testNothingToReplaceMeansNoRebuildWarning() {
+        XCTAssertNil(make(selection([finalist(1, level: 1)])).rebuildWarning)
+    }
+
+    func testOneHeatToDeleteIsSingular() {
+        XCTAssertEqual(
+            make(selection([finalist(1, level: 1)]), deleting: 1).rebuildWarning,
+            "Building again deletes the 1 champion heat that has not run.")
     }
 
     func testBannerListsWhoChangedByCarNumber() {
