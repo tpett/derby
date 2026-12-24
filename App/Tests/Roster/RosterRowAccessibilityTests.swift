@@ -111,4 +111,22 @@ final class RosterRowAccessibilityTests: XCTestCase {
             XCTAssertEqual(model.draft.weight, "4.50")
         }
     }
+
+    func testTheRowButtonSpeaksTheWeightWithItsUnits() async throws {
+        try await withSettingsFixture { f in
+            let weighed = try f.engine.addEntry(details("Ann"), carNumber: 1)
+            _ = try f.engine.addEntry(details("Bo"), carNumber: 2)
+            try f.engine.saveCheckIn(
+                weighed,
+                CheckInSave(
+                    details: details("Ann"), carNumber: 1, weight: Weight(hundredths: 475),
+                    inspection: .none, moveToOpen: false))
+            let (host, window) = await hosted(RosterModel(engine: f.engine))
+            defer { window.orderOut(nil) }
+            let ann = try XCTUnwrap(button(host, labelled: "Open Ann for editing"))
+            let bo = try XCTUnwrap(button(host, labelled: "Open Bo for editing"))
+            XCTAssertTrue((attribute(ann, "accessibilityValue") as? String ?? "").contains("4.75 oz"))
+            XCTAssertTrue((attribute(bo, "accessibilityValue") as? String ?? "").contains("Not weighed"))
+        }
+    }
 }

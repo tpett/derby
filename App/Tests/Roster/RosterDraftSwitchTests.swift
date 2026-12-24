@@ -102,7 +102,7 @@ final class RosterDraftSwitchTests: XCTestCase {
             m.edit(first)
             m.draft.weight = "4.50"
             m.edit(second)
-            await m.saveAndContinue()
+            await m.saveAndContinue()?.value
             XCTAssertNil(m.pendingChange)
             XCTAssertEqual(roster(f, 1)?.weight, Weight(hundredths: 450))
             XCTAssertEqual(m.draft.entryID, second)
@@ -118,7 +118,7 @@ final class RosterDraftSwitchTests: XCTestCase {
             m.draft.racerName = "Pat"
             m.edit(other)
             XCTAssertNotNil(m.pendingChange)
-            await m.saveAndContinue()
+            await m.saveAndContinue()?.value
             XCTAssertEqual(m.draft.racerName, "Pat")
             XCTAssertNil(m.draft.entryID)
             XCTAssertNil(m.pendingChange)
@@ -211,7 +211,7 @@ final class RosterDraftSwitchTests: XCTestCase {
             m.draft.racerName = "Pat"
             var answers: [Bool] = []
             m.requestExit { answers.append($0) }
-            await m.saveAndContinue()
+            await m.saveAndContinue()?.value
             XCTAssertEqual(answers, [true])
             XCTAssertEqual(roster(f, 4)?.racerName, "Pat")
         }
@@ -247,24 +247,102 @@ final class RosterDraftSwitchTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .judging)
     }
 
-    func testQuittingOrClosingTheWindowWithAnUnsavedRacerAsksFirst() async throws {
+    private func suspendedPhotoModel(_ f: SettingsFixture, started: RosterGate, release: RosterGate) -> RosterModel {
+        RosterModel(
+            engine: f.engine,
+            setPhoto: { id, url in
+                await started.open()
+                await release.wait()
+                try await f.engine.setPhoto(id, from: url)
+            })
+    }
+
+    func testSaveClaimsTheDecisionBeforeAnyAwaitSoAnAlertDismissalCannotCancelIt() async throws {
+        try await withSettingsFixture { f in
+            let other = try f.engine.addEntry(details("Bo"), carNumber: 9)
+            let m = RosterModel(engine: f.engine)
+            m.draft.carNumber = "4"
+            m.draft.racerName = "Pat"
+            m.edit(other)
+            let task = m.saveAndContinue()
+            XCTAssertNil(m.pendingChange)
+            m.cancelPendingChange()
+            await task?.value
+            XCTAssertEqual(roster(f, 4)?.racerName, "Pat")
+            XCTAssertEqual(m.draft.entryID, other)
+        }
+    }
+
+    func testRepeatedTriggersDuringASuspendedPhotoSaveWriteOnceAndSwitchOnce() async throws {
+        try await withSettingsFixture { f in
+            let other = try f.engine.addEntry(details("Bo"), carNumber: 9)
+            let capture = try f.writeFile("capture.png", try f.pngData(width: 40, height: 30))
+            let started = RosterGate()
+            let release = RosterGate()
+            let m = suspendedPhotoModel(f, started: started, release: release)
+            m.draft.carNumber = "4"
+            m.draft.racerName = "Pat"
+            await m.attachCapture(from: capture)
+            m.edit(other)
+            let task = m.saveAndContinue()
+            await started.wait()
+            XCTAssertNil(m.saveAndContinue())
+            m.discardAndContinue()
+            m.cancelPendingChange()
+            m.edit(other)
+            m.newRacer()
+            XCTAssertNotNil(m.busyReason)
+            XCTAssertEqual(m.draft.entryID, f.engine.snapshot.roster.first { $0.carNumber == 4 }?.id)
+            await release.open()
+            await task?.value
+            XCTAssertEqual(f.engine.snapshot.roster.filter { $0.carNumber == 4 }.count, 1)
+            XCTAssertEqual(m.draft.entryID, other)
+            XCTAssertNil(m.pendingChange)
+        }
+    }
+
+    func testDismissingTheAlertWhileALeaveSaveIsSuspendedStillAnswersTheLeaveOnce() async throws {
+        try await withSettingsFixture { f in
+            let capture = try f.writeFile("capture.png", try f.pngData(width: 40, height: 30))
+            let started = RosterGate()
+            let release = RosterGate()
+            let m = suspendedPhotoModel(f, started: started, release: release)
+            m.draft.carNumber = "4"
+            m.draft.racerName = "Pat"
+            await m.attachCapture(from: capture)
+            var answers: [Bool] = []
+            m.requestExit { answers.append($0) }
+            let task = m.saveAndContinue()
+            await started.wait()
+            m.cancelPendingChange()
+            XCTAssertEqual(answers, [])
+            await release.open()
+            await task?.value
+            XCTAssertEqual(answers, [true])
+        }
+    }
+
+    func testDiscardingALeaveLeavesACleanDraftForTheSessionGate() async throws {
         try await withSettingsFixture { f in
             let m = RosterModel(engine: f.engine)
-            var quit: [Bool] = []
-            var closed: [Bool] = []
-            let exit = ExitGuard(
-                model: m, finishTermination: { quit.append($0) }, finishClose: { closed.append($0) })
-            XCTAssertEqual(exit.shouldTerminate(), .terminateNow)
-            XCTAssertTrue(exit.shouldClose())
             m.draft.racerName = "Pat"
-            XCTAssertEqual(exit.shouldTerminate(), .terminateLater)
-            XCTAssertEqual(m.pendingChange, .leave)
-            m.cancelPendingChange()
-            XCTAssertFalse(exit.shouldClose())
-            await m.saveAndContinue()
-            XCTAssertEqual(quit, [false])
-            XCTAssertEqual(closed, [true])
-            XCTAssertEqual(f.engine.snapshot.roster.map(\.racerName), ["Pat"])
+            m.requestExit { _ in }
+            m.discardAndContinue()
+            XCTAssertFalse(m.isDirty)
+        }
+    }
+
+    func testAnAbandonedModelWithAPendingDecisionIsReleased() async throws {
+        try await withSettingsFixture { f in
+            weak var weakModel: RosterModel?
+            var answers: [Bool] = []
+            autoreleasepool {
+                let m = RosterModel(engine: f.engine)
+                weakModel = m
+                m.draft.racerName = "Pat"
+                m.requestExit { answers.append($0) }
+            }
+            XCTAssertNil(weakModel)
         }
     }
 }
