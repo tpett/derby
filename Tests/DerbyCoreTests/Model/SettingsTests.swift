@@ -13,6 +13,8 @@ import Testing
         #expect(s.finalistsPerLevel == 1)
         #expect(s.openClassEnabled)
         #expect(s.championEnabled)
+        #expect(s.resultSeconds == 20)
+        #expect(s.standingsSeconds == 15)
         #expect(!s.stageAndArm)
         #expect(s.standingsTopN == nil)
     }
