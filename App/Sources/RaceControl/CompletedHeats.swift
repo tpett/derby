@@ -32,7 +32,7 @@ struct CompletedHeatRow: Identifiable, Equatable {
     var canSwap: Bool { status == .done }
     var canRestore: Bool { status == .voided }
 
-    func tooltip(expanded: Bool) -> String { expanded ? "Hide the lanes" : summary }
+    func tooltip(expanded: Bool) -> String { expanded ? "\(title). Hide the lanes" : "\(title). \(summary)" }
 
     var summary: String {
         cells.map { cell in
