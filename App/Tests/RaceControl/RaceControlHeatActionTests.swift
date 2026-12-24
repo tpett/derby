@@ -185,4 +185,27 @@ final class RaceControlHeatActionTests: XCTestCase {
             XCTAssertEqual(m.current?.status, .armed)
         }
     }
+
+    func testAResultFromTheTimerAppearsInTheLanesWithoutAnyReload() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let stub = try await f.attachTimer()
+            await m.stageNext()
+            await m.arm()
+            await stub.emit(.gateOpened)
+            await stub.emit(
+                .result(
+                    [
+                        DerbyTimer.LaneResult(lane: 1, time: 3_300_000, place: nil),
+                        DerbyTimer.LaneResult(lane: 2, time: 3_100_000, place: nil),
+                        DerbyTimer.LaneResult(lane: 3, time: nil, place: nil),
+                        DerbyTimer.LaneResult(lane: 4, time: 3_200_000, place: nil),
+                    ]))
+            await waitUntil { m.hasPendingResult }
+            XCTAssertEqual(m.lanes.map(\.time), ["3.300", "3.100", "", "3.200"])
+            XCTAssertEqual(m.lanes.map(\.place), [3, 1, nil, 2])
+            XCTAssertEqual(m.banner.kind, .review)
+            XCTAssertNotNil(m.acceptBlocker)
+        }
+    }
 }

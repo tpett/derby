@@ -1,4 +1,5 @@
 import DerbyCore
+import DerbyEngine
 import XCTest
 
 @testable import DerbyApp

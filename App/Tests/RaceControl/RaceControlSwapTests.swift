@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class RaceControlSwapTests: XCTestCase {
-    func testPickingTwoLanesAndConfirmingSwapsAStagedLineup() async throws {
+    func testSwappingAStagedLineupBreaksTheLaneRotationSoItAsksBeforeApplying() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()
             await m.stageNext()
@@ -18,9 +18,28 @@ final class RaceControlSwapTests: XCTestCase {
             m.toggleSwapLane(3)
             XCTAssertNil(m.swapBlocker)
             m.confirmSwap()
+            XCTAssertFalse(m.swapWarningLines.isEmpty)
+            XCTAssertEqual(f.heat(id)?.lanes, before)
+            m.confirmSwapWarnings()
             XCTAssertNil(m.swapHeat)
             XCTAssertEqual(f.heat(id)?.lanes, [before[2], before[1], before[0], before[3]])
             XCTAssertEqual(m.message?.isError, false)
+        }
+    }
+
+    func testDecliningTheWarningsLeavesTheLineupAlone() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await m.stageNext()
+            let id = try XCTUnwrap(m.current).id
+            let before = try XCTUnwrap(f.heat(id)).lanes
+            m.beginSwap(heat: id)
+            m.toggleSwapLane(1)
+            m.toggleSwapLane(3)
+            m.confirmSwap()
+            m.declineSwapWarnings()
+            XCTAssertTrue(m.swapWarningLines.isEmpty)
+            XCTAssertEqual(f.heat(id)?.lanes, before)
         }
     }
 
