@@ -31,7 +31,6 @@ extension AcceptanceEvent {
         heats.filter { $0.status == .queued }.min { ($0.sequence, $0.id) < ($1.sequence, $1.id) }
     }
 
-    /// Cars that can race: withdrawn and removed cars keep their lane but have no time.
     func present(_ heat: ScheduledHeat) -> [PresentCar] {
         let active = Set(
             engine.snapshot.roster.filter { !$0.isWithdrawn && !$0.isRemoved }.map(\.id))
@@ -48,25 +47,27 @@ extension AcceptanceEvent {
     }
 
     func typedResults(
-        for id: Int, outcomes: [Int: LaneOutcome] = [:], equal: Bool = false
+        for id: Int, outcomes: [Int: LaneOutcome] = [:], equal: Bool = false,
+        micros: ((PresentCar) -> Int)? = nil
     ) throws -> [TypedLaneResult] {
         try present(heat(id)).map { car in
             let outcome = outcomes[car.lane] ?? .finished
-            let time = outcome == .finished ? seconds(equal ? 3_000_000 : timeFor(heat: id, car)) : ""
+            let time = outcome == .finished ? seconds(equal ? 3_000_000 : micros?(car) ?? timeFor(heat: id, car)) : ""
             return TypedLaneResult(lane: car.lane, time: time, outcome: outcome)
         }
     }
 
-    /// Runs one heat the way this mode races: through the timer simulator and the pending result, or
-    /// by typing the times. Lanes in `outcomes` are jumped or disabled; `equal` makes every time 3 s.
     func race(
-        _ id: Int, outcomes: [Int: LaneOutcome] = [:], equal: Bool = false
+        _ id: Int, outcomes: [Int: LaneOutcome] = [:], equal: Bool = false,
+        micros: ((PresentCar) -> Int)? = nil
     ) async throws {
         if try status(id) == .queued { try await engine.stageHeat(id) }
         switch config.mode {
         case .typed:
             try engine.accept(
-                heat: id, typed: try typedResults(for: id, outcomes: outcomes, equal: equal))
+                heat: id,
+                typed: try typedResults(
+                    for: id, outcomes: outcomes, equal: equal, micros: micros))
         case .simulator:
             let timer = try #require(sim)
             if try status(id) == .staged { try await engine.arm(heat: id) }
@@ -85,7 +86,6 @@ extension AcceptanceEvent {
         #expect(try status(id) == .done)
     }
 
-    /// The next queued heat with a car that can race; heats whose cars are all gone are skipped.
     func nextRaceable() throws -> ScheduledHeat {
         while let next = nextQueued() {
             if !present(next).isEmpty { return next }
@@ -101,7 +101,6 @@ extension AcceptanceEvent {
         return next.id
     }
 
-    /// Races, voids or skips heats until none is queued.
     func raceRemaining() async throws {
         while let next = nextQueued() {
             if present(next).isEmpty {
@@ -112,7 +111,6 @@ extension AcceptanceEvent {
         }
     }
 
-    /// Stages the heat and leaves a saved result on it, as a heat in the middle of racing.
     func leaveResultPending(_ id: Int) async throws {
         try await engine.stageHeat(id)
         switch config.mode {

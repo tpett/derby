@@ -13,8 +13,6 @@ struct ScaledEvent {
 }
 
 extension EngineHarness {
-    /// Seeds `official` cars across levels 1...4 and `open` Open cars straight into the store, builds
-    /// the real schedule, then adds raced and queued extra heats until `totalHeats` exist.
     func seedScaledEvent(
         official: Int, open: Int, totalHeats: Int, racedScheduled: Int
     ) throws -> ScaledEvent {

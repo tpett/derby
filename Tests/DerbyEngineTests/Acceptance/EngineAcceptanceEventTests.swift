@@ -12,6 +12,8 @@ struct EngineAcceptanceEventTests {
         AcceptanceConfig(mode: .typed, grouping: .mixed, laneCount: 4),
         AcceptanceConfig(mode: .typed, grouping: .mixed, laneCount: 3),
         AcceptanceConfig(mode: .simulator, grouping: .separate, laneCount: 2),
+        AcceptanceConfig(mode: .typed, grouping: .mixed, laneCount: 4, dropSlowest: false),
+        AcceptanceConfig(mode: .simulator, grouping: .separate, laneCount: 3, dropSlowest: false),
     ]
 
     @Test(arguments: configurations)

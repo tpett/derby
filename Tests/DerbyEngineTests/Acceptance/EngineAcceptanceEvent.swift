@@ -12,12 +12,14 @@ struct AcceptanceConfig: Sendable, CustomTestStringConvertible {
     var mode: Mode
     var grouping: Grouping
     var laneCount: Int
+    var dropSlowest = true
     var scheduleSeed: UInt64 = 20_270_314
 
-    var testDescription: String { "\(mode) \(grouping.rawValue) \(laneCount) lanes" }
+    var testDescription: String {
+        "\(mode) \(grouping.rawValue) \(laneCount) lanes" + (dropSlowest ? "" : " keep slowest")
+    }
 }
 
-/// One tick per call, so every stamped time is unique and ordered.
 final class AcceptanceClock: @unchecked Sendable {
     private let lock = NSLock()
     private var tick: Int64 = 1_800_000_000_000_000
@@ -30,8 +32,6 @@ final class AcceptanceClock: @unchecked Sendable {
     }
 }
 
-/// An event on disk, driven only through engine commands, that can be closed and reopened or
-/// replaced by a restored backup in the middle of the run.
 @MainActor
 final class AcceptanceEvent {
     let config: AcceptanceConfig
@@ -76,6 +76,7 @@ final class AcceptanceEvent {
         try engine.updateSettings {
             $0.laneCount = config.laneCount
             $0.grouping = config.grouping
+            $0.dropSlowest = config.dropSlowest
         }
         try await event.attach()
         return event
@@ -98,7 +99,6 @@ final class AcceptanceEvent {
         try await engine.attachTimer(timer, scheduler: scheduler)
     }
 
-    /// A force quit: the process ends with the heat as it stood, and the next launch opens the folder.
     func reopen() async throws {
         await engine.waitForBackups()
         await engine.detachTimer()
@@ -106,7 +106,6 @@ final class AcceptanceEvent {
         try await adopt(try EventStore.open(at: folder))
     }
 
-    /// Replaces the event with the newest backup, restored to a new folder.
     func restoreNewestBackup() async throws {
         await engine.waitForBackups()
         let snapshot = try #require(try destination.snapshots().last)

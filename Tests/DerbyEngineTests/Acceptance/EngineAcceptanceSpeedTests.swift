@@ -5,7 +5,6 @@ import Testing
 
 @testable import DerbyEngine
 
-/// Loose CI-safe ceilings; the measured latencies are printed on every run.
 private let commandBudget = Duration.seconds(1)
 private let buildBudget = Duration.seconds(5)
 

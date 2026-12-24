@@ -6,7 +6,6 @@ import Testing
 
 @testable import DerbyEngine
 
-/// Every table the standings come from, read straight from the database.
 struct RawEvent {
     var title: String
     var levels: [Level]
@@ -16,12 +15,6 @@ struct RawEvent {
     var runRecords: [RunRecord]
     var rounds: [RunOffRound]
     var settings: Settings
-}
-
-private enum OracleState: Equatable {
-    case provisional
-    case incomplete
-    case complete(Int)
 }
 
 extension AcceptanceEvent {
@@ -39,7 +32,6 @@ extension AcceptanceEvent {
         }
     }
 
-    /// The facts that must hold after every step, not only at the end.
     func verify(_ label: String) throws {
         let raw = try loadRaw()
         #expect(
@@ -48,8 +40,6 @@ extension AcceptanceEvent {
         try verifyAuditTrail(label, raw)
         verifyStandings(label, raw)
     }
-
-    // MARK: Audit trail
 
     private func verifyAuditTrail(_ label: String, _ raw: RawEvent) throws {
         let audit = try store.database.read {
@@ -92,86 +82,26 @@ extension AcceptanceEvent {
         }
     }
 
-    // MARK: Standings
-
     private func verifyStandings(_ label: String, _ raw: RawEvent) {
+        let oracle = StandingsOracle(raw)
         let groups: [RankingGroup] =
-            raw.levels.compactMap { $0.id.map(RankingGroup.level) } + [.open]
+            raw.levels.compactMap { $0.id.map(RankingGroup.level) } + [.open, .allLevels]
         for group in groups {
             let standings = Ranking.standings(
                 group: group, entries: raw.entries, runs: raw.runs, heats: raw.heats,
                 runOffs: raw.rounds, settings: raw.settings)
-            verifyRows(label, group, standings, raw)
+            let expected = oracle.standings(group)
+            #expect(
+                standings.rows.map { OracleRow($0) } == expected.rows,
+                "\(label): \(group) rows differ from the raw-run oracle")
+            let ties = Set(standings.awardTies.map { OracleTie(place: $0.place, entries: $0.entries.sorted()) })
+            #expect(ties == Set(expected.awardTies), "\(label): \(group) award ties differ")
         }
         let report = RunOffReport.make(
             levels: raw.levels, entries: raw.entries, runs: raw.runs, heats: raw.heats,
             rounds: raw.rounds, settings: raw.settings)
         #expect(report.ties == engine.snapshot.runOffs.ties, "\(label): run-off ties differ")
     }
-
-    private func verifyRows(
-        _ label: String, _ group: RankingGroup, _ standings: Standings, _ raw: RawEvent
-    ) {
-        var previous: (average: Int, place: Int, split: Bool)?
-        var seenIncomplete = false
-        for row in standings.rows {
-            let expected = oracle(row.entry, raw)
-            switch (row.score.state, expected) {
-            case (.complete(let average), .complete(let value)):
-                #expect(
-                    average.hundredMicros == value,
-                    "\(label): \(group) car \(row.entry.rawValue) average \(average.hundredMicros) != \(value)"
-                )
-                #expect(!seenIncomplete, "\(label): a finished car ranks below an unfinished one")
-                if let previous {
-                    #expect(previous.average <= value, "\(label): \(group) is out of order")
-                    if previous.average < value {
-                        #expect(row.place > previous.place, "\(label): \(group) places do not advance")
-                    } else if !row.settledByRunOff, !previous.split {
-                        #expect(row.place == previous.place, "\(label): \(group) tie got two places")
-                    }
-                }
-                previous = (value, row.place, row.settledByRunOff)
-            case (.incomplete, .incomplete):
-                seenIncomplete = true
-            case (.provisional, .provisional):
-                seenIncomplete = true
-            default:
-                Issue.record(
-                    "\(label): \(group) car \(row.entry.rawValue) is \(row.score.state), oracle \(expected)"
-                )
-            }
-        }
-    }
-
-    /// The counting rules written out again, from raw runs, without `Scoring`.
-    private func oracle(_ entry: EntryID, _ raw: RawEvent) -> OracleState {
-        let counting = Set(
-            raw.heats.filter { $0.counts && $0.status != .voided && $0.stage == .main }.map(\.id))
-        var times: [Int?] = []
-        for lane in 1...raw.settings.laneCount {
-            let latest = raw.runs.filter {
-                $0.entryID == entry && $0.lane == lane && $0.acceptedAt != nil
-                    && counting.contains($0.heatID)
-            }.max { ($0.acceptedAt!, $0.attempt, $0.heatID) < ($1.acceptedAt!, $1.attempt, $1.heatID) }
-            guard let latest else { return .provisional }
-            times.append(latest.outcome == .finished ? latest.timeUs : nil)
-        }
-        var finished = times.compactMap { $0 }
-        var unfinished = times.count - finished.count
-        if raw.settings.dropSlowest {
-            if unfinished > 0 {
-                unfinished -= 1
-            } else if let slowest = finished.max(), let index = finished.firstIndex(of: slowest) {
-                finished.remove(at: index)
-            }
-        }
-        guard unfinished == 0, !finished.isEmpty else { return .incomplete }
-        let divisor = finished.count * 100
-        return .complete((2 * finished.reduce(0, +) + divisor) / (2 * divisor))
-    }
-
-    // MARK: Whole event
 
     func verifyFinished(_ label: String) throws {
         let raw = try loadRaw()
@@ -198,26 +128,18 @@ extension AcceptanceEvent {
     }
 
     private func oracleComplete(_ entry: EntryID, _ raw: RawEvent) -> Bool {
-        if case .complete = oracle(entry, raw) { return true }
+        if case .complete = StandingsOracle(raw).state(entry) { return true }
         return false
     }
 
-    /// The exported file is exactly the standings recomputed from the raw rows.
     func verifyExport(_ label: String) throws {
         let raw = try loadRaw()
         let url = root.appendingPathComponent("results.csv")
         try store.exportResultsCSV(to: url)
-        let expected =
-            Data([0xEF, 0xBB, 0xBF])
-            + Data(
-                ResultsCSV.document(
-                    rows: ResultsCSV.rows(
-                        title: raw.title, levels: raw.levels, entries: raw.entries, runs: raw.runs,
-                        heats: raw.heats, runOffs: raw.rounds, settings: raw.settings)
-                ).utf8)
-        #expect(try Data(contentsOf: url) == expected, "\(label): export differs from the standings")
-        let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
-        let rows = text.split(separator: "\r\n", omittingEmptySubsequences: true)
-        #expect(rows.count > 1, "\(label): the export has no cars")
+        let expected = Data([0xEF, 0xBB, 0xBF]) + Data(StandingsOracle(raw).csv().utf8)
+        let actual = try Data(contentsOf: url)
+        #expect(
+            actual == expected,
+            "\(label): export differs from the oracle\n\(String(decoding: actual, as: UTF8.self))")
     }
 }

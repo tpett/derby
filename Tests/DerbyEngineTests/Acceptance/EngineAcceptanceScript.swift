@@ -86,8 +86,6 @@ extension AcceptanceEvent {
         try await reopenAndConfirmUnchanged(seed: build.seed)
     }
 
-    // MARK: Steps
-
     private func raceOpeningHeats() async throws {
         let first = try await raceNextHeat()
         try verify("heat 1")
