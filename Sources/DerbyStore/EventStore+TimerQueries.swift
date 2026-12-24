@@ -7,13 +7,16 @@ extension EventStore {
         try database.read { try HeatRecord.fetchOne($0, key: id) }
     }
 
-    public func heatLaneRecords(heat: Int64) throws -> [HeatLaneRecord] {
-        try database.read {
-            try HeatLaneRecord.filter(Column("heat_id") == heat).order(Column("lane")).fetchAll($0)
+    /// Lanes whose car is neither withdrawn nor removed; the `HeatLane` rows of the others stay.
+    public func occupiedHeatLanes(heat: Int64) throws -> [HeatLaneRecord] {
+        try database.read { db in
+            let lanes = try HeatLaneRecord.filter(Column("heat_id") == heat).order(Column("lane"))
+                .fetchAll(db)
+            let present = try Self.presentEntryIDs(lanes.map(\.entryID), in: db)
+            return lanes.filter { present.contains($0.entryID) }
         }
     }
 
-    /// The Armed or Running heat, if any.
     public func heatInPlay() throws -> HeatRecord? {
         try database.read {
             try HeatRecord.filter([HeatStatus.armed, .running].map(\.rawValue).contains(Column("status")))
@@ -35,10 +38,17 @@ extension EventStore {
             try record.insert(db)
         }
     }
+
+    private static func presentEntryIDs(_ ids: [Int64], in db: Database) throws -> Set<Int64> {
+        let entries = try EntryRecord.filter(
+            ids.contains(Column("id")) && Column("withdrawn_at") == nil
+                && Column("removed_at") == nil
+        ).fetchAll(db)
+        return Set(entries.compactMap(\.id))
+    }
 }
 
 extension AuditTransaction {
-    /// Staged, Armed and Running heats, in sequence order.
     public func activeHeatRecords() throws -> [HeatRecord] {
         try fetchAll(
             HeatRecord.filter(
@@ -46,11 +56,16 @@ extension AuditTransaction {
             ).order(Column("sequence"), Column("id")))
     }
 
-    public func heatLaneRecords(heat: Int64) throws -> [HeatLaneRecord] {
-        try fetchAll(HeatLaneRecord.filter(Column("heat_id") == heat).order(Column("lane")))
+    public func occupiedHeatLanes(heat: Int64) throws -> [HeatLaneRecord] {
+        let lanes = try fetchAll(HeatLaneRecord.filter(Column("heat_id") == heat).order(Column("lane")))
+        let present = try fetchAll(
+            EntryRecord.filter(
+                lanes.map(\.entryID).contains(Column("id")) && Column("withdrawn_at") == nil
+                    && Column("removed_at") == nil))
+        let ids = Set(present.compactMap(\.id))
+        return lanes.filter { ids.contains($0.entryID) }
     }
 
-    /// Runs with no `accepted_at`: the heat's pending result.
     public func unacceptedRuns(heat: Int64) throws -> [RunRecord] {
         try fetchAll(
             RunRecord.filter(Column("heat_id") == heat && Column("accepted_at") == nil)

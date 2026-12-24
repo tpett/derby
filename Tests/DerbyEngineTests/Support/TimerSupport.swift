@@ -173,10 +173,8 @@ struct TimerRig {
     var engine: RaceEngine { h.engine }
     var warnings: [TimerWarning] { engine.timerState.notices.map(\.warning) }
 
-    /// Ends the simulator's stream and waits until the engine has handled every event in it.
     func settle() async {
-        await sim.finishEvents()
-        await engine.timerPumpFinished()
+        await engine.drainTimerEvents()
     }
 }
 

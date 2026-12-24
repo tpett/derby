@@ -30,11 +30,10 @@ public struct TimerSettings: Equatable, Sendable, Codable {
 
     static func decode(_ json: String?) throws -> TimerSettings {
         guard let json else { return TimerSettings() }
-        do {
-            return try JSONDecoder().decode(TimerSettings.self, from: Data(json.utf8))
-        } catch {
-            throw EngineError.invalidTimerSettings
-        }
+        guard let settings = try? JSONDecoder().decode(TimerSettings.self, from: Data(json.utf8)),
+            settings.isValid
+        else { throw EngineError.invalidTimerSettings }
+        return settings
     }
 
     func encoded() -> String {

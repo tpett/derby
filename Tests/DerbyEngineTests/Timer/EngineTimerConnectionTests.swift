@@ -45,7 +45,8 @@ struct EngineTimerConnectionTests {
             await rig.scheduler.advance(seconds: 2)
             #expect(await rig.adapter.calls == [.connect, .connect, .connect, .connect])
             #expect(rig.scheduler.pendingDelays.isEmpty)
-            #expect(rig.engine.timerState.connection == .connected(model: nil))
+            await rig.settle()
+            #expect(rig.engine.timerState.connection == .connected(model: "Simulator"))
         }
     }
 

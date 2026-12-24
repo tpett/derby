@@ -9,7 +9,7 @@ enum TimerResultOutcome: Sendable {
 }
 
 enum TimerGateOutcome: Sendable {
-    case opened(heat: Int64, timeoutSeconds: Int)
+    case opened(heat: Int64, timeoutSeconds: Int, settingsFault: Bool)
     case alreadyRunning
     case refused([TimerWarning])
 }
@@ -17,63 +17,76 @@ enum TimerGateOutcome: Sendable {
 extension RaceEngine {
     public static let reconnectDelaySeconds = 2
 
-    /// Connects `adapter` and starts handling its events on the main actor.
     public func attachTimer(
         _ adapter: any TimerAdapter, scheduler: any TimerScheduler = LiveTimerScheduler()
     ) async throws {
-        await detachTimer()
+        let previous = timerSession
         let session = TimerSession(adapter: adapter, scheduler: scheduler)
         timerSession = session
+        previous?.end()
+        timerState = TimerState()
         timerState.supportsForceEnd = adapter.supportsForceEnd
-        session.pump = Task { [weak self] in
-            for await event in adapter.events { self?.handleTimerEvent(event) }
+        session.pump = Task { @MainActor [weak self, weak session] in
+            var events = adapter.events.makeAsyncIterator()
+            while true {
+                session?.pumpWaiting = true
+                let event = await events.next()
+                session?.pumpWaiting = false
+                guard let event, let self, let session else { break }
+                if self.timerSession === session { self.handleTimerEvent(event) }
+                session.handledEvents += 1
+            }
+            session?.pumpEnded = true
+            if !Task.isCancelled, let self, let session { self.endTimerSession(session) }
         }
+        if let previous { await previous.adapter.disconnect() }
         do {
             try await adapter.connect()
         } catch {
-            session.pump?.cancel()
-            timerSession = nil
-            timerState = TimerState()
+            guard timerSession === session else { throw EngineError.timerSessionEnded }
+            endTimerSession(session)
             throw EngineError.timerCommandFailed(String(describing: error))
         }
+        guard timerSession === session else { throw EngineError.timerSessionEnded }
         markTimerConnected()
     }
 
     public func detachTimer() async {
         guard let session = timerSession else { return }
-        timerSession = nil
-        session.pump?.cancel()
-        session.cancelScheduled()
-        timerState = TimerState()
+        endTimerSession(session)
         await session.adapter.disconnect()
     }
 
-    /// Resets the timer, then arms the sensors of the heat's occupied lanes. It never changes the heat.
-    ///
-    /// Call it while the heat is still Staged and move the heat to Armed afterwards, so a stale result
-    /// the timer resends on reset is judged against a heat that is not yet armed.
     public func armTimer(heat heatID: Int64) async throws {
         let session = try attachedTimer()
-        guard let heat = try store.heatRecord(id: heatID) else { throw EngineError.heatNotFound(heatID) }
-        guard heat.status == .staged || heat.status == .armed else {
-            throw EngineError.heatNotArmable(heat.status)
+        try await session.gate.run {
+            try requireCurrent(session)
+            guard let heat = try store.heatRecord(id: heatID) else {
+                throw EngineError.heatNotFound(heatID)
+            }
+            guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
+            let mapping = try currentLaneMapping()
+            let sensors = Set(
+                try store.occupiedHeatLanes(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
+            stopTestRun()
+            try await resetAndArm(session, sensors: sensors)
+            await drainTimerEvents()
+            try requireCurrent(session)
         }
-        let mapping = try currentLaneMapping()
-        let sensors = Set(
-            try store.heatLaneRecords(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
-        stopTestRun()
-        try await resetAndArm(session, sensors: sensors)
     }
 
-    /// Arms every mapped sensor with no heat; results show in `timerState.testRunResults` and are saved nowhere.
     public func startTestRun() async throws {
         let session = try attachedTimer()
-        if let inPlay = try store.heatInPlay() {
-            throw EngineError.testRunBlocked(heat: inPlay.id ?? 0)
+        try await session.gate.run {
+            try requireCurrent(session)
+            try requireNoHeatInPlay()
+            try await resetAndArm(session, sensors: Set(currentLaneMapping().sensors))
+            await drainTimerEvents()
+            try requireCurrent(session)
+            try requireNoHeatInPlay()
+            timerState.testRunActive = true
+            timerState.testRunResults = []
         }
-        try await resetAndArm(session, sensors: Set(currentLaneMapping().sensors))
-        timerState.testRunActive = true
-        timerState.testRunResults = []
     }
 
     public func stopTestRun() {
@@ -83,16 +96,18 @@ extension RaceEngine {
 
     public func forceEndTimer() async throws {
         let session = try attachedTimer()
-        guard session.adapter.supportsForceEnd else { throw EngineError.forceEndUnavailable }
-        guard try store.heatInPlay()?.status == .running else { throw EngineError.noRunningHeat }
-        do {
-            try await session.adapter.forceEnd()
-        } catch {
-            throw EngineError.timerCommandFailed(String(describing: error))
+        try await session.gate.run {
+            try requireCurrent(session)
+            guard session.adapter.supportsForceEnd else { throw EngineError.forceEndUnavailable }
+            guard try store.heatInPlay()?.status == .running else { throw EngineError.noRunningHeat }
+            do {
+                try await session.adapter.forceEnd()
+            } catch {
+                throw EngineError.timerCommandFailed(String(describing: error))
+            }
         }
     }
 
-    /// The operator chose to keep waiting after the no-result offer.
     public func keepWaitingForResult() {
         guard let session = timerSession, let heat = timerState.noResultHeat else { return }
         timerState.noResultHeat = nil
@@ -115,7 +130,6 @@ extension RaceEngine {
         }
     }
 
-    /// Choosing a sensor already serving another lane swaps the two.
     public func assignTimerSensor(_ sensor: Int, toLane lane: Int) throws {
         try applyTimerSettings { settings, laneCount in
             guard
@@ -133,8 +147,8 @@ extension RaceEngine {
     ) throws {
         try execute("update-timer-settings") { tx in
             let record = try tx.settingsRecord()
-            let old = try TimerSettings.decode(record.timerSettings)
-            let next = try transform(old, record.settings.laneCount)
+            let old = try? TimerSettings.decode(record.timerSettings)
+            let next = try transform(old ?? TimerSettings(), record.settings.laneCount)
             guard next.isValid else { throw EngineError.invalidTimerSettings }
             guard next != old else { return }
             var updated = record
@@ -148,9 +162,16 @@ extension RaceEngine {
         }
     }
 
-    /// Waits until the adapter's event stream has ended and every event in it has been handled.
-    func timerPumpFinished() async {
-        await timerSession?.pump?.value
+    /// Hops through the main queue, behind any pump resumption already queued, until the pump is idle.
+    func drainTimerEvents() async {
+        guard let session = timerSession else { return }
+        var quiet = 0
+        while quiet < 2, timerSession === session {
+            let handled = session.handledEvents
+            await withCheckedContinuation { resume in DispatchQueue.main.async { resume.resume() } }
+            let idle = session.pumpWaiting || session.pumpEnded
+            quiet = idle && session.handledEvents == handled ? quiet + 1 : 0
+        }
     }
 
     func handleTimerEvent(_ event: TimerEvent) {
@@ -202,12 +223,16 @@ extension RaceEngine {
                         field: "status", old: records[index].status.rawValue, new: opened.status.rawValue)
                 ],
                 reason: nil)
+            let stored = try? TimerSettings.decode(settings.timerSettings)
             return .opened(
                 heat: opened.id!,
-                timeoutSeconds: try TimerSettings.decode(settings.timerSettings).resultTimeoutSeconds)
+                timeoutSeconds: stored?.resultTimeoutSeconds ?? TimerSettings.defaultResultTimeoutSeconds,
+                settingsFault: stored == nil)
         }
         switch outcome {
-        case .opened(let heat, let seconds): scheduleResultTimeout(session, heat: heat, seconds: seconds)
+        case .opened(let heat, let seconds, let settingsFault):
+            if settingsFault { note(.storeFailure(String(describing: EngineError.invalidTimerSettings))) }
+            scheduleResultTimeout(session, heat: heat, seconds: seconds)
         case .alreadyRunning: break
         case .refused(let warnings): warnings.forEach(note)
         }
@@ -222,7 +247,7 @@ extension RaceEngine {
             let target = records.first
             var cars: [Int: Int64] = [:]
             if let target {
-                for car in try tx.heatLaneRecords(heat: target.id!) { cars[car.lane] = car.entryID }
+                for car in try tx.occupiedHeatLanes(heat: target.id!) { cars[car.lane] = car.entryID }
             }
             let mapped = TimerResultMapper.map(lanes, mapping: mapping, cars: cars)
             let board = HeatBoard(heats: try records.map { try Self.heat($0, in: tx) })
@@ -292,17 +317,19 @@ extension RaceEngine {
 
     private func scheduleReconnect(_ session: TimerSession) {
         session.retry?.cancel()
+        session.retryGeneration += 1
+        let generation = session.retryGeneration
         session.retry = session.scheduler.schedule(afterSeconds: Self.reconnectDelaySeconds) {
             [weak self, weak session] in
-            guard let self, let session, self.timerSession === session else { return }
-            session.retry = nil
-            do {
-                try await session.adapter.connect()
-                guard self.timerSession === session else { return }
-                self.markTimerConnected()
-            } catch {
-                guard self.timerSession === session else { return }
+            guard let session, self?.timerSession === session else { return }
+            var failed = false
+            do { try await session.adapter.connect() } catch { failed = true }
+            guard let self, self.timerSession === session else { return }
+            if failed {
                 self.scheduleReconnect(session)
+            } else if session.retryGeneration == generation {
+                session.retry = nil
+                self.markTimerConnected()
             }
         }
     }
@@ -313,6 +340,21 @@ extension RaceEngine {
         case .detached, .disconnected: timerState.connection = .connected(model: nil)
         case .connected: break
         }
+    }
+
+    private func endTimerSession(_ session: TimerSession) {
+        guard timerSession === session else { return }
+        timerSession = nil
+        session.end()
+        timerState = TimerState()
+    }
+
+    private func requireCurrent(_ session: TimerSession) throws {
+        guard timerSession === session else { throw EngineError.timerSessionEnded }
+    }
+
+    private func requireNoHeatInPlay() throws {
+        if let inPlay = try store.heatInPlay() { throw EngineError.testRunBlocked(heat: inPlay.id ?? 0) }
     }
 
     private func attachedTimer() throws -> TimerSession {
