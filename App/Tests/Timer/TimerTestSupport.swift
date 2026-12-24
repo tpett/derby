@@ -17,7 +17,7 @@ actor Latch {
 
     func enter() async {
         entered = true
-        enteredWaiters.forEach { $0.resume() }
+        for waiter in enteredWaiters { waiter.resume() }
         enteredWaiters = []
         if released { return }
         await withCheckedContinuation { releaseWaiters.append($0) }
@@ -30,7 +30,7 @@ actor Latch {
 
     func release() {
         released = true
-        releaseWaiters.forEach { $0.resume() }
+        for waiter in releaseWaiters { waiter.resume() }
         releaseWaiters = []
     }
 }
