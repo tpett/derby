@@ -21,7 +21,7 @@ private func entry(
         removedAt: removed ? Date(timeIntervalSince1970: 1) : nil)
 }
 
-private func settings(lanes: Int = 2, drop: Bool = false) -> Settings {
+private func makeSettings(lanes: Int = 2, drop: Bool = false) -> Settings {
     var s = Settings()
     s.laneCount = lanes
     s.dropSlowest = drop
@@ -44,7 +44,7 @@ private func raced(_ id: Int64, _ times: [Int?]) -> (heats: [Heat], runs: [Run])
 private struct Event {
     var entries: [Entry]
     var raceTimes: [Int64: [Int?]]
-    var settings = settings()
+    var settings = makeSettings()
     var title = "Spring 2027 Derby"
 
     func rows() -> [[String]] {
@@ -135,7 +135,7 @@ struct ExportResultsCSVTests {
     @Test(arguments: 2...4)
     func aCarThatRanEveryLaneIsCompleteOnAnyLaneCount(lanes: Int) {
         var event = Event(entries: [entry(1)], raceTimes: [1: Array(repeating: 3_000_000, count: lanes)])
-        event.settings = settings(lanes: lanes)
+        event.settings = makeSettings(lanes: lanes)
         #expect(event.rows()[1][7...9] == ["3.0000", "3.0000", "Complete"])
     }
 
@@ -143,7 +143,7 @@ struct ExportResultsCSVTests {
     func aCarMissingALaneIsProvisionalWithNoAverageOfAnUnfinishedRun(lanes: Int) {
         var event = Event(
             entries: [entry(1)], raceTimes: [1: Array(repeating: 3_000_000, count: lanes - 1)])
-        event.settings = settings(lanes: lanes)
+        event.settings = makeSettings(lanes: lanes)
         #expect(event.rows()[1][7...9] == ["3.0000", "3.0000", "Provisional"])
     }
 
@@ -165,7 +165,7 @@ struct ExportResultsCSVTests {
     @Test func theDropRuleAppliesToTheAverageButTheBestRunIsStillTheFastest() {
         var event = Event(
             entries: [entry(1)], raceTimes: [1: [3_000_000, 3_200_000, 9_000_000, 3_100_000]])
-        event.settings = settings(lanes: 4, drop: true)
+        event.settings = makeSettings(lanes: 4, drop: true)
         #expect(event.rows()[1][7...9] == ["3.1000", "3.0000", "Complete"])
     }
 

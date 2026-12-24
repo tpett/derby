@@ -56,7 +56,8 @@ struct ExportEventTests {
             try writeFile(target, "keep.txt", "mine")
             #expect(throws: ExportError.destinationExists(target)) { try store.exportEvent(to: target) }
             #expect(try fileNames(target) == ["keep.txt"])
-            #expect(try leftovers(in: parent(store), besides: ["Spring 2027.derby", "Export.derby"]) == [])
+            let extra = try leftovers(in: parent(store), besides: ["Spring 2027.derby", "Export.derby"])
+            #expect(extra.isEmpty)
         }
     }
 
@@ -65,18 +66,18 @@ struct ExportEventTests {
             try addPhotoRow(store, "gone-original.png")
             let target = parent(store).appendingPathComponent("Export.derby")
             #expect(throws: BackupError.self) { try store.exportEvent(to: target) }
-            #expect(try leftovers(in: parent(store), besides: ["Spring 2027.derby"]) == [])
+            let extra = try leftovers(in: parent(store), besides: ["Spring 2027.derby"])
+            #expect(extra.isEmpty)
         }
     }
 
     @Test func aFailureBeforePublishLeavesNothingBehind() throws {
         try withStore { store in
-            struct Boom: Error {}
-            var hooks = ExportHooks()
-            hooks.beforePublish = { _ in throw Boom() }
+            let hooks = failingHooks()
             let target = parent(store).appendingPathComponent("Export.derby")
-            #expect(throws: Boom.self) { try store.exportEvent(to: target, hooks: hooks) }
-            #expect(try leftovers(in: parent(store), besides: ["Spring 2027.derby"]) == [])
+            #expect(throws: ExportBoom.self) { try store.exportEvent(to: target, hooks: hooks) }
+            let extra = try leftovers(in: parent(store), besides: ["Spring 2027.derby"])
+            #expect(extra.isEmpty)
         }
     }
 

@@ -52,7 +52,8 @@ struct ExportResultsCSVFileTests {
             try Data("mine".utf8).write(to: file)
             #expect(throws: ExportError.destinationExists(file)) { try store.exportResultsCSV(to: file) }
             #expect(try read(file) == "mine")
-            #expect(try leftovers(in: parent, besides: ["Spring 2027.derby", "results.csv"]) == [])
+            let extra = try leftovers(in: parent, besides: ["Spring 2027.derby", "results.csv"])
+            #expect(extra.isEmpty)
         }
     }
 
@@ -71,14 +72,13 @@ struct ExportResultsCSVFileTests {
         try withStore { store in
             try twoLaneEvent(store)
             let parent = store.folder.deletingLastPathComponent()
-            struct Boom: Error {}
-            var hooks = ExportHooks()
-            hooks.beforePublish = { _ in throw Boom() }
-            #expect(throws: Boom.self) {
+            let hooks = failingHooks()
+            #expect(throws: ExportBoom.self) {
                 try store.exportResultsCSV(
                     to: parent.appendingPathComponent("results.csv"), hooks: hooks)
             }
-            #expect(try leftovers(in: parent, besides: ["Spring 2027.derby"]) == [])
+            let extra = try leftovers(in: parent, besides: ["Spring 2027.derby"])
+            #expect(extra.isEmpty)
         }
     }
 

@@ -34,14 +34,18 @@ func addRacedCar(
     }
 }
 
-func setTitle(_ store: EventStore, _ title: String) throws {
-    try store.database.write { try $0.execute(sql: "UPDATE event SET title = ?", arguments: [title]) }
-}
-
 func setLaneCount(_ store: EventStore, _ lanes: Int) throws {
     try store.database.write { try $0.execute(sql: "UPDATE settings SET lane_count = ?", arguments: [lanes]) }
 }
 
 func leftovers(in folder: URL, besides names: Set<String>) throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !names.contains($0) }.sorted()
+}
+
+struct ExportBoom: Error {}
+
+func failingHooks() -> ExportHooks {
+    var hooks = ExportHooks()
+    hooks.beforePublish = { _ in throw ExportBoom() }
+    return hooks
 }
