@@ -101,6 +101,12 @@ struct ScheduleSetupCard: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.color(.chipAttentionText))
             }
+            if let overridden = model.overriddenText {
+                Text(overridden)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.color(.chipAttentionText))
+                    .accessibilityLabel(overridden)
+            }
             Button(model.buildLabel) { model.build() }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
                 .keyboardShortcut("b", modifiers: [.command, .shift])

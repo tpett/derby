@@ -81,6 +81,7 @@ struct RosterRow: Identifiable, Equatable {
     var levelText: String
     var weightText: String
     var chip: StatusChip
+    var isOverridden: Bool
     var action: RosterRowAction
 
     var hasNumber: Bool { carNumber != nil }
@@ -110,7 +111,9 @@ enum RosterListing {
                     carName: entry.carName,
                     levelText: levelText(entry, names: levelNames),
                     weightText: entry.weight.map { "\($0.text) oz" } ?? "—",
-                    chip: chip, action: action(for: chip))
+                    chip: chip,
+                    isOverridden: entry.schedulingEligibility(weightLimit: weightLimit) == .overridden,
+                    action: action(for: chip))
             }
     }
 

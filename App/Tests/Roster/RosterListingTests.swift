@@ -144,4 +144,14 @@ final class RosterListingTests: XCTestCase {
     func testNoFilterOnAnEmptyRosterListsNothing() {
         XCTAssertEqual(rows([]), [])
     }
+
+    func testAnOverrideInEffectIsFlaggedBesideTheFactualChip() {
+        var failed = rosterEntry(1, number: 1, checkedIn: true, weight: 490, inspection: .failed)
+        failed.overrideReady = true
+        var ready = rosterEntry(2, number: 2, checkedIn: true, weight: 490, inspection: .passed)
+        ready.overrideReady = true
+        let listed = rows([failed, ready, rosterEntry(3, number: 3)])
+        XCTAssertEqual(listed.map(\.isOverridden), [true, false, false])
+        XCTAssertEqual(listed[0].chip, .failedInspection)
+    }
 }

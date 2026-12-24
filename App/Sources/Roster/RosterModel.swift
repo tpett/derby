@@ -20,6 +20,12 @@ final class RosterModel {
         case unavailable(String)
     }
 
+    enum OverrideOffer: Equatable {
+        case mark
+        case clear
+        case unavailable(String)
+    }
+
     let engine: RaceEngine
     var draft: RosterDraft
     var filter = RosterFilter()
@@ -76,6 +82,21 @@ final class RosterModel {
         guard draft.inspection == .failed, draft.racerClass == .official else { return nil }
         return snapshot.settings.openClassEnabled
             ? .available : .unavailable("The Open class is turned off in Event Settings.")
+    }
+
+    var overrideOffer: OverrideOffer {
+        guard let entry = loadedEntry, !entry.isRemoved else {
+            return .unavailable("Load a racer first.")
+        }
+        if draft != RosterDraft(entry: entry) {
+            return .unavailable("Save changes before overriding.")
+        }
+        if entry.overrideReady { return .clear }
+        if entry.isWithdrawn { return .unavailable("Reinstate this car first.") }
+        if entry.schedulingEligibility(weightLimit: weightLimit) == .eligible {
+            return .unavailable("This car already meets the check-in rules.")
+        }
+        return .mark
     }
 
     var assignNumbersBlocker: String? {
@@ -167,6 +188,19 @@ final class RosterModel {
         } success: {
             self.resetDraft()
             return "Removed."
+        }
+    }
+
+    func setOverrideReady(_ enabled: Bool, reason: String) {
+        guard busyReason == nil, let id = draft.entryID else { return }
+        if case .unavailable(let reason) = overrideOffer {
+            message = Message(text: reason, isError: true)
+            return
+        }
+        run {
+            try engine.setOverrideReady(id, enabled, reason: reason)
+        } success: {
+            enabled ? "Marked ready by override." : "Override cleared."
         }
     }
 

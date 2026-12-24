@@ -61,6 +61,17 @@ final class ScheduleModel {
         }.count
     }
 
+    var overriddenText: String? {
+        let ids = preview?.overridden ?? []
+        guard !ids.isEmpty else { return nil }
+        let entries = Dictionary(
+            snapshot.roster.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let names = ids.compactMap { entries[$0] }.map {
+            ($0.carNumber.map { "#\($0) " } ?? "") + $0.racerName
+        }
+        return "Scheduled by override: " + names.joined(separator: ", ") + "."
+    }
+
     var seedText: String? { snapshot.schedule.seed.map { "Seed \($0)" } }
 
     var sections: [ScheduleSection] {

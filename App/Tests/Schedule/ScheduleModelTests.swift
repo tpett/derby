@@ -41,6 +41,21 @@ final class ScheduleModelTests: XCTestCase {
         }
     }
 
+    func testCarsScheduledByOverrideAreNamedOnTheSetupCard() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            XCTAssertNil(m.overriddenText)
+            let id = try f.engine.addEntry(
+                EntryDetails(
+                    racerName: "Late", carName: "Car", levelID: LevelID(1), class: .official,
+                    bodyType: .wood), carNumber: 50)
+            try f.engine.setOverrideReady(id, true, reason: "Judge")
+            XCTAssertEqual(m.overriddenText, "Scheduled by override: #50 Late.")
+            XCTAssertEqual(m.leftOutCount, 0)
+        }
+    }
+
     func testBuildIsBlockedUntilACarIsReady() async throws {
         try await withSettingsFixture { f in
             let m = ScheduleModel(engine: f.engine)

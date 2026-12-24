@@ -32,6 +32,7 @@ final class RaceControlModel {
     private var seenTimerResult: String?
     var lastAccepted: Int?
     var dismissedPrompts: Set<RunPromptRow.ID> = []
+    var judgeSlots: [String: [EntryID: JudgeSlot]] = [:]
     var promptProposals: [RunPromptRow.ID: RunPromptProposal] = [:]
 
     static let arming = "Wait for the timer to finish arming."
