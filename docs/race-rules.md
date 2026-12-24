@@ -131,20 +131,21 @@ A tie needs a run-off only if it affects an award place. The app lists those tie
 Enabled in Event Settings. Building it asks for confirmation when a level is unsettled (unfinished, voided or tied) and lets the Race Judge override. The app never blocks it.
 
 - Takes the top 1, 2 or 3 of each level (default 1). A level with fewer ranked cars sends what it has.
+- Before building, the app shows the actual finalist count and warns when fewer levels have cars, giving a small final (for example two cars).
 - Uses the same rotation, scoring and tie rules, as one group with fresh times.
 - Has its own standings and a top-three podium titled "Champion race".
 - Five finalists on four lanes is five heats.
 
 ## Design awards
 
-For each level and each body type: Most Creative, Most Patriotic, Most Realistic, Most Trail Life-Like. With all five levels that is up to 40 awards at full size, fewer when merged.
+For each effective group, one per level and body type unless merged in Settings: Most Creative, Most Patriotic, Most Realistic, Most Trail Life-Like. With all five levels that is up to 40 awards at full size, fewer when merged.
 
 - At least three judges. The app warns below three and does not block.
-- Each judge casts one vote per award, for a car in that level and body type.
+- Each judge casts one vote per award, for a car in that award's group.
 - The award is decided when every judge has voted and one car has the most votes.
 - Any undecided award, whether tied or missing a judge's vote, can be decided by the Race Judge. The ruling is recorded.
 - The operator can record a winner directly, without entering votes.
-- Settings can merge body types and/or levels. With both merged there are four awards in total. Merged awards draw from every car in the merged cells.
+- Settings can merge body types and/or levels. With both merged there are four awards in total. Awards follow the effective merged groups and carry combined labels, such as "All levels, Wood Block". A merged award draws from every car in the merged cells.
 - A vote for a car whose level, body type or class later changes is ignored and flagged.
 - If only one car is eligible, it still needs votes. If none are, the award is hidden.
 - An Official car that is Withdrawn or Removed from racing can still win a design award. An Open car cannot (default).

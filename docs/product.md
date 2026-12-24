@@ -42,7 +42,7 @@ Planning size is about 24 racers. The app must stay responsive at 100 entries an
 4. **Race.** Stage, arm, run, review, accept. Repeat. A setting combines stage and arm into one button (default off).
 5. **Settle.** Run off any tie that affects an award.
 6. **Champion race.** Build it when levels are settled. Unsettled levels need a confirm, never a block.
-7. **Awards.** Show a podium and design awards for each level, then the champion podium.
+7. **Awards.** Show a podium and design awards for each effective group (levels and body types as merged in Settings), then the champion podium.
 
 Design votes can be entered at any point after check-in.
 
@@ -53,17 +53,18 @@ Any change applies at once, updates every standing, and reaches the public windo
 | Action | Result |
 |---|---|
 | Edit a racer or car | Changes everywhere. A duplicate car number is refused. |
-| Edit a time or outcome | Works on any accepted heat |
+| Edit a time, outcome or lane | Works on any accepted heat, in place and audited. `accepted_at` is unchanged. |
 | Discard a pending result | Returns the heat to Staged. Nothing was counted. |
-| Re-run a heat | Builds a new counting one-off heat with the same cars in the same lanes. The old runs are never edited. Until the new result is accepted, the old runs still count. |
-| Re-run one car | Builds a new counting one-off heat with that car in the same lane |
-| Void a heat | Its runs stop counting. It can be restored only if no later accepted run replaced its counting runs. Otherwise the later run stays counting. |
-| Delete or skip a Queued heat | Voids it. Use it for a mistaken one-off. |
+| Re-run a heat before accept | Aborts the Armed or Running heat back to Staged. Unaccepted runs stay in the audit history and do not count. Only one heat may be Staged, Armed or Running. |
+| Re-run a Done heat | Builds a new one-off heat with the same cars in the same lanes. It keeps the original stage and counts flag. Until its result is accepted, the old runs still count. |
+| Re-run one car | Builds a new one-off heat with that car in the same lane, keeping stage and counts flag |
+| Void a heat | Its runs stop counting. Restore is always allowed. It returns to Done, or to Queued if it has no accepted runs. A later replacement run keeps counting for its lane. |
+| Delete or skip a Queued heat | Voids it, with no accepted runs. Restoring returns it to Queued. Use it for a mistaken one-off. |
 | Swap lanes | Before a run, corrects the lineup. After a run, moves each time to the car that was really in that lane. A car left with two runs in one lane and none in another is flagged "needs make-up lane", and the app offers a counting one-off heat. The duplicate counts only for the lane it ran in. |
 | Add a one-off heat | The operator picks a car per lane and whether it counts. It goes in as the next heat. |
 | Withdraw or remove a car | Later heats show an empty lane. The car leaves the rankings. |
 | Reinstate a withdrawn car | Its lanes fill again, because the heat keeps the entry |
-| Change class or level after heats exist | Runs are kept. Votes for the car under its old cell are ignored and flagged. The car gets make-up heats for lanes it still needs in its new group. |
+| Change class or level after heats exist | Runs are kept. Votes for the car under its old group are ignored and flagged. The car gets make-up heats for lanes it still needs in its new group. |
 | Late arrival | Counting make-up heats. Before the first accepted heat, build the schedule again. |
 
 A car never has more than one counting run per lane: the latest accepted run in a non-voided counting heat. See [counting run](data-model.md#counting-run).
