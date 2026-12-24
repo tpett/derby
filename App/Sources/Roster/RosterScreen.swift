@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RosterScreen: View {
     @State private var model: RosterModel
+    @State private var saveError: String?
 
     init(engine: RaceEngine) {
         _model = State(initialValue: RosterModel(engine: engine))
@@ -22,6 +23,13 @@ struct RosterScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Roster & Check-in")
+        .alert(
+            "Check-in sheet", isPresented: Binding(get: { saveError != nil }, set: { _ in saveError = nil })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(saveError ?? "")
+        }
     }
 
     private var header: some View {
@@ -29,6 +37,16 @@ struct RosterScreen: View {
             Text("ROSTER & CHECK-IN")
                 .font(CondensedFont.font(size: 48, weight: 800))
             Spacer()
+            Button("Print check-in sheet") {
+                CheckInSheetPrinter.printSheet(model.checkInSheetPages)
+            }
+            .buttonStyle(RosterButtonStyle())
+            .help("Print the check-in sheet (also in the File menu, Command-P)")
+            Button("Save sheet as PDF…") {
+                saveError = CheckInSheetPrinter.savePDF(model.checkInSheetPages)
+            }
+            .buttonStyle(RosterButtonStyle())
+            .help("Save the check-in sheet as a PDF file")
             Button("Assign numbers") { model.assignNumbers() }
                 .buttonStyle(RosterButtonStyle())
                 .disabled(model.assignNumbersBlocker != nil || model.busyReason != nil)
