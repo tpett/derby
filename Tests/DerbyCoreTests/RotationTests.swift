@@ -69,18 +69,35 @@ func fourLaneTable(cars: Int, heats: Int, offsets: [Int], meetings: Int, backToB
     #expect(a.offsets == c.offsets)
 }
 
-@Test func hundredCarsOnFourLanesIsFast() {
-    let elapsed = ContinuousClock().measure {
-        _ = RotationSchedule.build(carCount: 100, laneCount: 4, seed: 1)
-    }
-    #expect(elapsed < .seconds(1))
+@Test(arguments: [
+    (1, [0, 1], 0, 1),
+    (2, [0, 1], 2, 2),
+    (3, [0, 1], 1, 2),
+])
+func twoLaneLowerEdge(cars: Int, offsets: [Int], meetings: Int, backToBack: Int) {
+    let s = RotationSchedule.build(carCount: cars, laneCount: 2, seed: 3)
+    let m = measure(s.heats)
+    #expect(s.offsets == offsets)
+    #expect(m.maxMeetings == s.maxMeetings)
+    #expect(m.backToBack == s.backToBackRuns)
+    #expect(s.maxMeetings == meetings)
+    #expect(s.backToBackRuns == backToBack)
 }
 
-@Test func fullSweepIsFast() {
-    let elapsed = ContinuousClock().measure {
-        for lanes in 2...4 {
-            for n in 1...100 { _ = RotationSchedule.build(carCount: n, laneCount: lanes, seed: 1) }
+@Suite(.serialized) struct RotationTiming {
+    @Test func hundredCarsOnFourLanesIsFast() {
+        let elapsed = ContinuousClock().measure {
+            _ = RotationSchedule.build(carCount: 100, laneCount: 4, seed: 1)
         }
+        #expect(elapsed < .seconds(1))
     }
-    #expect(elapsed < .seconds(20))
+
+    @Test func fullSweepIsFast() {
+        let elapsed = ContinuousClock().measure {
+            for lanes in 2...4 {
+                for n in 1...100 { _ = RotationSchedule.build(carCount: n, laneCount: lanes, seed: 1) }
+            }
+        }
+        #expect(elapsed < .seconds(20))
+    }
 }

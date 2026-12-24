@@ -11,7 +11,7 @@ public struct RotationSchedule: Equatable, Sendable {
     public let backToBackRuns: Int
 
     public static func build(carCount: Int, laneCount: Int, seed: UInt64) -> RotationSchedule {
-        precondition(carCount >= 1 && laneCount >= 1)
+        precondition(carCount >= 1 && (2...4).contains(laneCount))
         let heatCount = max(carCount, laneCount)
         let choice = chooseOffsets(carCount: carCount, laneCount: laneCount)
 
@@ -32,17 +32,13 @@ public struct RotationSchedule: Equatable, Sendable {
             heats: heats, maxMeetings: choice.maxMeetings, backToBackRuns: choice.backToBack)
     }
 
-    /// Searches every ascending offset set starting at 0 and keeps the first best by
-    /// (most meetings, back-to-back runs). Both scores depend only on the pairwise offset
-    /// differences: cars x<y meet in c[y-x] heats, where c counts ordered lane pairs by
-    /// difference. Meeting counts are kept incrementally so partial sets already worse than
-    /// the best are pruned.
+    /// Cars x<y meet in c[y-x] heats, where c counts ordered lane pairs by offset difference.
+    /// An offset difference of exactly M/2 therefore makes the same pair meet twice.
     static func chooseOffsets(carCount n: Int, laneCount l: Int)
         -> (offsets: [Int], maxMeetings: Int, backToBack: Int)
     {
         var search = OffsetSearch(cars: n, lanes: l)
-        if l > 1 { search.extend(1, mostSoFar: 0) }
-        if l == 1 { return ([0], 0, n - 1) }
+        search.extend(1, mostSoFar: 0)
         return (search.bestOffsets, search.bestMeetings, search.bestBackToBack)
     }
 }
