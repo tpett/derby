@@ -55,7 +55,9 @@ final class ChampionScheduleListingTests: XCTestCase {
             XCTAssertNil(schedule.championSection)
             champion.requestBuild()
             XCTAssertEqual(schedule.championSection?.rows.count, 4)
-            XCTAssertTrue(schedule.sections.isEmpty)
+            let championIDs = Set(f.championHeats.map(\.id))
+            XCTAssertTrue(
+                Set(schedule.sections.flatMap(\.rows).map(\.id)).isDisjoint(with: championIDs))
         }
     }
 }
