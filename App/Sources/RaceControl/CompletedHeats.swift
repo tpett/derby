@@ -32,6 +32,8 @@ struct CompletedHeatRow: Identifiable, Equatable {
     var canSwap: Bool { status == .done }
     var canRestore: Bool { status == .voided }
 
+    func tooltip(expanded: Bool) -> String { expanded ? "Hide the lanes" : summary }
+
     var summary: String {
         cells.map { cell in
             let place = cell.place.map { ", \(Ordinal.spoken($0))" } ?? ""
