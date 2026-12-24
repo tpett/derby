@@ -32,8 +32,6 @@ public final class RaceEngine {
         if loaded != snapshot { snapshot = loaded }
     }
 
-    /// Runs `body` as one transaction stamped with `command` and the engine clock, then reloads.
-    /// Throwing from `body` rolls everything back and leaves the snapshot untouched.
     @discardableResult
     func execute<Result: Sendable>(
         _ command: String, _ body: @Sendable (AuditTransaction) throws -> Result

@@ -7,8 +7,6 @@ enum LogoValidation {
     static let maxPixelsPerSide = 4096
     private static let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 
-    /// Checks size, type and dimensions from the headers, walks the PNG chunks to an intact IEND,
-    /// then decodes the image, so a truncated or corrupt file is refused.
     static func validate(_ data: Data) throws {
         guard data.count <= maxBytes else { throw EngineError.logoTooLarge(bytes: data.count) }
         let looksLikePNG = data.starts(with: pngSignature)
