@@ -1,7 +1,5 @@
-/// RFC 4180 encoding with CRLF record ends.
 public enum CSV {
-    /// Spreadsheets run a cell starting with one of these as a formula, so such a cell gets a
-    /// leading apostrophe. The apostrophe is visible when the text is read back as data.
+    /// A spreadsheet runs a cell starting with one of these as a formula, so it gets a leading `'`.
     private static let formulaTriggers: Set<Unicode.Scalar> = ["=", "+", "-", "@", "\t", "\r"]
     private static let needsQuotes: Set<Unicode.Scalar> = [",", "\"", "\r", "\n"]
 

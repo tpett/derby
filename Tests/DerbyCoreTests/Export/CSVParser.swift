@@ -1,4 +1,3 @@
-/// A strict RFC 4180 reader used to prove the writer's output parses back to its input.
 enum CSVParser {
     struct Malformed: Error, Equatable {}
 

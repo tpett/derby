@@ -28,7 +28,6 @@ private func makeSettings(lanes: Int = 2, drop: Bool = false) -> Settings {
     return s
 }
 
-/// One done heat per car, one run per lane; `nil` is a DNF.
 private func raced(_ id: Int64, _ times: [Int?]) -> (heats: [Heat], runs: [Run]) {
     let heats = times.indices.map {
         Heat(id: Int(id) * 10 + $0, sequence: Int(id) * 10 + $0, status: .done, hasAcceptedRuns: true)

@@ -22,24 +22,26 @@ struct ExportHooks {
 }
 
 extension EventStore {
-    /// The CSV opens in Excel and Numbers: UTF-8 with a byte-order mark, so non-ASCII names read
-    /// correctly, and CRLF records.
+    /// Excel and Numbers need the byte-order mark to read non-ASCII names as UTF-8.
     static let csvByteOrderMark = Data([0xEF, 0xBB, 0xBF])
 
-    /// Writes final results as CSV from one read snapshot. The file appears complete or not at
-    /// all, and an existing file at `url` is never replaced.
     public func exportResultsCSV(to url: URL) throws {
         try exportResultsCSV(to: url, hooks: ExportHooks())
     }
 
     func exportResultsCSV(to url: URL, hooks: ExportHooks) throws {
         let rows = try database.read { db -> [[String]] in
-            try ResultsCSV.rows(
+            let lineups = Dictionary(
+                grouping: try HeatLaneRecord.fetchAll(
+                    db, sql: "SELECT * FROM heat_lane WHERE heat_id IN (SELECT id FROM heat WHERE stage = 'runoff')"),
+                by: { Int($0.heatID) }
+            ).mapValues { $0.sorted { $0.lane < $1.lane }.map { EntryID($0.entryID) } }
+            return try ResultsCSV.rows(
                 title: EventRecord.fetchOne(db)?.title ?? "",
                 levels: LevelRecord.fetchAll(db).map(\.level),
                 entries: EntryRecord.fetchAll(db).map(\.entry),
                 runs: RunRecord.fetchAll(db).map(\.run),
-                heats: HeatRecord.fetchAll(db).map(\.heat),
+                heats: HeatRecord.fetchAll(db).map(\.heat), runOffLineups: lineups,
                 settings: SettingsRecord.fetchOne(db)?.settings ?? Settings())
         }
         try hooks.afterRead()
@@ -70,9 +72,6 @@ extension EventStore {
         }
     }
 
-    /// Writes the whole event as one `.derby` package: a consistent database snapshot plus exactly
-    /// the photos and logo it references. It opens like any event and is never written over an
-    /// existing item at `url`.
     public func exportEvent(to url: URL) throws {
         try exportEvent(to: url, hooks: ExportHooks())
     }

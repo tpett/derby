@@ -2,7 +2,6 @@ import Foundation
 
 @testable import DerbyStore
 
-/// Adds a numbered Foxes car (level 1) and one accepted heat per lane with the given times.
 @discardableResult
 func addRacedCar(
     _ store: EventStore, number: Int?, name: String, times: [Int], level: Int? = 1,
@@ -72,7 +71,6 @@ func addRunOff(_ store: EventStore, cars: [(entry: Int64, time: Int)]) throws {
     }
 }
 
-/// Saves a photo through the production pipeline and returns its stored, event-relative paths.
 @discardableResult
 func savePhotoThroughStore(_ store: EventStore, number: Int) throws -> (original: String, crop: String) {
     let entry = try store.database.write { db -> Int64 in
@@ -91,7 +89,6 @@ func savePhotoThroughStore(_ store: EventStore, number: Int) throws -> (original
     return (saved.originalFile, saved.cropFile!)
 }
 
-/// Stores a logo the way the engine does: `branding/logo-<token>.png`, row holding that path.
 func setLogoLikeTheEngine(_ store: EventStore, token: String = "abc") throws -> String {
     let relative = "\(EventStore.brandingFolderName)/logo-\(token).png"
     try Data("logo".utf8).write(to: store.folder.appendingPathComponent(relative))

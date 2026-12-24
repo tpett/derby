@@ -135,4 +135,20 @@ struct ExportResultsCSVFileTests {
             #expect(lines[2].hasPrefix("T,Foxes,2,1,"))
         }
     }
+
+    @Test func theFileParsesOnceTheByteOrderMarkIsStripped() throws {
+        try withStore { store in
+            try setTitle(store, "=Spring, \"2027\"\nÜ 日本語")
+            try setLaneCount(store, 2)
+            try addRacedCar(store, number: 1, name: "Zoë \"Z\", Jr.", times: [3_000_000, 3_000_000])
+            let file = store.folder.deletingLastPathComponent().appendingPathComponent("r.csv")
+            try store.exportResultsCSV(to: file)
+            let bytes = try Data(contentsOf: file)
+            let rows = try CSVParser.parse(String(decoding: bytes.dropFirst(3), as: UTF8.self))
+            #expect(rows.count == 2)
+            #expect(rows[1][0] == "'=Spring, \"2027\"\nÜ 日本語")
+            #expect(rows[1][5] == "Zoë \"Z\", Jr.")
+            #expect(try CSVParser.parse(String(decoding: bytes, as: UTF8.self)).first?.first != "Event")
+        }
+    }
 }
