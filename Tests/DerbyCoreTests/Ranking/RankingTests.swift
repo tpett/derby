@@ -430,18 +430,37 @@ func everyUnfinishedOutcomeLosesToAFinisher(outcome: LaneOutcome) {
     #expect(s.rows.map(\.place) == [1, 2])
 }
 
-@Test func roundOrderInTheInputDoesNotChangeTheOutcome() {
+@Test func roundsWithEqualTimestampsOrderByHeatIdInAnyInputOrder() {
     var f = tiedField(2)
     f.heats += [runOffHeat(900), runOffHeat(901)]
     f.runs += [
         runOffRun(heat: 900, entry: 1, us: 3_000_000),
-        runOffRun(heat: 900, entry: 2, lane: 2, us: 3_000_000),
+        runOffRun(heat: 900, entry: 2, lane: 2, us: 3_100_000),
         runOffRun(heat: 901, entry: 1, us: 3_100_000),
         runOffRun(heat: 901, entry: 2, lane: 2, us: 3_000_000),
     ]
     let a = round([1, 2], heats: [900])
     let b = round([1, 2], heats: [901])
-    #expect(standings(f, rounds: [a, b]).rows == standings(f, rounds: [b, a]).rows)
+    #expect(standings(f, rounds: [a, b]).rows.map(\.entry.rawValue) == [1, 2])
+    #expect(standings(f, rounds: [b, a]).rows.map(\.entry.rawValue) == [1, 2])
+}
+
+@Test func earlierRoundForASubsetDoesNotSettleTheCarsLeftTiedByALaterRound() {
+    var f = tiedField(3)
+    f.heats += [runOffHeat(900), runOffHeat(901)]
+    f.runs += [
+        runOffRun(heat: 900, entry: 1, us: 3_000_000, at: 10),
+        runOffRun(heat: 900, entry: 2, lane: 2, us: 3_100_000, at: 10),
+        runOffRun(heat: 901, entry: 1, lane: 1, us: 3_000_000, at: 20),
+        runOffRun(heat: 901, entry: 2, lane: 2, us: 3_000_000, at: 20),
+        runOffRun(heat: 901, entry: 3, lane: 3, us: 3_500_000, at: 20),
+    ]
+    let old = round([1, 2], heats: [900])
+    let new = round([1, 2, 3], heats: [901])
+    for rounds in [[old, new], [new, old]] {
+        let s = standings(f, rounds: rounds)
+        #expect(s.rows.map(\.place) == [1, 1, 3])
+    }
 }
 
 @Test func partiallyTiedRunOffIsRacedAgainOnlyAmongTheStillTiedCars() {
