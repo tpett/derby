@@ -100,11 +100,9 @@ extension EventStore {
         return issues
     }
 
-    /// Nil when the stored path does not resolve inside the photos folder.
     public func photoAssetURL(_ path: String) -> URL? {
         assetURL(forStoredPath: path, folderName: Self.photosFolderName, in: photosFolder)
     }
-
     /// Nil when the stored path does not resolve inside the branding folder.
     public func brandingAssetURL(_ path: String) -> URL? {
         assetURL(forStoredPath: path, folderName: Self.brandingFolderName, in: brandingFolder)
