@@ -16,7 +16,8 @@ final class AccessibilityProbe {
 
     /// Hosts the view filling a window that can later be resized, as a user dragging the window edge would.
     init<V: View>(_ view: V, size: CGSize) async {
-        host = NSHostingView(rootView: AnyView(view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)))
+        let filling = view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        host = NSHostingView(rootView: AnyView(filling))
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false)
