@@ -9,6 +9,13 @@ public struct TimerSettings: Equatable, Sendable, Codable {
     /// Seconds after the gate opens before the operator is offered keep waiting, enter by hand or re-run.
     public var resultTimeoutSeconds = TimerSettings.defaultResultTimeoutSeconds
 
+    /// Now Racing lists lanes from the highest to the lowest; nothing else changes.
+    public var reverseLaneOrder = false
+
+    private enum CodingKeys: String, CodingKey {
+        case sensors, resultTimeoutSeconds, reverseLaneOrder
+    }
+
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -17,6 +24,14 @@ public struct TimerSettings: Equatable, Sendable, Codable {
         resultTimeoutSeconds =
             try values.decodeIfPresent(Int.self, forKey: .resultTimeoutSeconds)
             ?? Self.defaultResultTimeoutSeconds
+        reverseLaneOrder = try values.decodeIfPresent(Bool.self, forKey: .reverseLaneOrder) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(sensors, forKey: .sensors)
+        try values.encode(resultTimeoutSeconds, forKey: .resultTimeoutSeconds)
+        if reverseLaneOrder { try values.encode(true, forKey: .reverseLaneOrder) }
     }
 
     public func laneMapping(laneCount: Int) -> TimerLaneMapping {
