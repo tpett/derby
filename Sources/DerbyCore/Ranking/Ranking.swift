@@ -109,13 +109,14 @@ public enum Ranking {
     private static func resolve(
         _ tied: Set<EntryID>, rounds: [RunOffRound], runs: [Run], heats: [Heat]
     ) -> [[EntryID]] {
-        for round in rounds where round.tied == tied {
+        for (index, round) in rounds.enumerated() where round.tied == tied {
             guard let ordered = RunOff.order(round, runs: runs, heats: heats),
                 ordered.count > 1
             else { continue }
+            let later = Array(rounds[(index + 1)...])
             return ordered.flatMap { ids in
                 ids.count > 1
-                    ? resolve(Set(ids), rounds: rounds, runs: runs, heats: heats) : [ids]
+                    ? resolve(Set(ids), rounds: later, runs: runs, heats: heats) : [ids]
             }
         }
         return [tied.sorted()]
