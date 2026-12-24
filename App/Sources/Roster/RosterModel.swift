@@ -88,6 +88,9 @@ final class RosterModel {
         guard let entry = loadedEntry, !entry.isRemoved else {
             return .unavailable("Load a racer first.")
         }
+        if draft != RosterDraft(entry: entry) {
+            return .unavailable("Save changes before overriding.")
+        }
         if entry.overrideReady { return .clear }
         if entry.isWithdrawn { return .unavailable("Reinstate this car first.") }
         if entry.schedulingEligibility(weightLimit: weightLimit) == .eligible {
@@ -190,6 +193,10 @@ final class RosterModel {
 
     func setOverrideReady(_ enabled: Bool, reason: String) {
         guard busyReason == nil, let id = draft.entryID else { return }
+        if case .unavailable(let reason) = overrideOffer {
+            message = Message(text: reason, isError: true)
+            return
+        }
         run {
             try engine.setOverrideReady(id, enabled, reason: reason)
         } success: {

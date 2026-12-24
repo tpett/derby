@@ -4,7 +4,6 @@ import SwiftUI
 struct TiesCard: View {
     let model: RaceControlModel
     @State private var choosing: Set<TieRow.ID> = []
-    @State private var picks: [EntryID: Int] = [:]
 
     var body: some View {
         let ties = model.ties
@@ -34,32 +33,63 @@ struct TiesCard: View {
     }
 
     @ViewBuilder private func judgeChoice(_ tie: TieRow) -> some View {
-        let blocker = tie.buildBlocker ?? model.judgeLanesBlocker(tie)
         Button(choosing.contains(tie.id) ? "Hide lane choice" : "Race Judge picks lanes…") {
             if choosing.remove(tie.id) == nil { choosing.insert(tie.id) }
         }
         .buttonStyle(RosterButtonStyle())
-        .disabled(blocker != nil)
-        .help(blocker ?? "Choose each tied car's lane instead of the random draw")
-        if blocker == nil, choosing.contains(tie.id) {
-            ForEach(Array(zip(tie.tie.entries, tie.cars)), id: \.0) { car, label in
-                Picker(label, selection: lane(of: car)) {
-                    Text("Choose a lane").tag(0)
-                    ForEach(1...model.laneCount, id: \.self) { Text("Lane \($0)").tag($0) }
-                }
-                .frame(minHeight: 44)
-                .help("Lane for \(label)")
-                .accessibilityLabel("Lane for \(label)")
+        .disabled(tie.buildBlocker != nil)
+        .help(tie.buildBlocker ?? "Choose each tied car's lane instead of the random draw")
+        if tie.buildBlocker == nil, choosing.contains(tie.id) {
+            ForEach(tie.tie.entries.indices, id: \.self) { index in
+                laneRow(tie, car: tie.tie.entries[index], label: tie.cars[index])
             }
-            Button("Build run-off with these lanes") { model.buildRunOff(tie, judgeLanes: picks) }
+            let blocker = model.judgeLanesBlocker(tie)
+            Button("Build run-off with these lanes") { model.buildRunOffWithJudgeLanes(tie) }
                 .buttonStyle(RosterButtonStyle(kind: .primary))
-                .help("Build the run-off with the lanes chosen above; the choice is logged")
+                .disabled(blocker != nil)
+                .help(blocker ?? "Build the run-off with the lanes chosen above; the choice is logged")
+            if let blocker {
+                Text(blocker)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.color(.chipAttentionText))
+            }
         }
     }
 
-    private func lane(of car: EntryID) -> Binding<Int> {
+    private func laneRow(_ tie: TieRow, car: EntryID, label: String) -> some View {
+        HStack {
+            Text(label).font(.system(size: 14))
+            Spacer()
+            if model.judgeHeatCount(tie) > 1 {
+                Picker("Heat", selection: heat(tie, car)) {
+                    Text("Heat").tag(0)
+                    ForEach(1...model.judgeHeatCount(tie), id: \.self) { Text("Heat \($0)").tag($0) }
+                }
+                .frame(width: 130)
+                .frame(minHeight: 44)
+                .help("Heat for \(label)")
+                .accessibilityLabel("Heat for \(label)")
+            }
+            Picker("Lane", selection: lane(tie, car)) {
+                Text("Lane").tag(0)
+                ForEach(1...model.laneCount, id: \.self) { Text("Lane \($0)").tag($0) }
+            }
+            .frame(width: 130)
+            .frame(minHeight: 44)
+            .help("Lane for \(label)")
+            .accessibilityLabel("Lane for \(label)")
+        }
+    }
+
+    private func lane(_ tie: TieRow, _ car: EntryID) -> Binding<Int> {
         Binding(
-            get: { picks[car] ?? 0 },
-            set: { picks[car] = $0 == 0 ? nil : $0 })
+            get: { model.judgeSlot(tie, car).lane ?? 0 },
+            set: { model.setJudgeLane(tie, car, $0 == 0 ? nil : $0) })
+    }
+
+    private func heat(_ tie: TieRow, _ car: EntryID) -> Binding<Int> {
+        Binding(
+            get: { model.judgeSlot(tie, car).heat ?? 0 },
+            set: { model.setJudgeHeat(tie, car, $0 == 0 ? nil : $0) })
     }
 }

@@ -107,7 +107,16 @@ struct RosterRowView: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.color(row.weightText == "—" ? .inkMuted : .ink))
                 .frame(width: 100, alignment: .leading)
-            StatusChipView(chip: row.chip).frame(width: 160, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                StatusChipView(chip: row.chip)
+                if row.isOverridden {
+                    Text("Overridden")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.color(.chipAttentionText))
+                        .accessibilityLabel("Overridden: scheduled although not ready")
+                }
+            }
+            .frame(width: 160, alignment: .leading)
             Spacer()
             Button(row.action.title, action: act)
                 .buttonStyle(.link)
