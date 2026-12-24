@@ -13,6 +13,9 @@ struct RGB: Equatable {
     static let blue = RGB(r: 0, g: 0, b: 255)
     static let yellow = RGB(r: 255, g: 255, b: 0)
     static let magenta = RGB(r: 255, g: 0, b: 255)
+    static let cyan = RGB(r: 0, g: 255, b: 255)
+    static let white = RGB(r: 255, g: 255, b: 255)
+    static let black = RGB(r: 0, g: 0, b: 0)
 
     func isClose(to other: RGB, tolerance: Int = 48) -> Bool {
         abs(Int(r) - Int(other.r)) <= tolerance && abs(Int(g) - Int(other.g)) <= tolerance
@@ -20,15 +23,19 @@ struct RGB: Equatable {
     }
 }
 
-/// An upright picture: four colored quadrants with a magenta band across the left and right
-/// edges, so any rotation, mirroring or off-center crop changes what a sample point sees.
 struct UprightPicture {
     var width: Int
     var height: Int
-    var band: Int
+    var left = 0
+    var right = 0
+    var top = 0
+    var bottom = 0
 
     func color(x: Int, y: Int) -> RGB {
-        if x < band || x >= width - band { return .magenta }
+        if x < left { return .magenta }
+        if x >= width - right { return .cyan }
+        if y < top { return .white }
+        if y >= height - bottom { return .black }
         switch (x < width / 2, y < height / 2) {
         case (true, true): return .red
         case (false, true): return .green
@@ -38,8 +45,6 @@ struct UprightPicture {
     }
 }
 
-/// Where raw pixel (x, y) of a `rawWidth` x `rawHeight` buffer lands in the upright picture
-/// once EXIF orientation 1 through 8 is applied.
 func uprightCoordinate(
     orientation: Int, x: Int, y: Int, rawWidth w: Int, rawHeight h: Int
 ) -> (x: Int, y: Int) {
@@ -56,7 +61,7 @@ func uprightCoordinate(
     }
 }
 
-func makeJPEG(picture: UprightPicture, orientation: Int) -> Data {
+func makeJPEG(picture: UprightPicture, orientation: Int, withLocation: Bool = false) -> Data {
     let swaps = orientation >= 5
     let rawWidth = swaps ? picture.height : picture.width
     let rawHeight = swaps ? picture.width : picture.height
@@ -79,15 +84,27 @@ func makeJPEG(picture: UprightPicture, orientation: Int) -> Data {
             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         return context.makeImage()!
     }
+    var properties: [CFString: Any] = [
+        kCGImagePropertyOrientation: orientation,
+        kCGImageDestinationLossyCompressionQuality: 0.95,
+    ]
+    if withLocation {
+        properties[kCGImagePropertyGPSDictionary] =
+            [
+                kCGImagePropertyGPSLatitude: 12.5,
+                kCGImagePropertyGPSLatitudeRef: "N",
+                kCGImagePropertyGPSLongitude: 45.25,
+                kCGImagePropertyGPSLongitudeRef: "E",
+            ] as [CFString: Any]
+        properties[kCGImagePropertyExifDictionary] =
+            [
+                kCGImagePropertyExifUserComment: "synthetic"
+            ] as [CFString: Any]
+    }
     let data = NSMutableData()
     let destination = CGImageDestinationCreateWithData(
         data, UTType.jpeg.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(
-        destination, image,
-        [
-            kCGImagePropertyOrientation: orientation,
-            kCGImageDestinationLossyCompressionQuality: 0.95,
-        ] as CFDictionary)
+    CGImageDestinationAddImage(destination, image, properties as CFDictionary)
     precondition(CGImageDestinationFinalize(destination))
     return data as Data
 }
@@ -107,6 +124,8 @@ struct DecodedImage {
     var height: Int
     var typeIdentifier: String?
     var orientation: Int?
+    var hasLocation: Bool
+    var hasExif: Bool
     private var pixels: [UInt8]
 
     init?(_ data: Data) {
@@ -118,6 +137,8 @@ struct DecodedImage {
         typeIdentifier = CGImageSourceGetType(source) as String?
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         orientation = properties?[kCGImagePropertyOrientation] as? Int
+        hasLocation = properties?[kCGImagePropertyGPSDictionary] != nil
+        hasExif = properties?[kCGImagePropertyExifDictionary] != nil
         pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard
