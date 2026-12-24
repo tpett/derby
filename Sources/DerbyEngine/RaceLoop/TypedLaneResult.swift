@@ -13,8 +13,6 @@ public struct TypedLaneResult: Sendable, Equatable {
 }
 
 enum TypedResultValidator {
-    /// `occupied` maps each lane holding a present car to its entry. Rows come back in lane order,
-    /// one per occupied lane.
     static func validate(
         _ typed: [TypedLaneResult], occupied: [Int: Int64], laneCount: Int
     ) throws -> [LaneResult] {

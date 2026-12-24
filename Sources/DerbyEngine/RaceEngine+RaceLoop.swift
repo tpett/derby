@@ -125,7 +125,6 @@ extension RaceEngine {
         accepted(group)
     }
 
-    /// Saves typed times as the heat's pending result without accepting them.
     public func saveTypedResult(heat id: Int, typed: [TypedLaneResult]) throws {
         try execute("save-typed-result") { tx in
             guard try tx.heatRecord(id: Int64(id)) != nil else {
