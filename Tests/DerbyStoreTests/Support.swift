@@ -10,6 +10,7 @@ func withTemporaryFolder<T>(_ body: (URL) throws -> T) throws -> T {
     return try body(root)
 }
 
+@discardableResult
 func withStore<T>(_ body: (EventStore) throws -> T) throws -> T {
     try withTemporaryFolder { root in
         let store = try EventStore.create(at: root.appendingPathComponent("Spring 2027.derby"))
