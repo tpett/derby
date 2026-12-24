@@ -62,6 +62,18 @@ struct RehearsalEventTests {
         }
     }
 
+    @Test func refusesAnEventWithADisabledLevelBeforeWritingAnything() async throws {
+        try await withEngine { h in
+            try h.engine.setLevelEnabled(LevelID(2), enabled: false)
+            let before = try h.auditRows().count
+            #expect(throws: EngineError.rehearsalNeedsEveryLevel) {
+                try RehearsalEvent.fill(h.engine, seed: seed)
+            }
+            #expect(try h.entryCount() == 0)
+            #expect(try h.auditRows().count == before)
+        }
+    }
+
     @Test func refusesToFillTheSameEventTwice() async throws {
         try await withEngine { h in
             try RehearsalEvent.fill(h.engine, seed: seed)
