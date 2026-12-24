@@ -7,8 +7,15 @@ import XCTest
 
 @MainActor
 final class SettingsModelTests: XCTestCase {
-    private func model(_ f: SettingsFixture, backup: [BackupWarning] = []) -> SettingsModel {
-        SettingsModel(engine: f.engine, assessBackup: { _ in backup })
+    private func model(
+        _ f: SettingsFixture, backup: [BackupWarning] = [],
+        timeout: InMemoryTimerTimeout = InMemoryTimerTimeout()
+    ) -> SettingsModel {
+        SettingsModel(engine: f.engine, assessBackup: { _ in backup }, timerTimeout: timeout)
+    }
+
+    private func logoURL(_ f: SettingsFixture, _ name: String) throws -> URL {
+        try f.writeFile(name, try f.pngData())
     }
 
     func testDraftsStartFromTheStoredEvent() async throws {
@@ -372,10 +379,35 @@ final class SettingsModelTests: XCTestCase {
             m.commit(.setting(.backupFolder))
             XCTAssertEqual(
                 m.backupWarnings,
-                ["This folder is on the laptop's own disk. If the laptop fails, the backups go with it."])
+                ["This folder is on the same disk as this event. One disk failure would lose both."])
             m.backupFolder = ""
             m.commit(.setting(.backupFolder))
             XCTAssertEqual(m.backupWarnings, [])
+        }
+    }
+
+    func testInternalDiskAndSameDiskAreDifferentWarnings() async throws {
+        try await withSettingsFixture { f in
+            let m = model(f, backup: [.sameDiskAsEvent, .destinationOnInternalDisk])
+            m.backupFolder = "/Users/test/Backups"
+            m.commit(.setting(.backupFolder))
+            XCTAssertEqual(
+                m.backupWarnings,
+                [
+                    "This folder is on the same disk as this event. One disk failure would lose both.",
+                    "This folder is on the laptop's own disk. If the laptop fails, the backups go with it.",
+                ])
+        }
+    }
+
+    func testOnlyTheInternalDiskWarningNamesTheLaptop() async throws {
+        try await withSettingsFixture { f in
+            let m = model(f, backup: [.destinationOnInternalDisk])
+            m.backupFolder = "/Users/test/Backups"
+            m.commit(.setting(.backupFolder))
+            XCTAssertEqual(
+                m.backupWarnings,
+                ["This folder is on the laptop's own disk. If the laptop fails, the backups go with it."])
         }
     }
 
@@ -383,7 +415,8 @@ final class SettingsModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let m = model(f)
             let source = try f.writeFile("mark.png", try f.pngData())
-            await m.chooseLogo(source)
+            m.startChoosingLogo(source)
+            await m.finishLogoChange()
             XCTAssertNotNil(f.engine.snapshot.event.logoURL)
             XCTAssertNil(m.errors[.logo])
             XCTAssertEqual(m.preview.logoURL, f.engine.snapshot.event.logoURL)
@@ -394,7 +427,8 @@ final class SettingsModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let m = model(f)
             let source = try f.writeFile("mark.png", Data("not an image".utf8))
-            await m.chooseLogo(source)
+            m.startChoosingLogo(source)
+            await m.finishLogoChange()
             XCTAssertNil(f.engine.snapshot.event.logoURL)
             XCTAssertEqual(m.errors[.logo], "The logo must be a PNG file.")
         }
@@ -403,7 +437,8 @@ final class SettingsModelTests: XCTestCase {
     func testRemovingTheLogoClearsIt() async throws {
         try await withSettingsFixture { f in
             let m = model(f)
-            await m.chooseLogo(try f.writeFile("mark.png", try f.pngData()))
+            m.startChoosingLogo(try f.writeFile("mark.png", try f.pngData()))
+            await m.finishLogoChange()
             m.removeLogo()
             XCTAssertNil(f.engine.snapshot.event.logoURL)
             XCTAssertNil(m.preview.logoURL)
@@ -418,6 +453,178 @@ final class SettingsModelTests: XCTestCase {
             XCTAssertEqual(m.preview.title, "SPRING DERBY")
             XCTAssertEqual(m.preview.troopLine, "TROOP 1 · RACE DAY")
             XCTAssertEqual(f.engine.snapshot.event.title, "Worthy Derby")
+        }
+    }
+}
+
+extension SettingsModelTests {
+    func testLogoChangesAreSerialisedWhileOneIsSaving() async throws {
+        try await withSettingsFixture { f in
+            let m = model(f)
+            let first = try logoURL(f, "a.png")
+            let second = try logoURL(f, "b.png")
+            m.startChoosingLogo(first)
+            XCTAssertTrue(m.isChangingLogo)
+            m.startChoosingLogo(second)
+            m.removeLogo()
+            await m.finishLogoChange()
+            XCTAssertFalse(m.isChangingLogo)
+            let rows = try f.store.auditEntries().filter { $0.field == "logo_file" }
+            XCTAssertEqual(rows.count, 1)
+            XCTAssertNotNil(f.engine.snapshot.event.logoURL)
+        }
+    }
+
+    func testRemoveIsIgnoredWhileALogoIsSaving() async throws {
+        try await withSettingsFixture { f in
+            let m = model(f)
+            m.startChoosingLogo(try logoURL(f, "a.png"))
+            await m.finishLogoChange()
+            m.startChoosingLogo(try logoURL(f, "b.png"))
+            m.removeLogo()
+            await m.finishLogoChange()
+            XCTAssertNotNil(f.engine.snapshot.event.logoURL)
+        }
+    }
+
+    func testCancellingASavingLogoWritesNothingAndShowsNoError() async throws {
+        try await withSettingsFixture { f in
+            let m = model(f)
+            let before = try f.auditCount()
+            m.startChoosingLogo(try logoURL(f, "a.png"))
+            m.cancelLogoChange()
+            await m.finishLogoChange()
+            XCTAssertFalse(m.isChangingLogo)
+            XCTAssertNil(f.engine.snapshot.event.logoURL)
+            XCTAssertNil(m.errors[.logo])
+            XCTAssertEqual(try f.auditCount(), before)
+        }
+    }
+
+    func testTheResultTimeoutStartsFromTheStoredValue() async throws {
+        try await withSettingsFixture { f in
+            XCTAssertEqual(model(f, timeout: InMemoryTimerTimeout(seconds: 45)).resultTimeout, "45")
+        }
+    }
+
+    func testTheResultTimeoutSavesAPositiveWholeNumber() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            let m = model(f, timeout: timeout)
+            m.resultTimeout = " 60 "
+            m.commit(.resultTimeout)
+            XCTAssertEqual(timeout.resultTimeoutSeconds, 60)
+            XCTAssertEqual(m.resultTimeout, "60")
+            XCTAssertEqual(m.status, .saved)
+        }
+    }
+
+    func testTheResultTimeoutRefusesOtherText() async throws {
+        for text in ["0", "-5", "", "soon", "2.5"] {
+            try await withSettingsFixture { f in
+                let timeout = InMemoryTimerTimeout()
+                let m = model(f, timeout: timeout)
+                m.resultTimeout = text
+                m.commit(.resultTimeout)
+                XCTAssertEqual(
+                    m.errors[.resultTimeout], "Enter a whole number of seconds, 1 or more.", text)
+                XCTAssertEqual(timeout.resultTimeoutSeconds, 30)
+                XCTAssertEqual(timeout.writes, 0)
+            }
+        }
+    }
+
+    func testAFailedTimeoutSaveIsReported() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            timeout.failing = true
+            let m = model(f, timeout: timeout)
+            m.resultTimeout = "40"
+            m.commit(.resultTimeout)
+            XCTAssertNotNil(m.errors[.resultTimeout])
+            XCTAssertEqual(timeout.resultTimeoutSeconds, 30)
+        }
+    }
+
+    func testSubmitThenBlurWritesOnce() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            let m = model(f, timeout: timeout)
+            m.resultTimeout = "40"
+            m.commit(.resultTimeout)
+            m.commit(.resultTimeout)
+            XCTAssertEqual(timeout.writes, 1)
+        }
+    }
+
+    func testBlurThenDisappearWritesOnce() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            let m = model(f, timeout: timeout)
+            m.resultTimeout = "40"
+            m.commit(.resultTimeout)
+            m.commit(.resultTimeout)
+            m.commit(.resultTimeout)
+            XCTAssertEqual(timeout.writes, 1)
+        }
+    }
+
+    func testVisitingAFieldWithoutChangingItWritesNothing() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            let m = model(f, timeout: timeout)
+            m.commit(.resultTimeout)
+            m.commit(.title)
+            m.commit(.setting(.weightLimit))
+            XCTAssertEqual(timeout.writes, 0)
+            XCTAssertEqual(try f.auditCount(), 0)
+        }
+    }
+
+    func testEditingBackToTheSavedValueAfterASaveWritesAgain() async throws {
+        try await withSettingsFixture { f in
+            let timeout = InMemoryTimerTimeout()
+            let m = model(f, timeout: timeout)
+            m.resultTimeout = "40"
+            m.commit(.resultTimeout)
+            m.resultTimeout = "30"
+            m.commit(.resultTimeout)
+            XCTAssertEqual(timeout.writes, 2)
+            XCTAssertEqual(timeout.resultTimeoutSeconds, 30)
+        }
+    }
+
+    func testAnOccupiedLevelIsDisabledWithAReason() async throws {
+        try await withSettingsFixture { f in
+            let level = try XCTUnwrap(f.engine.snapshot.levels.first)
+            let id = try XCTUnwrap(level.id)
+            XCTAssertNil(model(f).levelDisabledReason(id))
+            _ = try f.addEntry(number: 1, level: id.rawValue)
+            try f.engine.reload()
+            XCTAssertEqual(
+                model(f).levelDisabledReason(id),
+                "\(level.name) has 1 car. Move or remove it before turning the level off.")
+        }
+    }
+
+    func testAnOccupiedButDisabledLevelCanStillBeTurnedOn() async throws {
+        try await withSettingsFixture { f in
+            let id = try XCTUnwrap(f.engine.snapshot.levels.last?.id)
+            let m = model(f)
+            m.setLevel(id, enabled: false)
+            XCTAssertNil(m.levelDisabledReason(id))
+        }
+    }
+
+    func testOpenClassIsDisabledWithAReasonOnlyWhileOccupied() async throws {
+        try await withSettingsFixture { f in
+            XCTAssertNil(model(f).openClassDisabledReason)
+            _ = try f.addEntry(number: 1, open: true)
+            _ = try f.addEntry(number: 2, open: true)
+            try f.engine.reload()
+            XCTAssertEqual(
+                model(f).openClassDisabledReason,
+                "The Open class has 2 cars. Remove them before turning it off.")
         }
     }
 }
@@ -458,6 +665,39 @@ final class SettingsMessagesTests: XCTestCase {
 }
 
 final class BrandingPreviewTests: XCTestCase {
+    func testAShortTitleKeepsTheBaseSize() {
+        let preview = BrandingPreview(title: "Worthy Derby", troopLine: nil, logoURL: nil)
+        XCTAssertEqual(
+            preview.titleFit(baseSize: 40, boxWidth: 10_000), TextFit(size: 40, truncates: false))
+    }
+
+    func testALongTitleShrinksByTheSharedHeaderRule() {
+        let preview = BrandingPreview(
+            title: String(repeating: "W", count: 40), troopLine: nil, logoURL: nil)
+        let natural = CondensedFont.measuredWidth(of: preview.title, size: 40)
+        let box = natural * 3 / 4
+        XCTAssertEqual(
+            preview.titleFit(baseSize: 40, boxWidth: box),
+            PublicFit.headerTitle(baseSize: 40, naturalWidth: natural, boxWidth: box))
+        XCTAssertLessThan(preview.titleFit(baseSize: 40, boxWidth: box).size, 40)
+    }
+
+    func testATitleTooWideEvenAtHalfSizeTruncates() {
+        let preview = BrandingPreview(
+            title: String(repeating: "W", count: 40), troopLine: nil, logoURL: nil)
+        let fit = preview.titleFit(baseSize: 40, boxWidth: 20)
+        XCTAssertEqual(fit, TextFit(size: 20, truncates: true))
+    }
+
+    func testTheLogoFitsTheHeaderBoxWithoutStretching() {
+        let preview = BrandingPreview(title: "T", troopLine: nil, logoURL: nil)
+        XCTAssertEqual(
+            preview.logoSize(imageWidth: 1000, imageHeight: 1000), LogoSize(width: 72, height: 72))
+        XCTAssertEqual(
+            preview.logoSize(imageWidth: 1000, imageHeight: 100), LogoSize(width: 216, height: 22))
+        XCTAssertNil(preview.logoSize(imageWidth: 0, imageHeight: 10))
+    }
+
     func testBlankTitleShowsTheDefault() {
         XCTAssertEqual(
             BrandingPreview(title: "  ", troopLine: "", logoURL: nil).title, "WORTHY DERBY")
