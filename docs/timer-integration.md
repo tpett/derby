@@ -68,6 +68,8 @@ Timer & Display has a "Test run" that arms the timer with no heat and shows the 
 7. Save the logs as test fixtures and replay them in the Timer Lab.
 8. Export the finished profile and add what you learned to this document.
 
+For a timer that is not built in, follow docs/timer-reverse-engineering.md.
+
 Set aside at least two hours with the track before the event. Two hours is the whole budget, so the common timers are built in as profiles written from their published manuals, and an unknown one is a profile edit, not a code change.
 
 ## Timer profiles
