@@ -15,7 +15,6 @@ public struct WelcomeTimes: Sendable, Equatable {
 extension RaceEngine {
     public nonisolated static let maxWelcomeTimeLength = 40
 
-    /// Blank text is stored as no text. Only changed fields write audit rows.
     public func setWelcomeTimes(_ times: WelcomeTimes) throws {
         func normalized(_ text: String?) -> String? {
             let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

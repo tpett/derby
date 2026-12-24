@@ -75,10 +75,12 @@ extension RaceEngine {
     /// row. The superseded file is removed after the commit.
     @discardableResult
     public func setLogo(from source: URL) async throws -> LogoUpdate {
+        try Task.checkCancellation()
         let staged = try await Self.stageLogo(from: source, in: store)
         let operations = logoFiles
         let previous: String?
         do {
+            try Task.checkCancellation()
             previous = try store.perform("set-logo", at: clock()) { tx in
                 let attributes = try? FileManager.default.attributesOfItem(atPath: staged.url.path)
                 guard (attributes?[.size] as? Int) == staged.bytes else {

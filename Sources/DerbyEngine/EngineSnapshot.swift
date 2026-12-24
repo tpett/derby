@@ -31,6 +31,9 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var roster: [Entry]
     /// True once any accepted run exists.
     public var racingStarted: Bool
+    /// Active cars per level; a level with none is absent.
+    public var levelCarCounts: [LevelID: Int]
+    public var openClassCarCount: Int
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
         let state = try store.loadEngineState()
@@ -52,7 +55,10 @@ public struct EngineSnapshot: Sendable, Equatable {
                     enabled: $0.enabled)
             },
             roster: state.entries.map(Entry.init(record:)),
-            racingStarted: state.hasAcceptedRun)
+            racingStarted: state.hasAcceptedRun,
+            levelCarCounts: Dictionary(
+                uniqueKeysWithValues: state.levelEntryCounts.map { (LevelID($0.key), $0.value) }),
+            openClassCarCount: state.openEntryCount)
     }
 }
 

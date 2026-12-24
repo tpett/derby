@@ -8,6 +8,9 @@ public struct EngineState: Sendable {
     public var levels: [LevelRecord]
     public var entries: [EntryRecord]
     public var hasAcceptedRun: Bool
+    /// Active cars per level id; withdrawn cars count, removed ones do not. Absent means none.
+    public var levelEntryCounts: [Int64: Int]
+    public var openEntryCount: Int
 }
 
 extension EventStore {
@@ -22,7 +25,18 @@ extension EventStore {
                 levels: try LevelRecord.order(Column("sort_order"), Column("id")).fetchAll(db),
                 entries: try EntryRecord.order(Column("id")).fetchAll(db),
                 hasAcceptedRun: try RunRecord.filter(Column("accepted_at") != nil).fetchCount(db)
-                    > 0)
+                    > 0,
+                levelEntryCounts: Dictionary(
+                    uniqueKeysWithValues: try Row.fetchAll(
+                        db,
+                        sql: """
+                            SELECT level_id, COUNT(*) AS cars FROM entry
+                            WHERE removed_at IS NULL AND level_id IS NOT NULL GROUP BY level_id
+                            """
+                    ).map { (($0["level_id"] as Int64), ($0["cars"] as Int)) }),
+                openEntryCount: try EntryRecord.filter(
+                    Column("class") == RacerClass.open.rawValue && Column("removed_at") == nil
+                ).fetchCount(db))
         }
     }
 }

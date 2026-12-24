@@ -11,7 +11,6 @@ public struct EventRecord: Hashable, Sendable, FetchableRecord, PersistableRecor
     public var checkinTime: Timestamp?
     public var racingTime: Timestamp?
     public var awardsTime: Timestamp?
-    /// Plain text shown on the Welcome scene, so "after lunch" is allowed.
     public var welcomeCheckin: String?
     public var welcomeRacing: String?
     public var welcomeAwards: String?
