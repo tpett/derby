@@ -65,6 +65,12 @@ public final class EventStore: Sendable {
         return EventStore(folder: folder, database: try openDatabase(at: folder, rejectingNewer: true))
     }
 
+    /// Leaves every committed row in `event.sqlite` and the write-ahead log empty, so the file
+    /// can be copied on its own.
+    public func moveWriteAheadLogIntoDatabase() throws {
+        try database.writeWithoutTransaction { try $0.checkpoint(.truncate) }
+    }
+
     public func close() throws {
         try database.close()
     }

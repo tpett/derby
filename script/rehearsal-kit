@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Writes a new rehearsal event package of 24 invented racers. Usage: script/rehearsal-kit <folder>.derby [seed]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=script/env
+source script/env
+exec swift run DerbyRehearsal "$(cd "$(dirname "${1:?usage: script/rehearsal-kit <folder>.derby [seed]}")" && pwd)/$(basename "$1")" "${@:2}"

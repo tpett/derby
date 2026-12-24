@@ -20,8 +20,8 @@ struct RehearsalRosterTests {
 
     @Test func registeredNumbersAreUniqueAndThreeCarsAwaitAssignNumbers() {
         let cars = RehearsalRoster.cars(seed: seed)
-        let numbers = cars.compactMap { car -> Int? in
-            if case .preRegistered(let number) = car.registration { return number }
+        let numbers: [Int?] = cars.compactMap { car in
+            if case .preRegistered(let number) = car.registration { return .some(number) }
             return nil
         }
         #expect(numbers.count == 23)

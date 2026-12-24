@@ -54,6 +54,7 @@ struct RehearsalEventTests {
     @Test func refusesAnEventThatAlreadyHasCars() async throws {
         try await withEngine { h in
             try h.addEntry(number: 7)
+            try h.engine.reload()
             #expect(throws: EngineError.rehearsalNeedsEmptyEvent) {
                 try RehearsalEvent.fill(h.engine, seed: seed)
             }
@@ -94,6 +95,9 @@ struct RehearsalEventTests {
 
         try RehearsalEvent.create(at: folder, seed: seed)
 
+        let loose = folder.appendingPathComponent("event.sqlite-wal")
+        let walBytes = (try? loose.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        #expect(walBytes == 0)
         let store = try EventStore.open(at: folder)
         defer { try? store.close() }
         let engine = try RaceEngine(store: store)
