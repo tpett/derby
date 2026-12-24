@@ -25,7 +25,8 @@ struct BackupStatusLine: Equatable {
             break
         }
         if let failure = status.failure {
-            let earlier = status.lastSuccess.map { "Last good backup \(clock($0))." }
+            let earlier =
+                status.lastSuccess.map { "Last good backup \(clock($0))." }
                 ?? "No backup has been written yet."
             return BackupStatusLine(text: "Backup failed: \(failure). \(earlier)", tone: .problem)
         }

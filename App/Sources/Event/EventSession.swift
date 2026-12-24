@@ -52,15 +52,15 @@ final class EventSession {
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
     private let makeBackupTicker: @MainActor () -> any BackupTicker
-    private let makeBackupCoordinator:
-        (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
+    private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirement: Task<Void, Never>?
 
     init(
         recents: RecentEvents,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
-        makeBackupCoordinator: @escaping (EventStore, BackupDestination, BackupSchedule) ->
+        makeBackupCoordinator:
+            @escaping (EventStore, BackupDestination, BackupSchedule) ->
             any BackupTriggering = RaceEngine.liveBackupCoordinator
     ) {
         self.recents = recents

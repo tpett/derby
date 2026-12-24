@@ -1,8 +1,8 @@
 import DerbyCore
-@testable import DerbyStore
 import Foundation
 
 @testable import DerbyEngine
+@testable import DerbyStore
 
 @MainActor
 final class FakeTicker: BackupTicker {

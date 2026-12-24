@@ -28,7 +28,12 @@ struct EngineBackupWiringTests {
             try await acceptNext(h, sequence: 1)
             await h.engine.waitForBackups()
             let calls = await fakes.calls()
-            #expect(calls == [.init(destination: BackupDestination(folder: URL(fileURLWithPath: folder, isDirectory: true)), now: at(6_000))])
+            #expect(
+                calls == [
+                    .init(
+                        destination: BackupDestination(folder: URL(fileURLWithPath: folder, isDirectory: true)),
+                        now: at(6_000))
+                ])
             #expect(h.engine.backupStatus.lastSuccess == at(6_000))
             #expect(h.engine.backupStatus.failure == nil)
         }
