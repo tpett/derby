@@ -27,6 +27,8 @@ public struct ProfileTestReport: Sendable {
         public let outcome: FrameOutcome
     }
 
+    public init() {}
+
     public var validationIssues: [ProfileIssue] = []
     public var lines: [Line] = []
     public var lineCount = 0

@@ -1,5 +1,6 @@
 import DerbyCore
 import DerbyEngine
+import DerbyTimer
 import SwiftUI
 
 @testable import DerbyApp
@@ -60,7 +61,27 @@ extension VisualQAScenario {
             Shot(
                 "sheet-audit-log", width: 760, height: 600,
                 AuditView(provider: InMemoryAuditProvider(entries: audit))),
+            Shot("sheet-timer-lab", width: 1240, height: 900, TimerLabView(model: labModel(custom: false))),
+            Shot("sheet-timer-lab-custom", width: 1240, height: 3300, TimerLabView(model: labModel(custom: true))),
         ]
+    }
+
+    private func labModel(custom: Bool) -> TimerLabModel {
+        let store = TimerProfileStore(
+            directory: root.appendingPathComponent("lab-profiles-\(custom)", isDirectory: true))
+        let model = TimerLabModel(hub: midRace.timerHub!, store: store)
+        model.inputFormat = .text
+        if custom {
+            model.select(BuiltInTimerProfiles.dtx000.id)
+            model.duplicate()
+            model.draft.name = "Borrowed track timer"
+            model.pastedText = "1 3.0412 2 3.0977 3 3.1210 4 3.2055\\r\\n2 3.0001 1 3.1x2\\r\\n"
+        } else {
+            model.select(BuiltInTimerProfiles.fastTrack.id)
+            model.pastedText = "A=3.041! B=3.098\" C=3.121# D=3.206$\\r\\nA=3.1x1! B=3.250\"\\r\\n"
+        }
+        model.usePastedText()
+        return model
     }
 
     private func publicWindow(testPattern: Bool) -> some View {

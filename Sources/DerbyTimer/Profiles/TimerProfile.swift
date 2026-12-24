@@ -220,7 +220,7 @@ public struct LineRule: Hashable, Sendable, Codable {
             }
         }
 
-        var readsResults: Bool { self == .result || self == .resultPart }
+        public var readsResults: Bool { self == .result || self == .resultPart }
     }
 
     public var kind: Kind

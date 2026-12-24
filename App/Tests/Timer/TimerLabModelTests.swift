@@ -27,9 +27,11 @@ final class TimerLabModelTests: XCTestCase {
     private func makeLab(
         _ f: SettingsFixture, link: (any SerialLink)? = nil
     ) -> TimerLabModel {
-        TimerLabModel(
+        let source: (@MainActor () -> (any SerialLink)?)?
+        if let link { source = { link } } else { source = nil }
+        return TimerLabModel(
             hub: makeHub(f), store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
-            makeCaptureLink: { link })
+            makeCaptureLink: source)
     }
 
     func testBuiltInsAreOfferedFirstAndOpenReadOnly() async throws {
@@ -96,7 +98,7 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.inputFormat = .text
-            lab.pastedText = "A=3.001! B=3.002\\\" C=3.003#\\r\\n"
+            lab.pastedText = "A=3.001! B=3.002\" C=3.003#\\r\\n"
             lab.usePastedText()
             XCTAssertNil(lab.error)
             XCTAssertEqual(lab.report.heats.count, 1)
@@ -211,10 +213,11 @@ final class TimerLabModelTests: XCTestCase {
             var custom = BuiltInTimerProfiles.dtx000
             custom.id = "borrowed"
             custom.name = "Borrowed track"
-            try f.engine.updateTimerSettings { $0.profile = custom }
+            let borrowed = custom
+            try f.engine.updateTimerSettings { $0.profile = borrowed }
             let lab = makeLab(f)
             XCTAssertEqual(lab.selectedID, "borrowed")
-            XCTAssertEqual(lab.draft, custom)
+            XCTAssertEqual(lab.draft, borrowed)
         }
     }
 
@@ -242,7 +245,17 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             XCTAssertEqual(
-                lab.captureDisabledReason, "No driver for a USB track timer yet. Paste bytes or open a saved log instead.")
+                lab.captureDisabledReason,
+                "No driver for a USB track timer yet. Paste bytes or open a saved log instead.")
+        }
+    }
+
+    func testTheTimerScreenNamesTheProfileTheEventUses() async throws {
+        try await withSettingsFixture { f in
+            let screen = makeModel(makeHub(f))
+            XCTAssertNil(screen.eventProfileName)
+            try f.engine.updateTimerSettings { $0.profile = BuiltInTimerProfiles.pdt }
+            XCTAssertEqual(screen.eventProfileName, BuiltInTimerProfiles.pdt.name)
         }
     }
 }

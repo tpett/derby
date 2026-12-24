@@ -1,0 +1,354 @@
+import DerbyEngine
+import DerbyTimer
+import Foundation
+import Observation
+
+struct LabResultRow: Equatable, Identifiable {
+    var heat: Int
+    var sensor: Int
+    var timeText: String
+    var microsecondsText: String
+    var placeText: String
+
+    var id: String { "\(heat)-\(sensor)" }
+}
+
+struct LabLineRow: Equatable, Identifiable {
+    enum Kind: Equatable { case result, partial, gate, model, end, ignored, unmatched, failed }
+
+    var number: Int
+    var text: String
+    var kind: Kind
+    var detail: String
+
+    var id: Int { number }
+}
+
+@MainActor
+@Observable
+final class TimerLabModel {
+    static let hexByteLimit = 4096
+    static let hexBytesPerRow = 8
+    static let lineRowLimit = 200
+
+    private(set) var custom: [TimerProfile] = []
+    private(set) var problems: [ProfileProblem] = []
+    private(set) var selectedID: String
+    private(set) var issues: [ProfileIssue] = []
+    private(set) var report = ProfileTestReport()
+    private(set) var capturedBytes = Data()
+    private(set) var hexRows: [String] = []
+    private(set) var hexTruncated = false
+    private(set) var captureState = RawCapture.State.idle
+    private(set) var activeProfile: TimerProfile?
+    private(set) var status: String?
+    private(set) var error: String?
+
+    var inputFormat = CaptureInput.Format.text
+    var pastedText = ""
+    var draft: TimerProfile {
+        didSet {
+            guard draft != oldValue else { return }
+            issues = draft.validate()
+            retest()
+        }
+    }
+
+    @ObservationIgnored private let hub: TimerHub
+    @ObservationIgnored private let store: TimerProfileStore
+    @ObservationIgnored private let makeCaptureLink: (@MainActor () -> (any SerialLink)?)?
+    @ObservationIgnored private var capture: RawCapture?
+
+    init(
+        hub: TimerHub, store: TimerProfileStore,
+        makeCaptureLink: (@MainActor () -> (any SerialLink)?)? = nil
+    ) {
+        self.hub = hub
+        self.store = store
+        self.makeCaptureLink = makeCaptureLink
+        let active = (try? hub.engine.timerSettings())?.profile
+        activeProfile = active
+        let first = active ?? BuiltInTimerProfiles.all[0]
+        selectedID = first.id
+        draft = first
+        reloadLibrary()
+        issues = draft.validate()
+        retest()
+    }
+
+    var builtIns: [TimerProfile] { BuiltInTimerProfiles.all }
+
+    var profiles: [TimerProfile] {
+        var all = builtIns + custom
+        if let activeProfile, !all.contains(where: { $0.id == activeProfile.id }) { all.append(activeProfile) }
+        return all
+    }
+
+    var isBuiltInSelected: Bool { builtIns.contains { $0.id == selectedID } }
+    private var isSaved: Bool { custom.contains { $0.id == selectedID } }
+
+    private var storedSelection: TimerProfile? {
+        profiles.first { $0.id == selectedID }
+    }
+
+    var isDirty: Bool { !isBuiltInSelected && storedSelection != draft }
+
+    var saveDisabledReason: String? {
+        if isBuiltInSelected { return "Built-in profiles cannot be edited. Duplicate it first." }
+        if !issues.isEmpty { return Self.fixFirst }
+        if isSaved, !isDirty { return "Nothing has changed." }
+        return nil
+    }
+
+    var deleteDisabledReason: String? {
+        if isBuiltInSelected { return "Built-in profiles cannot be deleted." }
+        return isSaved ? nil : "This profile is not saved on this Mac."
+    }
+
+    var clearDisabledReason: String? { hub.switchBlockedReason }
+
+    var exportDisabledReason: String? { issues.isEmpty ? nil : Self.fixFirst }
+
+    var useDisabledReason: String? {
+        if !issues.isEmpty { return Self.fixFirst }
+        return hub.switchBlockedReason
+    }
+
+    var captureDisabledReason: String? {
+        guard makeCaptureLink != nil else {
+            return "No driver for a USB track timer yet. Paste bytes or open a saved log instead."
+        }
+        if hub.engine.timerState.connection != .detached {
+            return "The timer is connected. Choose Manual entry under Timer Connection first."
+        }
+        return issues.contains { $0.field.hasPrefix("serial") } ? Self.fixFirst : nil
+    }
+
+    var isCapturing: Bool { captureState == .opening || captureState == .capturing }
+
+    func message(for field: String) -> String? {
+        let found = issues.filter { $0.field == field }.map(\.message)
+        return found.isEmpty ? nil : found.joined(separator: " ")
+    }
+
+    var resultRows: [LabResultRow] {
+        report.heats.enumerated().flatMap { heat, lanes in
+            lanes.map { lane in
+                LabResultRow(
+                    heat: heat + 1, sensor: lane.lane,
+                    timeText: lane.time.map { TimerTimeText.seconds(microseconds: $0) } ?? "No time",
+                    microsecondsText: lane.time.map { "\($0) µs" } ?? "—",
+                    placeText: lane.place.map(String.init) ?? "—")
+            }
+        }
+    }
+
+    var lineRows: [LabLineRow] {
+        report.lines.prefix(Self.lineRowLimit).map { line in
+            let (kind, detail): (LabLineRow.Kind, String)
+            switch line.outcome {
+            case .result(let lanes): (kind, detail) = (.result, "\(lanes.count) lanes")
+            case .part(let lanes): (kind, detail) = (.partial, "\(lanes.count) lanes, waiting for the end line")
+            case .gate: (kind, detail) = (.gate, "Gate opened")
+            case .model(let name): (kind, detail) = (.model, "Timer name: \(name)")
+            case .end: (kind, detail) = (.end, "End of results")
+            case .ignored: (kind, detail) = (.ignored, "Ignored")
+            case .unmatched: (kind, detail) = (.unmatched, "No rule matches this line")
+            case .failed(let failure): (kind, detail) = (.failed, "Column \(failure.column): \(failure.message)")
+            }
+            return LabLineRow(number: line.number, text: line.text, kind: kind, detail: detail)
+        }
+    }
+
+    var failureText: String? { report.firstFailure?.explanation }
+
+    var summaryText: String {
+        if !report.validationIssues.isEmpty { return "The profile has problems, so nothing was tested." }
+        if capturedBytes.isEmpty { return "Capture, paste or open some timer bytes to test this profile." }
+        var parts = ["\(capturedBytes.count) bytes", "\(report.lineCount) lines", "\(report.heats.count) results"]
+        if report.unmatchedLineCount > 0 { parts.append("\(report.unmatchedLineCount) not matched") }
+        if report.unterminatedByteCount > 0 {
+            parts.append("\(report.unterminatedByteCount) bytes with no line ending")
+        }
+        if report.missingIdentification { parts.append("no timer name seen") }
+        return parts.joined(separator: ", ") + "."
+    }
+
+    func select(_ id: String) {
+        guard let next = profiles.first(where: { $0.id == id }) else { return }
+        selectedID = id
+        draft = next
+        issues = draft.validate()
+        retest()
+        clearMessages()
+    }
+
+    func duplicate() {
+        guard let copy = attempt({ try store.duplicate(draft) }) else { return }
+        reloadLibrary()
+        selectedID = copy.id
+        draft = copy
+        succeed("Created \(copy.name).")
+    }
+
+    func save() {
+        guard saveDisabledReason == nil else {
+            error = saveDisabledReason
+            return
+        }
+        guard (attempt { try store.save(draft) }) != nil else { return }
+        selectedID = draft.id
+        reloadLibrary()
+        succeed("Saved \(draft.name).")
+    }
+
+    func delete() {
+        guard deleteDisabledReason == nil else {
+            error = deleteDisabledReason
+            return
+        }
+        let name = draft.name
+        guard (attempt { try store.delete(id: selectedID) }) != nil else { return }
+        reloadLibrary()
+        select(builtIns[0].id)
+        succeed("Deleted \(name).")
+    }
+
+    func importProfile(from url: URL) {
+        guard let imported = attempt({ try store.importProfile(from: url) }) else { return }
+        reloadLibrary()
+        selectedID = imported.id
+        draft = imported
+        succeed("Imported \(imported.name).")
+    }
+
+    func exportProfile(to url: URL) {
+        guard exportDisabledReason == nil else {
+            error = exportDisabledReason
+            return
+        }
+        guard (attempt { try store.export(draft, to: url) }) != nil else { return }
+        succeed("Exported \(draft.name) to \(url.lastPathComponent).")
+    }
+
+    func usePastedText() {
+        do {
+            setBytes(try CaptureInput.bytes(from: pastedText, format: inputFormat))
+            succeed("Testing \(capturedBytes.count) pasted bytes.")
+        } catch let failure as CaptureInputError {
+            error = failure.message
+            status = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadFile(_ url: URL) {
+        guard let data = attempt({ try Data(contentsOf: url) }) else { return }
+        if let text = String(data: data, encoding: .utf8),
+            let entries = try? TimerLog.parse(text), !entries.isEmpty,
+            let bytes = try? CaptureInput.bytes(from: text, format: .timerLog)
+        {
+            setBytes(bytes)
+            succeed("Loaded the received bytes from \(url.lastPathComponent).")
+        } else {
+            setBytes(data)
+            succeed("Loaded \(url.lastPathComponent) as raw bytes.")
+        }
+    }
+
+    func startCapture() async {
+        guard captureDisabledReason == nil, let link = makeCaptureLink?() else {
+            error = captureDisabledReason
+            return
+        }
+        clearMessages()
+        let session = RawCapture(link: link)
+        capture = session
+        await session.start(baudRate: draft.serial.baudRate)
+        await refreshCapture()
+    }
+
+    func refreshCapture() async {
+        guard let capture else { return }
+        let state = await capture.state
+        let bytes = await capture.bytes
+        if state != captureState { captureState = state }
+        if case .failed(let code) = state { error = "The port stopped with error \(code)." }
+        if bytes != capturedBytes { setBytes(bytes) }
+    }
+
+    func stopCapture() async {
+        guard let capture else { return }
+        await capture.stop()
+        await refreshCapture()
+        succeed("Captured \(capturedBytes.count) bytes.")
+    }
+
+    func clearCapture() async {
+        await capture?.clear()
+        setBytes(Data())
+    }
+
+    func useForEvent() {
+        guard useDisabledReason == nil else {
+            error = useDisabledReason
+            return
+        }
+        let chosen = draft
+        guard (attempt { try hub.engine.updateTimerSettings { $0.profile = chosen } }) != nil else { return }
+        activeProfile = chosen
+        succeed("This event now uses \(chosen.name).")
+    }
+
+    func clearEventProfile() {
+        guard clearDisabledReason == nil else {
+            error = clearDisabledReason
+            return
+        }
+        guard (attempt { try hub.engine.updateTimerSettings { $0.profile = nil } }) != nil else { return }
+        activeProfile = nil
+        succeed("This event no longer has a timer profile.")
+    }
+
+    private func setBytes(_ bytes: Data) {
+        capturedBytes = bytes
+        hexRows = HexDump.lines(bytes.prefix(Self.hexByteLimit), bytesPerLine: Self.hexBytesPerRow)
+        hexTruncated = bytes.count > Self.hexByteLimit
+        retest()
+    }
+
+    private func retest() {
+        report = ProfileTester.test(profile: draft, bytes: capturedBytes)
+    }
+
+    private func reloadLibrary() {
+        guard let listing = attempt({ try store.list() }) else { return }
+        custom = listing.profiles
+        problems = listing.problems
+    }
+
+    private func attempt<T>(_ work: () throws -> T) -> T? {
+        do {
+            let value = try work()
+            error = nil
+            return value
+        } catch {
+            self.error = TimerProfileStore.message(error)
+            status = nil
+            return nil
+        }
+    }
+
+    private func succeed(_ status: String) {
+        self.status = status
+        error = nil
+    }
+
+    private func clearMessages() {
+        status = nil
+        error = nil
+    }
+
+    private static let fixFirst = "Fix the highlighted fields first."
+}

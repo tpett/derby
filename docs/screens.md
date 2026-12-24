@@ -204,6 +204,7 @@ The operator spends the day here.
 - Lane mapping uses each sensor once. Choosing one already in use swaps the two.
 - "Reverse lane order on screen" changes only the order of rows on Now Racing.
 - The raw log shows the latest 500 lines. Everything is stored. "Clear" clears the view, not the stored log. Add "Save log", which writes the whole stored log, not just the view, to a text file.
+- "Timer profile" names the profile this event reads the timer with and opens the Timer Lab (Shift-Command-L). The Lab captures, pastes or opens timer bytes, shows them as hex and text, and tests them against a built-in or custom profile: lane times, a line-by-line outcome, and the first failing line with its column. Custom profiles are edited with a message under each invalid field, and can be duplicated, saved, deleted, imported and exported as files. "Use for this event" stores the profile in the event and is blocked, with the reason, while a heat is Armed or Running. Live capture is disabled, with the reason, while a timer is attached or there is no USB driver. Details in [timer-integration.md](timer-integration.md#timer-profiles).
 - Simulator mode shows a "SIMULATOR" label on every management screen, so it is never mistaken for the real thing.
 - Test pattern: a border at the screen edges, 5% margins, the lane colors and sample text.
 

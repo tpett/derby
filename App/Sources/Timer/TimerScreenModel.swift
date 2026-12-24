@@ -98,6 +98,8 @@ final class TimerScreenModel {
         isTestRunActive ? nil : "Start a test run first."
     }
 
+    var eventProfileName: String? { (try? engine.timerSettings())?.profile?.name }
+
     var mapping: TimerLaneMapping { timerSettings.laneMapping(laneCount: laneCount) }
 
     var mappingRows: [LaneMappingRow] {
