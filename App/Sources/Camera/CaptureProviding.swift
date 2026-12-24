@@ -1,7 +1,5 @@
 import Foundation
 
-/// Everything the sheet needs from a camera. `AVCaptureProvider` is the only AVFoundation
-/// implementation; tests use a fake.
 @MainActor
 protocol CaptureProviding: AnyObject {
     var authorization: CameraAuthorization { get }

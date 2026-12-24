@@ -35,7 +35,7 @@ final class RosterModel {
     private(set) var message: Message?
     private(set) var busyReason: String?
     private let storePhoto: @MainActor (EntryID, URL) async throws -> Void
-    private var capturedPhotoCopy: URL?
+    private let capturedPhoto = CapturedPhotoFile()
 
     init(
         engine: RaceEngine,
@@ -254,16 +254,20 @@ final class RosterModel {
             message = Message(text: "The photo could not be kept: \(error.localizedDescription)", isError: true)
             return false
         }
+        capturedPhoto.adopt(copy)
         draft.pendingPhoto = copy
-        capturedPhotoCopy = copy
         message = nil
         return true
     }
 
+    func discardCapturedPhoto() {
+        if let copy = capturedPhoto.url, draft.pendingPhoto == copy { draft.pendingPhoto = nil }
+        capturedPhoto.remove()
+    }
+
     private func releaseCapturedPhotoIfReplaced() {
-        guard let copy = capturedPhotoCopy, draft.pendingPhoto != copy else { return }
-        try? FileManager.default.removeItem(at: copy)
-        capturedPhotoCopy = nil
+        guard let copy = capturedPhoto.url, draft.pendingPhoto != copy else { return }
+        capturedPhoto.remove()
     }
 
     private func resetDraft() {
@@ -285,8 +289,7 @@ final class RosterModel {
             return nil
         }
         guard let photo = draft.pendingPhoto else { return id }
-        let ownedCopy = capturedPhotoCopy == photo ? photo : nil
-        capturedPhotoCopy = nil
+        let ownedCopy = capturedPhoto.url == photo ? capturedPhoto.release() : nil
         draft.pendingPhoto = nil
         defer { ownedCopy.map { try? FileManager.default.removeItem(at: $0) } }
         do {

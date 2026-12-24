@@ -9,7 +9,6 @@ enum CameraFraming {
     static let gravity: AVLayerVideoGravity = .resizeAspectFill
 }
 
-/// Fills its frame with the camera image.
 struct CameraPreview: NSViewRepresentable {
     let session: AVCaptureSession
 

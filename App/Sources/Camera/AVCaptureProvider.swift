@@ -1,8 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-/// The only AVFoundation code in the sheet. Not unit-tested: no camera exists in CI, so the
-/// owner checks it by hand (docs/spikes/m0-4a-camera.md).
 @MainActor
 final class AVCaptureProvider: NSObject, CaptureProviding {
     static let deviceTypes: [AVCaptureDevice.DeviceType] = [
@@ -13,19 +11,15 @@ final class AVCaptureProvider: NSObject, CaptureProviding {
     var onCamerasChanged: (@MainActor () -> Void)?
     var onSessionEnded: (@MainActor (String) -> Void)?
 
-    private let photoOutput = AVCapturePhotoOutput()
+    private let driver: CameraSessionDriver
     private let discovery = AVCaptureDevice.DiscoverySession(
         deviceTypes: AVCaptureProvider.deviceTypes, mediaType: .video, position: .unspecified)
-    private let sessionQueue = DispatchQueue(label: "app.derby.camera.session")
-    private let generations = CaptureGeneration()
-    private var input: AVCaptureDeviceInput?
     private var observers: [NSObjectProtocol] = []
     private var devicesObservation: NSKeyValueObservation?
 
     override init() {
+        driver = CameraSessionDriver(backend: AVSessionBackend(session: session))
         super.init()
-        session.sessionPreset = .photo
-        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
         observe()
     }
 
@@ -56,79 +50,15 @@ final class AVCaptureProvider: NSObject, CaptureProviding {
     }
 
     func start(cameraID: String) async throws {
-        guard let device = discovery.devices.first(where: { $0.uniqueID == cameraID }) else {
-            throw CaptureError.cameraGone
-        }
-        let generation = generations.advance()
-        let session = session
-        let output = photoOutput
-        let previous = input
-        input = nil
-        let generations = generations
-        let added: AVCaptureDeviceInput = try await withCheckedThrowingContinuation { continuation in
-            sessionQueue.async {
-                session.beginConfiguration()
-                if let previous { session.removeInput(previous) }
-                let result = Result<AVCaptureDeviceInput, Error> {
-                    let newInput = try AVCaptureDeviceInput(device: device)
-                    guard session.canAddInput(newInput) else {
-                        throw CaptureError.cannotUseCamera(device.localizedName)
-                    }
-                    session.addInput(newInput)
-                    if let largest = device.activeFormat.supportedMaxPhotoDimensions.max(by: {
-                        Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height)
-                    }) {
-                        output.maxPhotoDimensions = largest
-                    }
-                    return newInput
-                }
-                session.commitConfiguration()
-                if case .success = result, generations.current == generation {
-                    if !session.isRunning { session.startRunning() }
-                } else if session.isRunning {
-                    session.stopRunning()
-                }
-                continuation.resume(with: result)
-            }
-        }
-        if generations.current == generation { input = added }
+        try await driver.start(deviceID: cameraID)
     }
 
     func stop() {
-        _ = generations.advance()
-        let session = session
-        let previous = input
-        input = nil
-        sessionQueue.async {
-            if session.isRunning { session.stopRunning() }
-            session.beginConfiguration()
-            if let previous { session.removeInput(previous) }
-            session.commitConfiguration()
-        }
+        driver.stop()
     }
 
     func capture() async throws -> Data {
-        guard let device = input?.device else { throw CaptureError.cameraGone }
-        let output = photoOutput
-        let session = session
-        return try await withCheckedThrowingContinuation { continuation in
-            sessionQueue.async {
-                guard session.isRunning else {
-                    continuation.resume(throwing: CaptureError.notRunning)
-                    return
-                }
-                let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-                let limit = output.maxPhotoDimensions
-                if let size = device.activeFormat.supportedMaxPhotoDimensions
-                    .filter({ $0.width <= limit.width && $0.height <= limit.height })
-                    .max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) })
-                {
-                    settings.maxPhotoDimensions = size
-                }
-                let delegate = PhotoDelegate(continuation: continuation)
-                output.capturePhoto(with: settings, delegate: delegate)
-            }
-        }
+        try await driver.capture()
     }
 
     private func observe() {
@@ -158,26 +88,75 @@ final class AVCaptureProvider: NSObject, CaptureProviding {
     }
 }
 
-enum CaptureError: Error, LocalizedError {
-    case cameraGone, notRunning, noPhotoData
-    case cannotUseCamera(String)
+/// Touched only on the driver's queue.
+private final class AVSessionBackend: CaptureSessionBackend, @unchecked Sendable {
+    private let session: AVCaptureSession
+    private let photoOutput = AVCapturePhotoOutput()
+    private var device: AVCaptureDevice?
 
-    var errorDescription: String? {
-        switch self {
-        case .cameraGone: "The camera is no longer connected."
-        case .notRunning: "The camera is not running."
-        case .noPhotoData: "The camera returned no image."
-        case .cannotUseCamera(let name): "Derby cannot use \(name)."
+    init(session: AVCaptureSession) { self.session = session }
+
+    var isRunning: Bool { session.isRunning }
+
+    func configure() {
+        session.beginConfiguration()
+        session.sessionPreset = .photo
+        if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+        session.commitConfiguration()
+    }
+
+    func setInput(deviceID: String?) throws {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        for stale in session.inputs { session.removeInput(stale) }
+        device = nil
+        guard let deviceID else { return }
+        guard let camera = AVCaptureDevice(uniqueID: deviceID) else { throw CaptureError.cameraGone }
+        let input = try AVCaptureDeviceInput(device: camera)
+        guard session.canAddInput(input) else { throw CaptureError.cannotUseCamera(camera.localizedName) }
+        session.addInput(input)
+        device = camera
+        if let largest = Self.largest(camera.activeFormat.supportedMaxPhotoDimensions, within: nil) {
+            photoOutput.maxPhotoDimensions = largest
         }
+    }
+
+    func setRunning(_ running: Bool) {
+        if running, !session.isRunning {
+            session.startRunning()
+        } else if !running, session.isRunning {
+            session.stopRunning()
+        }
+    }
+
+    func capturePhoto(completion: @escaping @Sendable (Result<Data, Error>) -> Void) {
+        guard let device else { return completion(.failure(CaptureError.cameraGone)) }
+        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        let limit = photoOutput.maxPhotoDimensions
+        if let size = Self.largest(device.activeFormat.supportedMaxPhotoDimensions, within: limit) {
+            settings.maxPhotoDimensions = size
+        }
+        let delegate = PhotoDelegate(OnceCompletion(completion))
+        photoOutput.capturePhoto(with: settings, delegate: delegate)
+    }
+
+    private static func largest(_ sizes: [CMVideoDimensions], within limit: CMVideoDimensions?)
+        -> CMVideoDimensions?
+    {
+        sizes
+            .filter { size in limit.map { size.width <= $0.width && size.height <= $0.height } ?? true }
+            .max { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }
     }
 }
 
 private final class PhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
-    private var continuation: CheckedContinuation<Data, Error>?
+    private let lock = NSLock()
+    private var outcome = PhotoCaptureOutcome()
+    private let completion: OnceCompletion<Data>
     private var keepAlive: PhotoDelegate?
 
-    init(continuation: CheckedContinuation<Data, Error>) {
-        self.continuation = continuation
+    init(_ completion: OnceCompletion<Data>) {
+        self.completion = completion
         super.init()
         keepAlive = self
     }
@@ -185,32 +164,16 @@ private final class PhotoDelegate: NSObject, AVCapturePhotoCaptureDelegate, @unc
     func photoOutput(
         _ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?
     ) {
-        defer { keepAlive = nil }
-        if let error {
-            continuation?.resume(throwing: error)
-        } else if let data = photo.fileDataRepresentation() {
-            continuation?.resume(returning: data)
-        } else {
-            continuation?.resume(throwing: CaptureError.noPhotoData)
-        }
-        continuation = nil
-    }
-}
-
-private final class CaptureGeneration: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-
-    var current: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
+        let data = photo.fileDataRepresentation()
+        lock.withLock { outcome.processed(data: data, error: error) }
     }
 
-    func advance() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        value += 1
-        return value
+    func photoOutput(
+        _ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
+        error: Error?
+    ) {
+        let result = lock.withLock { outcome.terminal(error: error) }
+        completion.finish(result)
+        keepAlive = nil
     }
 }

@@ -5,7 +5,7 @@ import Observation
 @Observable
 final class CameraSheetModel {
     enum Phase: Equatable {
-        case starting, live, capturing, denied, restricted, noCamera
+        case starting, live, denied, restricted, noCamera
         case stopped(String)
     }
 
@@ -19,6 +19,7 @@ final class CameraSheetModel {
     private(set) var selectedID: String?
     private(set) var message: String?
     private(set) var isFinished = false
+    private(set) var isCapturing = false
     private(set) var pendingRefresh: Task<Void, Never>?
 
     private let provider: CaptureProviding
@@ -42,7 +43,7 @@ final class CameraSheetModel {
 
     var problem: Problem? {
         switch phase {
-        case .starting, .live, .capturing: nil
+        case .starting, .live: nil
         case .denied:
             Problem(
                 title: "Camera access is off",
@@ -61,10 +62,10 @@ final class CameraSheetModel {
     }
 
     var captureBlocker: String? {
-        switch phase {
+        if isCapturing { return "Taking the photo…" }
+        return switch phase {
         case .live: nil
         case .starting: "Waiting for the camera to start."
-        case .capturing: "Taking the photo…"
         case .denied, .restricted, .noCamera, .stopped: problem?.title
         }
     }
@@ -79,34 +80,46 @@ final class CameraSheetModel {
     func refreshAuthorization() async { await resolveAccess(restart: false) }
 
     func select(_ id: String) async {
-        guard phase != .capturing, !isClosed, cameras.contains(where: { $0.id == id }) else { return }
+        guard !isCapturing, !isClosed, cameras.contains(where: { $0.id == id }) else { return }
         selectedID = id
         await start(id)
     }
 
     func capture() async {
-        guard phase == .live, !isClosed else { return }
-        phase = .capturing
+        guard phase == .live, !isCapturing, !isClosed else { return }
+        isCapturing = true
+        defer { isCapturing = false }
         message = nil
-        let data: Data
+        let mine = generation
+        let result: Result<Data, Error>
         do {
-            data = try await provider.capture()
+            result = .success(try await provider.capture())
         } catch {
-            finishCapture(message: "The photo could not be taken: \(error.localizedDescription)")
-            return
+            result = .failure(error)
         }
         guard !isClosed else { return }
+        guard mine == generation else {
+            message = "The camera changed. Take the photo again."
+            return
+        }
+        let data: Data
+        do {
+            data = try result.get()
+        } catch {
+            message = "The photo could not be taken: \(error.localizedDescription)"
+            return
+        }
         let url = temporaryDirectory.appendingPathComponent("derby-capture-\(UUID().uuidString).jpg")
         defer { try? FileManager.default.removeItem(at: url) }
         do {
             try data.write(to: url)
         } catch {
-            finishCapture(message: "The photo could not be saved: \(error.localizedDescription)")
+            message = "The photo could not be saved: \(error.localizedDescription)"
             return
         }
         let refusal = await attach(url)
         guard !isClosed else { return }
-        finishCapture(message: refusal)
+        message = refusal
         isFinished = refusal == nil
     }
 
@@ -115,11 +128,6 @@ final class CameraSheetModel {
         isClosed = true
         generation += 1
         provider.stop()
-    }
-
-    private func finishCapture(message: String?) {
-        if phase == .capturing { phase = .live }
-        self.message = message
     }
 
     private func resolveAccess(restart: Bool) async {
@@ -153,8 +161,7 @@ final class CameraSheetModel {
             halt(.noCamera)
             return
         }
-        let running = phase == .live || phase == .capturing
-        if !restart, id == previous, running { return }
+        if !restart, id == previous, phase == .live { return }
         await start(id)
     }
 
@@ -179,7 +186,7 @@ final class CameraSheetModel {
     }
 
     private func sessionEnded(_ reason: String) {
-        guard !isClosed, phase == .live || phase == .capturing || phase == .starting else { return }
+        guard !isClosed, phase == .live || phase == .starting else { return }
         generation += 1
         phase = .stopped(reason)
     }

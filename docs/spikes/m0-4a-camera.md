@@ -201,7 +201,7 @@ The sheet is built on the documented defaults, without a verdict: a 4:3 centered
 - **Permission.** All four states are handled. `notDetermined` asks once; `denied` and `restricted` show guidance and (for denied) "Open System Settings"; the app re-checks when it becomes active, so revoking and regranting works while the sheet is open. "Choose file instead…" is always offered, as is "Try again".
 - **Seams that M0.4b can change** (each is one place):
   - Framing (check C): `CameraFraming` in `CameraPreview.swift` (aspect ratio and `videoGravity`). If a plain 4:3 crop frames the car badly, change it to the native aspect and `.resizeAspect`; the saved photo is still cropped by the pipeline.
-  - Recovery (check E): the "Try again" button and the `CameraSheetModel` reload on connect and disconnect notifications already cover manual re-pick. If replug needs more, it belongs in `AVCaptureProvider.start`.
-  - Focus and exposure lock (items 26, 27): not built; add in `AVCaptureProvider.start` if the owner wants it.
+  - Recovery (check E): the "Try again" button and the `CameraSheetModel` reload on connect and disconnect notifications already cover manual re-pick. If replug needs more, it belongs in `CameraSessionDriver.start`.
+  - Focus and exposure lock (items 26, 27): not built; add in `AVSessionBackend.setInput` if the owner wants it.
   - Interruption (items 28, 29): only notifications are used (`wasInterrupted`, `runtimeError`); they put the sheet in "The camera stopped" with Try again.
 - **Owner checks left:** built-in camera, a USB camera, an iPhone through Continuity, the permission prompt, deny and revoke, unplug and replug.

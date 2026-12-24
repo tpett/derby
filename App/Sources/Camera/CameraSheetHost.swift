@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Builds the real camera and wires it to the sheet. Created when the sheet opens.
 struct CameraSheetHost: View {
     let onChooseFile: () -> Void
     @State private var provider: AVCaptureProvider

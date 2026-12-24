@@ -30,6 +30,10 @@ struct CameraSheetView<Preview: View>: View {
         .background(Theme.color(.paper))
         .task { await model.open() }
         .onDisappear { model.close() }
+        .background(WindowCloseObserver(onClose: model.close))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            model.close()
+        }
         .onChange(of: model.isFinished) { _, finished in
             if finished { dismiss() }
         }
