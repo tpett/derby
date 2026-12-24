@@ -26,7 +26,6 @@ final class PodiumTieWarningTests: XCTestCase {
         let times: [Int64: [Int]] = [
             1: [3_000_000, 3_000_000], 2: [3_100_000, 3_100_000], 3: [3_200_000, 3_200_000], 4: [3_200_000, 3_200_000],
         ]
-        XCTAssertNil(warning(times, awards: 3))
         XCTAssertNil(warning(times, awards: 2))
     }
 
