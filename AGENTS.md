@@ -43,3 +43,7 @@ Derby is a native macOS SwiftUI app for running a Trail Life USA Worthy Derby (p
 - `script/gate`: the full gate, same script locally and in CI. `script/gate-selftest` proves the import-boundary and privacy checks fail on violations.
 - `xcodegen generate`: from S2 on, builds the app project from `project.yml`.
 - `xcode-select` may point at the Command Line Tools, which lack `Testing`. The scripts set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` themselves; set it yourself for bare `swift` commands.
+
+## Work tracking (beads)
+
+Work is tracked with `bd`; the database is local, in the main checkout's `.beads/` (git-ignored), shared by every worktree. `bd ready` lists unblocked beads, `bd show <id>` the scope and tests-first bullets, `bd update <id> --claim` takes one, `bd close <id>` finishes it. Each bead is one slice from the build plan, implemented in its own worktree by one implementer and reviewed by a separate reviewer before merge. Close a bead only after its review is clean and the PR is merged. Do not use markdown TODO lists.

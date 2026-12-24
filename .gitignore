@@ -8,3 +8,6 @@ DerivedData/
 *.sqlite-wal
 *.sqlite-shm
 *.derby
+
+# Beads database (local Dolt data shared by all worktrees)
+.beads/
