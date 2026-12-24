@@ -109,6 +109,23 @@ final class ScheduleModel {
         }
     }
 
+    struct LeftOutCar: Equatable {
+        var entry: EntryID
+        var number: Int?
+        var racerName: String
+        var carName: String
+        var reason: String
+    }
+
+    struct BuildReview: Equatable {
+        var leftOut: [LeftOutCar]
+    }
+
+    var buildReview: BuildReview? { nil }
+    func continueBuild() {}
+    func cancelBuild() {}
+    func restore(_ heat: Int) {}
+
     func setLaneCount(_ count: Int) {
         guard count != laneCount else { return }
         run {
