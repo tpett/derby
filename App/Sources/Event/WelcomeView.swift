@@ -14,6 +14,8 @@ struct WelcomeView: View {
                     .help("Create a new event (⌘N)")
                 Button("Open Event…") { session.chooseAndOpenEvent() }
                     .help("Open an existing event folder (⌘O)")
+                Button("Restore From Backup…") { session.isRestoringBackup = true }
+                    .help("Rebuild an event from a backup (⇧⌘O)")
             }
             .controlSize(.large)
             .frame(minHeight: 44)

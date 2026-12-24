@@ -48,12 +48,14 @@ final class EventSession {
     private(set) var timerHub: TimerHub?
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
+    var isRestoringBackup = false
     var lastError: EventSessionError?
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
     private let makeBackupTicker: @MainActor () -> any BackupTicker
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private let restoreWorker: @Sendable (BackupSnapshot, URL) throws -> Void
 
     init(
         recents: RecentEvents,
@@ -61,10 +63,12 @@ final class EventSession {
         makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
         makeBackupCoordinator:
             @escaping (EventStore, BackupDestination, BackupSchedule) ->
-            any BackupTriggering = RaceEngine.liveBackupCoordinator
+            any BackupTriggering = RaceEngine.liveBackupCoordinator,
+        restoreWorker: @escaping @Sendable (BackupSnapshot, URL) throws -> Void = { try $0.restore(to: $1) }
     ) {
         self.recents = recents
         self.home = home
+        self.restoreWorker = restoreWorker
         self.makeBackupTicker = makeBackupTicker
         self.makeBackupCoordinator = makeBackupCoordinator
     }
@@ -85,6 +89,14 @@ final class EventSession {
 
     func waitForRetirement(of engine: RaceEngine) async {
         await retirements[ObjectIdentifier(engine)]?.value
+    }
+
+    /// Rebuilds the snapshot into a new event folder off the main actor, then opens it. The open
+    /// event stays open when the restore fails.
+    func restore(_ snapshot: BackupSnapshot, to target: URL) async throws {
+        let worker = restoreWorker
+        try await Task.detached { try worker(snapshot, target) }.value
+        requestOpen(target)
     }
 
     func requestOpen(_ folder: URL) {

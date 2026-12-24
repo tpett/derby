@@ -34,7 +34,7 @@ final class RestoreMessagesTests: XCTestCase {
     func testDiskFullSaysToFreeSpace() {
         for error in [CocoaError(.fileWriteOutOfSpace), POSIXError(.ENOSPC)] as [Error] {
             XCTAssertTrue(message(error).summary.contains("full"), "\(error)")
-            XCTAssertTrue(message(error).remediation.contains("free"), "\(error)")
+            XCTAssertTrue(message(error).remediation.contains("Free"), "\(error)")
         }
     }
 

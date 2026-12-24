@@ -110,7 +110,11 @@ final class RestoreModelTests: XCTestCase {
     }
 
     func testDefaultNameForAnUntitledEventStillRestores() async throws {
-        try backUp(title: "", at: hour)
+        let snapshot = try backUp(title: "x", at: hour)
+        var db: OpaquePointer?
+        sqlite3_open(snapshot.folder.appending(path: "event.sqlite").path, &db)
+        sqlite3_exec(db, "UPDATE event SET title = ''", nil, nil, nil)
+        sqlite3_close(db)
         let model = makeModel(makeSession())
         await model.load()
         model.select(model.rows[0].id)
