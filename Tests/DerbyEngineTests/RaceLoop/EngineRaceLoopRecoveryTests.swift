@@ -106,6 +106,53 @@ struct EngineRaceLoopRecoveryTests {
         }
     }
 
+    @Test func theRestageAndTheNoticeShareOneCommandAndGroup() async throws {
+        try await withEngine { h in
+            try h.raceHeat(.running)
+            let (_, store) = try reopen(h)
+            defer { try? store.close() }
+            let rows = try store.database.read {
+                try AuditEntryRecord.filter(Column("command") == "restore-interrupted-heat").fetchAll($0)
+            }
+            #expect(Set(rows.map(\.entity)) == ["heat", "interrupted_heat_notice"])
+            #expect(Set(rows.map(\.groupID)).count == 1)
+        }
+    }
+
+    @Test func acknowledgingAuditsTheNoticeDeletion() async throws {
+        try await withEngine { h in
+            try h.raceHeat(.armed)
+            let (engine, store) = try reopen(h)
+            defer { try? store.close() }
+            try engine.acknowledgeInterruptedHeatRecovery()
+            let rows = try store.database.read {
+                try AuditEntryRecord.filter(Column("command") == "acknowledge-interrupted-heat").fetchAll($0)
+            }
+            #expect(rows.map(\.entity) == ["interrupted_heat_notice"])
+            #expect(try store.interruptedHeatNotice() == nil)
+        }
+    }
+
+    @Test func aFailedNoticeWriteLeavesTheHeatAsItWas() async throws {
+        try await withEngine { h in
+            let heat = try h.raceHeat(.armed)
+            let folder = h.store.folder
+            try h.store.database.write {
+                try $0.execute(
+                    sql: """
+                        CREATE TRIGGER refuse_notice BEFORE INSERT ON interrupted_heat_notice
+                        BEGIN SELECT RAISE(ABORT, 'refused'); END
+                        """)
+            }
+            try h.store.close()
+            let store = try EventStore.open(at: folder)
+            defer { try? store.close() }
+            #expect(throws: DatabaseError.self) { try RaceEngine(store: store, clock: { at(9_000) }) }
+            #expect(try store.heatRecord(id: Int64(heat.id))?.status == .armed)
+            #expect(try store.interruptedHeatNotice() == nil)
+        }
+    }
+
     @Test func theRestoreIsOneAuditedCommandAndANormalReopenWritesNothing() async throws {
         try await withEngine { h in
             try h.raceHeat(.armed, sequence: 1)

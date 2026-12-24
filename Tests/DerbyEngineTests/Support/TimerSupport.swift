@@ -267,6 +267,7 @@ final class ControlledTimer: TimerAdapter {
     var connectLatch: Latch?
     var resetLatch: Latch?
     var connectError: (any Error)?
+    var armError: (any Error)?
 
     var eventsTerminated: Bool { termination.isSet }
 
@@ -317,7 +318,10 @@ final class ControlledTimer: TimerAdapter {
         }
     }
 
-    func arm(lanes: Set<Int>) async throws { calls.append(.arm(lanes)) }
+    func arm(lanes: Set<Int>) async throws {
+        calls.append(.arm(lanes))
+        if let error = armError { throw error }
+    }
 
     func forceEnd() async throws { calls.append(.forceEnd) }
 }

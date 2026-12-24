@@ -46,6 +46,25 @@ struct EventStoreFailureTests {
         }
     }
 
+    @Test func openingAnEventInsideAnInaccessibleFolderIsNotReportedAsNotAnEvent() throws {
+        try withTemporaryFolder { root in
+            let parent = root.appendingPathComponent("drive")
+            let folder = parent.appendingPathComponent("e.derby")
+            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+            try EventStore.create(at: folder).close()
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: parent.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path) }
+            do {
+                _ = try EventStore.open(at: folder)
+                Issue.record("expected failure")
+            } catch let error as EventStoreError {
+                Issue.record("reported \(error) for a package behind an unreadable folder")
+            } catch {
+                #expect((error as NSError).domain == NSCocoaErrorDomain)
+            }
+        }
+    }
+
     @Test func openingAFolderWithoutADatabaseIsNotAnEvent() throws {
         try withTemporaryFolder { root in
             let folder = root.appendingPathComponent("empty.derby")

@@ -124,6 +124,23 @@ final class EventSessionLaunchTests: XCTestCase {
         XCTAssertEqual(remembered.path, folder.path)
     }
 
+    func testAnInaccessibleAncestorKeepsTheRememberedLocationAndIsNotReportedMissing() throws {
+        let drive = root.appending(path: "Drive", directoryHint: .isDirectory)
+        let folder = drive.appending(path: "Race Day.derby", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        try makeEvent(at: folder, title: "Race Day")
+        remembered.path = folder.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: drive.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: drive.path)
+        }
+        let session = launch()
+        session.restoreLastEvent()
+        XCTAssertNil(session.engine)
+        XCTAssertEqual(session.lastError, .failed(.open, .permissionDenied))
+        XCTAssertEqual(remembered.path, folder.path)
+    }
+
     func testAFolderThatIsNotAnEventIsForgottenOnRelaunch() throws {
         let folder = root.appending(path: "Empty.derby", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

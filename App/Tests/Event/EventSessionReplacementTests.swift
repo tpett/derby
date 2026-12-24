@@ -126,6 +126,43 @@ final class EventSessionReplacementTests: XCTestCase {
         XCTAssertEqual(session.lastError, .heatInProgress)
     }
 
+    func testAHeatStartedWhileThePanelIsOpenStillBlocksTheChosenPackage() throws {
+        let other = try makeEvent("Other")
+        let current = try makeEvent("Current")
+        let session = makeSession()
+        try session.open(current)
+        let engine = session.engine
+        session.chooseAndOpenEvent {
+            try? self.startHeat(in: session, status: .running)
+            return other
+        }
+        XCTAssertEqual(session.lastError, .heatInProgress)
+        XCTAssertTrue(session.engine === engine)
+        XCTAssertEqual(session.engine?.snapshot.schedule.heats.map(\.status), [.running])
+    }
+
+    func testReplacementIsRefusedWhileTheTimerIsSuspendedMidArm() async throws {
+        let other = try makeEvent("Other")
+        let current = try makeEvent("Current")
+        let session = makeSession()
+        try session.open(current)
+        try startHeat(in: session, status: .staged)
+        let engine = try XCTUnwrap(session.engine)
+        let heat = try XCTUnwrap(engine.snapshot.schedule.heats.first)
+        let latch = Latch()
+        try await engine.attachTimer(StubTimer(resetLatch: latch))
+        let arming = Task { try await engine.armTimer(heat: Int64(heat.id)) }
+        await latch.waitUntilEntered()
+        session.requestOpen(other)
+        XCTAssertEqual(session.lastError, .heatInProgress)
+        XCTAssertTrue(session.engine === engine)
+        await latch.release()
+        try await arming.value
+        session.lastError = nil
+        session.requestOpen(other)
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Other")
+    }
+
     func testThePanelChoiceOpensWhenIdle() throws {
         let other = try makeEvent("Other")
         let session = makeSession()
