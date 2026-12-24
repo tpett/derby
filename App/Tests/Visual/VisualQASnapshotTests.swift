@@ -7,7 +7,16 @@ import XCTest
 final class VisualQASnapshotTests: XCTestCase {
     func testEveryScreenRendersANonEmptyImageOfItsSize() async throws {
         let scenario = try await VisualQAScenario.make()
-        defer { scenario.close() }
+        do {
+            try await renderEveryShot(of: scenario)
+        } catch {
+            await scenario.close()
+            throw error
+        }
+        await scenario.close()
+    }
+
+    private func renderEveryShot(of scenario: VisualQAScenario) async throws {
         let directory = VisualQAOutput.directory
         try? FileManager.default.removeItem(at: directory)
 

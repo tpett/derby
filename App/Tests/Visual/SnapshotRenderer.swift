@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Vision
 
 @testable import DerbyApp
 
@@ -11,20 +12,9 @@ enum SnapshotError: Error {
 
 @MainActor
 enum SnapshotRenderer {
-    /// One pixel per point, light appearance, so the same view always gives the same pixels.
     static func render<V: View>(_ view: V, size: CGSize) async throws -> NSBitmapImageRep {
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
-        host.frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
-        window.contentView = host
-        window.orderFront(nil)
+        let (host, window) = await hosted(view, size: size)
         defer { window.orderOut(nil) }
-
-        await settle(host)
 
         guard
             let rep = NSBitmapImageRep(
@@ -35,6 +25,31 @@ enum SnapshotRenderer {
         rep.size = size
         host.cacheDisplay(in: host.bounds, to: rep)
         return rep
+    }
+
+    /// The text a reader would see in the rendered view, found by text recognition.
+    static func visibleText<V: View>(of view: V, size: CGSize) async throws -> [String] {
+        let image = try await render(view, size: size)
+        guard let cgImage = image.cgImage else { throw SnapshotError.noBitmap }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: cgImage).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    }
+
+    private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.orderFront(nil)
+        await settle(host)
+        return (host, window)
     }
 
     private static func settle(_ host: NSHostingView<some View>) async {
@@ -71,7 +86,9 @@ extension NSBitmapImageRep {
 }
 
 enum VisualQAOutput {
-    static var directory: URL {
+    static var directory: URL { base.appendingPathComponent("screenshots", isDirectory: true) }
+
+    private static var base: URL {
         if let override = ProcessInfo.processInfo.environment["DERBY_VISUAL_QA_DIR"] {
             return URL(fileURLWithPath: override, isDirectory: true)
         }

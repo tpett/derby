@@ -5,10 +5,10 @@ import UniformTypeIdentifiers
 struct TimerScreen: View {
     @State private var model: TimerScreenModel
 
-    init(hub: TimerHub) {
+    init(hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts()) {
         _model = State(
             initialValue: TimerScreenModel(
-                hub: hub, logWriter: AtomicTimerLogWriter(), ports: DeviceDirectoryPorts()))
+                hub: hub, logWriter: AtomicTimerLogWriter(), ports: ports))
     }
 
     var body: some View {

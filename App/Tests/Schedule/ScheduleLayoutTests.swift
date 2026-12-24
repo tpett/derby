@@ -1,18 +1,20 @@
+import DerbyCore
+import DerbyEngine
+import SwiftUI
 import XCTest
 
 @testable import DerbyApp
 
+@MainActor
 final class ScheduleLayoutTests: XCTestCase {
-    private let tableWidthAt1440 = (1440 - 248) - 2 * 40 - 380 - 24
+    private let tableWidthAt1440: CGFloat = 708
 
-    func testEachLaneColumnFitsACarNumberBesideTheFixedColumnsInA1440Window() {
-        XCTAssertGreaterThanOrEqual(
-            ScheduleColumns.laneWidth(tableWidth: tableWidthAt1440, laneCount: 4), 56)
-    }
-
-    func testMoreLanesNarrowEachLaneColumn() {
-        XCTAssertLessThan(
-            ScheduleColumns.laneWidth(tableWidth: tableWidthAt1440, laneCount: 6),
-            ScheduleColumns.laneWidth(tableWidth: tableWidthAt1440, laneCount: 4))
+    func testTheHeatTableFitsBesideTheSetupColumnInA1440Window() async throws {
+        try await withSettingsFixture { f in
+            _ = try f.raceModel()
+            let card = ScheduleTableCard(model: ScheduleModel(engine: f.engine))
+            let width = try await LayoutProbe.narrowestWidth(of: card)
+            XCTAssertLessThanOrEqual(width, tableWidthAt1440)
+        }
     }
 }

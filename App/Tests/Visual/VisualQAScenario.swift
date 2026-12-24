@@ -11,7 +11,9 @@ final class StepClock: @unchecked Sendable {
     private var microseconds: Int64
 
     /// 2027-03-13 14:00 UTC, one second per call.
-    init(start: Int64 = 1_804_946_400_000_000) { microseconds = start }
+    static let defaultStart: Int64 = 1_804_946_400_000_000
+
+    init(start: Int64 = StepClock.defaultStart) { microseconds = start }
 
     func next() -> Timestamp {
         lock.withLock {
@@ -19,6 +21,10 @@ final class StepClock: @unchecked Sendable {
             return Timestamp(microsecondsSinceEpoch: microseconds)
         }
     }
+}
+
+private struct NoSerialPorts: SerialPortListing {
+    func portNames() -> [String] { [] }
 }
 
 private final class MemoryRecents: RecentEventsStoring, @unchecked Sendable {
@@ -58,7 +64,6 @@ struct TimePlan {
 
 @MainActor
 final class VisualQAScenario {
-    /// Open with the engine, so every command and the audit log read what the screens show.
     let root: URL
     let midRace: EventSession
     let finished: EventSession
@@ -81,9 +86,11 @@ final class VisualQAScenario {
     var midEngine: RaceEngine { midRace.engine! }
     var finishedEngine: RaceEngine { finished.engine! }
 
-    func close() {
+    func close() async {
         midRace.close()
         finished.close()
+        await midRace.waitForRetirement()
+        await finished.waitForRetirement()
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -106,26 +113,34 @@ final class VisualQAScenario {
             try await raceChampions(engine)
         }
 
-        let mid = session(root: root)
+        let mid = session(root: root, clock: reopenClock())
         try mid.open(midFolder)
         let stub = try await stageWithTimerResult(mid.engine!, heatSequence: 7)
-        let done = session(root: root)
+        let done = session(root: root, clock: reopenClock())
         try done.open(finishedFolder)
         let welcome = session(
             root: root,
-            recents: ["Spring Derby 2027", "Fall Practice"].map { "/Users/example/Derby/\($0).derby" })
+            recents: ["Spring Derby 2027", "Fall Practice"].map { "/Users/example/Derby/\($0).derby" },
+            clock: reopenClock())
         return VisualQAScenario(
             root: root, midRace: mid, finished: done, empty: welcome, audit: audit, stub: stub)
     }
 
-    private static func session(root: URL, recents: [String] = []) -> EventSession {
+    private static func reopenClock() -> @Sendable () -> Timestamp {
+        let clock = StepClock(start: StepClock.defaultStart + 86_400_000_000)
+        return { clock.next() }
+    }
+
+    private static func session(
+        root: URL, recents: [String] = [], clock: @escaping @Sendable () -> Timestamp
+    ) -> EventSession {
         EventSession(
             recents: RecentEvents(storage: MemoryRecents(recents)), home: root,
             makeBackupTicker: { ManualTicker() },
-            makeBackupCoordinator: { _, _, _ in RecordingBackups() })
+            makeBackupCoordinator: { _, _, _ in RecordingBackups() },
+            clock: clock, serialPorts: NoSerialPorts())
     }
 
-    /// Builds an event on a fixed clock, closes it, and returns its audit rows.
     @discardableResult
     private static func prepare(
         _ folder: URL, _ body: (RaceEngine) async throws -> Void
@@ -205,8 +220,6 @@ final class VisualQAScenario {
         }
     }
 
-    /// Stages the heat and lets a stub timer report a result nobody has accepted yet, then a second
-    /// result the engine must refuse, which leaves a timer notice.
     private static func stageWithTimerResult(_ engine: RaceEngine, heatSequence: Int) async throws -> StubTimer {
         let stub = StubTimer()
         try await engine.attachTimer(stub, scheduler: ManualScheduler())

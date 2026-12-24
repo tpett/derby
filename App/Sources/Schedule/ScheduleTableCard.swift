@@ -7,14 +7,7 @@ enum ScheduleColumns {
     static let status: CGFloat = 100
     static let actions: CGFloat = 220
     static let spacing: CGFloat = 8
-    private static let cardPadding = 24
-
-    /// Width left for each lane once the fixed columns, gaps and card padding are taken from the table.
-    static func laneWidth(tableWidth: Int, laneCount: Int) -> Int {
-        let fixed = 2 * cardPadding + Int(sequence + status + actions)
-        let gaps = Int(spacing) * (laneCount + 2)
-        return (tableWidth - fixed - gaps) / max(1, laneCount)
-    }
+    static let minLane: CGFloat = 56
 }
 
 struct ScheduleTableCard: View {
@@ -81,7 +74,7 @@ struct ScheduleSectionView: View {
         return HStack(spacing: ScheduleColumns.spacing) {
             Text("Heat").frame(width: ScheduleColumns.sequence, alignment: .leading)
             ForEach(titles, id: \.self) { title in
-                Text(title).frame(maxWidth: .infinity, alignment: .leading)
+                Text(title).frame(minWidth: ScheduleColumns.minLane, maxWidth: .infinity, alignment: .leading)
             }
             Text("Status").frame(width: ScheduleColumns.status, alignment: .trailing)
             Color.clear.frame(width: ScheduleColumns.actions, height: 1)
@@ -127,7 +120,7 @@ struct ScheduleRowView: View {
                             .lineLimit(1)
                             .strikethrough(cell.isWithdrawn)
                             .foregroundStyle(Theme.color(cell.isWithdrawn ? .inkMuted : .ink))
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minWidth: ScheduleColumns.minLane, maxWidth: .infinity, alignment: .leading)
                             .accessibilityLabel(
                                 "Lane \(lane + 1) \(cell.text)\(cell.isWithdrawn ? ", withdrawn" : "")"
                             )
