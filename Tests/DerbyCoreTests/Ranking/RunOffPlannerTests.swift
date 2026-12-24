@@ -140,3 +140,11 @@ func drawSpreadsCarsEvenlyOverSeveralHeats(count: Int, lanes: Int, sizes: [Int])
         try choose([[slot(1, 1), slot(2, 2), slot(3, 3)], []])
     }
 }
+
+@Test func drawFromASeedIsReproducibleAndVaries() throws {
+    let first = try RunOffPlanner.draw(tied: ids(6), laneCount: 4, seed: 99)
+    #expect(first == (try RunOffPlanner.draw(tied: ids(6).reversed(), laneCount: 4, seed: 99)))
+    let others = try (0..<20).map { try RunOffPlanner.draw(tied: ids(4), laneCount: 4, seed: UInt64($0)) }
+    #expect(Set(others).count > 1)
+    #expect(first.method == .randomDraw)
+}
