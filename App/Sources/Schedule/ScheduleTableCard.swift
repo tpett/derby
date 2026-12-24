@@ -165,7 +165,12 @@ struct ScheduleRowView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if model.editingHeat != row.id {
+        if row.canRestore {
+            Button("Restore") { model.restore(row.id) }
+                .buttonStyle(RosterButtonStyle())
+                .fixedSize()
+                .help("Put this heat back in the run order")
+        } else if model.editingHeat != row.id {
             let reason = "Only a queued heat can be changed."
             Button("Edit lanes") { model.beginEdit(row.id) }
                 .buttonStyle(RosterButtonStyle())

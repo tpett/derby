@@ -12,6 +12,7 @@ final class ScheduleModel {
     }
 
     static let staleEdit = "The schedule changed while you were deciding. Edit the lanes again."
+    static let leftOutChanged = "The cars left out changed while you were deciding. Review the list and build again."
     static let heatInProgress = "Finish or unstage the heat in progress first."
 
     let engine: RaceEngine
@@ -19,6 +20,7 @@ final class ScheduleModel {
     var makeUpText = ""
     private(set) var message: Message?
     private(set) var editingHeat: Int?
+    private(set) var buildReview: BuildReview?
     private var oneOffTexts: [String] = []
     private var editTexts: [String] = []
     private var editTouched = Set<Int>()
@@ -52,13 +54,24 @@ final class ScheduleModel {
     var grouping: Grouping { snapshot.settings.grouping }
     var totalHeats: Int { preview?.totalHeats ?? 0 }
 
-    var leftOutCount: Int {
-        (preview?.excluded ?? []).filter {
-            switch $0.reason {
-            case .status(.withdrawn), .status(.removed): false
-            default: true
+    var leftOutCount: Int { leftOut.count }
+
+    private var leftOut: [LeftOutCar] {
+        let entries = Dictionary(
+            snapshot.roster.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return (preview?.excluded ?? []).compactMap { excluded in
+            let reason: String
+            switch excluded.reason {
+            case .status(.withdrawn), .status(.removed): return nil
+            case .status(let chip): reason = chip.label
+            case .openClassDisabled: reason = "The Open class is turned off"
+            case .noRacingLevel: reason = "Its level is turned off"
             }
-        }.count
+            guard let entry = entries[excluded.entryID] else { return nil }
+            return LeftOutCar(
+                entry: entry.id, number: entry.carNumber, racerName: entry.racerName,
+                carName: entry.carName, reason: reason)
+        }
     }
 
     var overriddenText: String? {
@@ -103,6 +116,16 @@ final class ScheduleModel {
             message = Message(text: blocker, isError: true)
             return
         }
+        let cars = leftOut
+        if cars.isEmpty {
+            buildNow()
+        } else {
+            message = nil
+            buildReview = BuildReview(leftOut: cars)
+        }
+    }
+
+    private func buildNow() {
         run {
             let built = try engine.buildSchedule()
             return "Built \(built.totalHeats) \(built.totalHeats == 1 ? "heat" : "heats")."
@@ -121,10 +144,30 @@ final class ScheduleModel {
         var leftOut: [LeftOutCar]
     }
 
-    var buildReview: BuildReview? { nil }
-    func continueBuild() {}
-    func cancelBuild() {}
-    func restore(_ heat: Int) {}
+    func continueBuild() {
+        guard let review = buildReview else { return }
+        buildReview = nil
+        if let blocker = buildBlocker {
+            message = Message(text: blocker, isError: true)
+            return
+        }
+        let current = leftOut
+        guard current == review.leftOut else {
+            buildReview = current.isEmpty ? nil : BuildReview(leftOut: current)
+            message = Message(text: Self.leftOutChanged, isError: true)
+            return
+        }
+        buildNow()
+    }
+
+    func cancelBuild() { buildReview = nil }
+
+    func restore(_ heat: Int) {
+        run {
+            try engine.restoreHeat(heat)
+            return "Heat restored."
+        }
+    }
 
     func setLaneCount(_ count: Int) {
         guard count != laneCount else { return }

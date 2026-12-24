@@ -38,6 +38,16 @@ struct ScheduleScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Heat Schedule")
+        .sheet(
+            isPresented: Binding(
+                get: { model.buildReview != nil }, set: { if !$0 { model.cancelBuild() } })
+        ) {
+            if let review = model.buildReview {
+                BuildReviewSheet(
+                    review: review, confirmLabel: model.buildLabel,
+                    confirm: model.continueBuild, cancel: model.cancelBuild)
+            }
+        }
     }
 
     private var header: some View {
@@ -199,5 +209,59 @@ struct MakeUpCard: View {
                 .disabled(model.makeUpBlocker != nil)
                 .help(model.makeUpBlocker ?? "Add the heats this car still needs")
         }
+    }
+}
+
+struct BuildReviewSheet: View {
+    let review: ScheduleModel.BuildReview
+    let confirmLabel: String
+    let confirm: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("CARS LEFT OUT")
+                .font(CondensedFont.font(size: 32, weight: 800))
+                .accessibilityAddTraits(.isHeader)
+            Text(
+                "\(review.leftOut.count) \(review.leftOut.count == 1 ? "car is" : "cars are") not ready and will not race in this schedule."
+            )
+            .font(Theme.font(size: 16, weight: .semibold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(review.leftOut, id: \.entry) { car in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(label(car)).font(Theme.font(size: 15, weight: .bold))
+                            Spacer()
+                            Text(car.reason)
+                                .font(Theme.font(size: 15))
+                                .foregroundStyle(Theme.color(.chipAttentionText))
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+            HStack {
+                Spacer()
+                Button("Cancel", action: cancel)
+                    .buttonStyle(RosterButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                    .help("Leave the schedule as it is (Escape)")
+                Button("Continue", action: confirm)
+                    .buttonStyle(RosterButtonStyle(kind: .primary))
+                    .keyboardShortcut(.defaultAction)
+                    .help("\(confirmLabel) without these cars (Return)")
+            }
+        }
+        .padding(28)
+        .frame(width: 520)
+        .background(Theme.color(.paper))
+        .foregroundStyle(Theme.color(.ink))
+    }
+
+    private func label(_ car: ScheduleModel.LeftOutCar) -> String {
+        let number = car.number.map { "#\($0) " } ?? ""
+        return "\(number)\(car.racerName) · \(car.carName)"
     }
 }
