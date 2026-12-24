@@ -77,7 +77,7 @@ If a correction changes who should be in the champion race after it was built, w
 |---|---|
 | Offline | Works with no internet. Fonts and assets are bundled. |
 | Durability | Every change is committed immediately. Quitting mid-heat and reopening restores the heat, scene and settings. |
-| Backup | After each accepted heat and every 5 minutes, write a consistent copy with the SQLite online backup API or `VACUUM INTO`. Never copy a live database folder. Photos are immutable: each is copied once into the backup destination and shared by every snapshot there, so recovery works without the original laptop. Keep the last 10, plus one per 15 minutes and one per hour. The destination is configurable, so a backup can go to an external volume and survive a failed laptop. |
+| Backup | After each accepted heat and every 5 minutes, write a consistent copy with the SQLite online backup API or `VACUUM INTO`. Never copy a live database folder. Photos are immutable: each is copied once into the backup destination and shared by every snapshot there, so recovery works without the original laptop. Retention keeps the newest 10 backups, then one per 15 minutes for backups up to 2 hours old, then one per hour for older ones; each bucket keeps its oldest backup, and the newest backup is never pruned. The 2-hour cutoff is a decision for the owner to confirm or change. The destination is configurable, so a backup can go to an external volume and survive a failed laptop. |
 | Export | One file holding the whole event, and a CSV of final results |
 | Speed | A timer result reaches the operator within 1 second. The public window updates within 1 second of accept. |
 | Sleep | Display and system sleep are blocked while the public window is open |

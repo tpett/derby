@@ -2,45 +2,64 @@ import Foundation
 import GRDB
 
 extension EventStore {
-    /// Writes a consistent snapshot with `VACUUM INTO`, copies assets the destination lacks, then
-    /// prunes snapshots the retention policy no longer keeps.
+    /// Snapshots the database with `VACUUM INTO`, copies exactly the photo and branding files that
+    /// snapshot references, publishes it, then prunes what retention no longer keeps.
     @discardableResult
     public func backup(
         to destination: BackupDestination, at timestamp: Timestamp,
         retention: RetentionPolicy = .standard
     ) throws -> BackupReport {
+        try backup(to: destination, at: timestamp, retention: retention, afterSnapshot: {})
+    }
+
+    @discardableResult
+    func backup(
+        to destination: BackupDestination, at timestamp: Timestamp,
+        retention: RetentionPolicy = .standard, afterSnapshot: () throws -> Void
+    ) throws -> BackupReport {
         guard timestamp.microsecondsSinceEpoch >= 0 else {
             throw BackupError.invalidTimestamp(timestamp)
         }
         let fm = FileManager.default
-        try fm.createDirectory(at: destination.snapshotsFolder, withIntermediateDirectories: true)
-        try removeUnfinishedSnapshots(in: destination)
+        try destination.prepare()
+        try destination.removeStaleStagingFolders()
 
-        let name = BackupDestination.snapshotName(timestamp)
-        let final = destination.snapshotsFolder.appendingPathComponent(name, isDirectory: true)
-        guard !fm.fileExists(atPath: final.path) else {
+        let final = destination.snapshotsFolder.appendingPathComponent(
+            BackupDestination.snapshotName(timestamp), isDirectory: true)
+        guard !fm.fileExists(atPath: final.path), !BackupDestination.isSymbolicLink(final) else {
             throw BackupError.snapshotExists(timestamp)
         }
 
-        try fm.copyAssets(from: photosFolder, to: destination.photosFolder)
-        try fm.copyAssets(from: brandingFolder, to: destination.brandingFolder)
-
-        let partial = destination.snapshotsFolder.appendingPathComponent(
-            name + BackupDestination.partialSuffix, isDirectory: true)
+        let staging = try destination.makeStagingFolder()
         do {
-            try fm.createDirectory(at: partial, withIntermediateDirectories: false)
-            let target = partial.appendingPathComponent(Self.databaseFileName).path
+            let databaseFile = staging.appendingPathComponent(Self.databaseFileName)
             try database.writeWithoutTransaction { db in
-                try db.execute(sql: "VACUUM INTO ?", arguments: [target])
+                try db.execute(sql: "VACUUM INTO ?", arguments: [databaseFile.path])
             }
-            try fm.moveItem(at: partial, to: final)
+            try afterSnapshot()
+
+            let references = try Self.assetReferences(inSnapshotAt: databaseFile)
+            for name in references.photos {
+                try fm.copyImmutableAsset(
+                    named: name, from: photosFolder, to: destination.photosFolder)
+            }
+            for name in references.branding {
+                try fm.copyImmutableAsset(
+                    named: name, from: brandingFolder, to: destination.brandingFolder)
+            }
+
+            try BackupDestination.writeMarker(timestamp, in: staging)
+            try fm.removeItem(at: staging.appendingPathComponent(BackupDestination.stagingMarker))
+            try fm.moveItem(at: staging, to: final)
         } catch {
-            try? fm.removeItem(at: partial)
+            try? fm.removeItem(at: staging)
             throw error
         }
 
         let snapshots = try destination.snapshots()
-        let keep = retention.keep(snapshots.map(\.timestamp), now: timestamp)
+        var keep = retention.keep(snapshots.map(\.timestamp), now: timestamp)
+        keep.insert(timestamp)
+        if let newest = snapshots.last { keep.insert(newest.timestamp) }
         var pruned: [Timestamp] = []
         for snapshot in snapshots where !keep.contains(snapshot.timestamp) {
             try fm.removeItem(at: snapshot.folder)
@@ -51,11 +70,33 @@ extension EventStore {
             pruned: pruned)
     }
 
-    private func removeUnfinishedSnapshots(in destination: BackupDestination) throws {
-        let fm = FileManager.default
-        for name in try fm.contentsOfDirectory(atPath: destination.snapshotsFolder.path)
-        where name.hasSuffix(BackupDestination.partialSuffix) {
-            try fm.removeItem(at: destination.snapshotsFolder.appendingPathComponent(name))
+    /// Opens a backup as an event whose photos and branding resolve from the backup destination.
+    public static func open(backup snapshot: BackupSnapshot) throws -> EventStore {
+        let database = try openDatabase(at: snapshot.folder)
+        return EventStore(
+            folder: snapshot.folder, database: database,
+            photosFolder: snapshot.destination.photosFolder,
+            brandingFolder: snapshot.destination.brandingFolder)
+    }
+
+    private static func assetReferences(inSnapshotAt file: URL) throws -> (
+        photos: [String], branding: [String]
+    ) {
+        var configuration = Configuration()
+        configuration.readonly = true
+        let queue = try DatabaseQueue(path: file.path, configuration: configuration)
+        defer { try? queue.close() }
+        return try queue.read { db in
+            let photos = try String.fetchAll(
+                db,
+                sql: """
+                    SELECT original_file FROM photo
+                    UNION SELECT crop_file FROM photo WHERE crop_file IS NOT NULL
+                    ORDER BY 1
+                    """)
+            let branding = try String.fetchAll(
+                db, sql: "SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
+            return (photos, branding)
         }
     }
 }

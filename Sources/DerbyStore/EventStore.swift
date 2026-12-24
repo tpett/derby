@@ -17,16 +17,17 @@ public final class EventStore: Sendable {
     public let database: DatabasePool
 
     public var databaseURL: URL { folder.appendingPathComponent(Self.databaseFileName) }
-    public var photosFolder: URL {
-        folder.appendingPathComponent(Self.photosFolderName, isDirectory: true)
-    }
-    public var brandingFolder: URL {
-        folder.appendingPathComponent(Self.brandingFolderName, isDirectory: true)
-    }
+    public let photosFolder: URL
+    public let brandingFolder: URL
 
-    private init(folder: URL, database: DatabasePool) {
+    init(folder: URL, database: DatabasePool, photosFolder: URL? = nil, brandingFolder: URL? = nil) {
         self.folder = folder
         self.database = database
+        self.photosFolder =
+            photosFolder ?? folder.appendingPathComponent(Self.photosFolderName, isDirectory: true)
+        self.brandingFolder =
+            brandingFolder
+            ?? folder.appendingPathComponent(Self.brandingFolderName, isDirectory: true)
     }
 
     public static func create(at folder: URL) throws -> EventStore {
@@ -66,7 +67,7 @@ public final class EventStore: Sendable {
         try database.close()
     }
 
-    private static func openDatabase(at folder: URL) throws -> DatabasePool {
+    static func openDatabase(at folder: URL) throws -> DatabasePool {
         let pool = try DatabasePool(path: folder.appendingPathComponent(databaseFileName).path)
         try EventSchema.migrator.migrate(pool)
         return pool
