@@ -11,23 +11,32 @@ try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories
 struct Check { let name: String; let ok: Bool; let detail: String }
 var failures = 0
 
-func report(_ label: String, url: URL, expectedPages: Int, rowCount: Int, expectRepeat: Bool) {
+/// Row ids in the order they appear in the page text ("Racer <n>" followed by a non-digit).
+func rowIDs(in text: String) -> [Int] {
+    let re = try! NSRegularExpression(pattern: "Racer (\\d+)(?!\\d)")
+    let ns = text as NSString
+    return re.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        .compactMap { Int(ns.substring(with: $0.range(at: 1))) }
+}
+
+func report(_ label: String, url: URL, expectedPages: Int, rowCount: Int, perPage: Int) {
     guard let doc = PDFDocument(url: url) else {
         print("FAIL \(label): no readable PDF at \(url.path)"); failures += 1; return
     }
     var ok = doc.pageCount == expectedPages
     var notes: [String] = ["pages=\(doc.pageCount) (want \(expectedPages))"]
-    var seen = Set<Int>()
     for i in 0..<doc.pageCount {
         let text = doc.page(at: i)?.string ?? ""
         let hasHeader = text.contains("SPIKE DERBY")
         let hasNumber = text.contains("Page \(i + 1) of \(expectedPages)")
-        let rowsHere = (1...rowCount).filter { text.contains("Racer \($0)\n") || text.contains("Racer \($0) ") || text.hasSuffix("Racer \($0)") }
-        rowsHere.forEach { seen.insert($0) }
-        notes.append("p\(i + 1): header=\(hasHeader) pageNo=\(hasNumber) rows=\(rowsHere.count)")
-        if expectRepeat && !(hasHeader && hasNumber) { ok = false }
+        let got = rowIDs(in: text)
+        // Exact expected ids for this page, in order; this also rules out duplicates across pages.
+        let want = Array((i * perPage + 1)...min((i + 1) * perPage, rowCount))
+        let rowsOK = got == want
+        notes.append("p\(i + 1): header=\(hasHeader) pageNo=\(hasNumber) rows=\(got.count) exact=\(rowsOK)")
+        if !rowsOK { notes.append("  got \(got)\n  want \(want)") }
+        if !(hasHeader && hasNumber && rowsOK) { ok = false }
     }
-    if expectRepeat && seen.count != rowCount { ok = false; notes.append("distinct rows=\(seen.count) want \(rowCount)") }
     print("\(ok ? "PASS" : "FAIL") \(label)\n  " + notes.joined(separator: "\n  "))
     if !ok { failures += 1 }
 }
@@ -41,12 +50,12 @@ MainActor.assumeIsolated {
     let a = outDir.appendingPathComponent("A-nsprintoperation-paged.pdf")
     try? FileManager.default.removeItem(at: a)
     print("A run() =", approachA(pages: pgs, url: a))
-    report("A  NSPrintOperation + paged NSView", url: a, expectedPages: expected, rowCount: rowCount, expectRepeat: true)
+    report("A  NSPrintOperation + paged NSView", url: a, expectedPages: expected, rowCount: rowCount, perPage: rowsPerPage)
 
     let b = outDir.appendingPathComponent("B-per-page-render.pdf")
     try? FileManager.default.removeItem(at: b)
     print("B run() =", approachB(pages: pgs, url: b))
-    report("B  ImageRenderer per page into PDF context", url: b, expectedPages: expected, rowCount: rowCount, expectRepeat: true)
+    report("B  ImageRenderer per page into PDF context", url: b, expectedPages: expected, rowCount: rowCount, perPage: rowsPerPage)
 
     // Control: informational only, not counted as pass/fail.
     let c = outDir.appendingPathComponent("A2-nsprintoperation-autopaginate.pdf")
