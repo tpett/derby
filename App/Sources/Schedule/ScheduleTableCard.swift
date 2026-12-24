@@ -13,7 +13,7 @@ struct ScheduleTableCard: View {
 
     var body: some View {
         RosterCard {
-            let sections = model.sections
+            let sections = model.sections + (model.championSection.map { [$0] } ?? [])
             if sections.isEmpty {
                 Text("No heats yet. Build the schedule once the cars are checked in.")
                     .foregroundStyle(Theme.color(.inkMuted))

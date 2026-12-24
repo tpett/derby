@@ -8,7 +8,15 @@ public struct ChampionProposal: Sendable, Equatable {
     public let seed: UInt64
     let replaces: [Int]
     let racedHeatIDs: [Int]
+    let voidedHeatIDs: [Int]
     let laneCount: Int
+
+    /// Existing champion heats with no accepted run; confirming deletes them, voided ones included.
+    public var heatsToDelete: [Int] { replaces.filter { !racedHeatIDs.contains($0) } }
+    /// Raced champion heats that confirming voids. Their runs are kept.
+    public var heatsToVoid: [Int] { racedHeatIDs.filter { !voidedHeatIDs.contains($0) } }
+    /// Raced champion heats that are already voided and stay stored as they are.
+    public var heatsAlreadyVoided: [Int] { racedHeatIDs.filter { voidedHeatIDs.contains($0) } }
 }
 
 public struct ChampionBuild: Sendable, Equatable {

@@ -164,7 +164,7 @@ struct StandingsModel: Equatable {
             case .allLevels: "All levels"
             case .level(let id): input.levelNames[id] ?? "Level"
             case .open: "Open class"
-            case .champion: "Champion race"
+            case .champion: ChampionLabels.race
             }
         return input.heatsComplete > 0 ? "\(name) · After heat \(input.heatsComplete)" : name
     }

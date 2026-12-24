@@ -4,9 +4,11 @@ import SwiftUI
 
 struct ScheduleScreen: View {
     @State private var model: ScheduleModel
+    @State private var champion: ChampionModel
 
     init(engine: RaceEngine) {
         _model = State(initialValue: ScheduleModel(engine: engine))
+        _champion = State(initialValue: ChampionModel(engine: engine))
     }
 
     var body: some View {
@@ -24,6 +26,7 @@ struct ScheduleScreen: View {
                         ScheduleSetupCard(model: model)
                         OneOffCard(model: model)
                         MakeUpCard(model: model)
+                        ChampionCard(model: champion)
                     }
                     .frame(width: 380)
                     ScheduleTableCard(model: model)

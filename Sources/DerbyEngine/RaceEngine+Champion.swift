@@ -14,6 +14,8 @@ extension RaceEngine {
                         selection: prepared.selection, seed: seed,
                         replaces: prepared.existing.map { Int($0.id!) },
                         racedHeatIDs: prepared.racedIDs.sorted().map(Int.init),
+                        voidedHeatIDs: prepared.existing.filter { $0.status == .voided }
+                            .map { Int($0.id!) },
                         laneCount: prepared.facts.settings.laneCount))
             }
             return .built(try Self.writeChampion(prepared, seed: seed, in: tx))

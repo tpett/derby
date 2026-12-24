@@ -3,7 +3,7 @@ import DerbyCore
 import SwiftUI
 
 struct PodiumScene: View {
-    let qualifier: String
+    let heading: PodiumHeading
     let steps: [PodiumStep]
     let reveal: PodiumReveal
     let showPhotos: Bool
@@ -16,7 +16,7 @@ struct PodiumScene: View {
         let cars = Dictionary(steps.flatMap { $0.cars }.map { ($0.entry, $0) }, uniquingKeysWith: { first, _ in first })
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 20) {
-                Text(qualifier.uppercased())
+                Text(heading.qualifier.uppercased())
                     .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
                     .tracking(4)
                     .foregroundStyle(Theme.color(.tan))
@@ -24,6 +24,8 @@ struct PodiumScene: View {
                     .font(CondensedFont.font(size: 88))
                     .foregroundStyle(Theme.color(.orange))
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(heading.text)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.horizontal, 64)
             .frame(height: 128)

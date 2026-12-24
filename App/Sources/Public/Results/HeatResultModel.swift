@@ -61,7 +61,7 @@ struct HeatResultModel: Equatable {
         switch stage {
         case .main: "Heat \(number) results"
         case .runoff: "Run-off results"
-        case .champion: "Champion race · Heat \(number) results"
+        case .champion: "\(ChampionLabels.prefix)Heat \(number) results"
         case .championRunoff: "Champion run-off results"
         }
     }

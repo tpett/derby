@@ -68,6 +68,10 @@ final class ScheduleModel {
             heats: snapshot.schedule.heats, roster: snapshot.roster, levels: snapshot.levels)
     }
 
+    var championSection: ScheduleSection? {
+        ScheduleListing.championSection(heats: snapshot.schedule.heats, roster: snapshot.roster)
+    }
+
     var isBuilt: Bool { snapshot.schedule.seed != nil }
     var buildLabel: String { isBuilt ? "Rebuild schedule" : "Build schedule" }
 
