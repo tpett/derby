@@ -72,7 +72,10 @@ struct BackupSafetyTests {
             try FileManager.default.createDirectory(at: destination.folder, withIntermediateDirectories: true)
             try FileManager.default.createSymbolicLink(
                 at: destination.folder.appendingPathComponent(name), withDestinationURL: outside)
-            #expect(throws: BackupError.unsafeDestination(destination.folder.appendingPathComponent(name))) {
+            #expect(
+                throws: BackupError.unsafeDestination(
+                    destination.folder.appendingPathComponent(name, isDirectory: true))
+            ) {
                 try store.backup(to: destination, at: at(hour))
             }
             #expect(try fileNames(outside).isEmpty)

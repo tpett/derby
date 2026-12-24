@@ -44,7 +44,7 @@ struct BackupSnapshotTests {
     @Test func backupDoesNotCopyTheLiveFolderOrItsWALFiles() throws {
         try withBackupFixture { store, destination, _ in
             let report = try store.backup(to: destination, at: at(hour))
-            #expect(try fileNames(report.snapshot.folder) == ["event.sqlite"])
+            #expect(try fileNames(report.snapshot.folder) == ["derby-backup.json", "event.sqlite"])
         }
     }
 
