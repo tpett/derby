@@ -34,12 +34,10 @@ final class PrintCommandTests: XCTestCase {
         }
     }
 
-    func testTheMenuTitleCarriesTheReasonWhenDisabled() {
+    func testTheMenuTitleNamesTheActionAndStaysStableWhenDisabled() {
         XCTAssertEqual(
             PrintCommand.menuTitle(for: .checkInSheet), "Print Check-in Sheet…")
         XCTAssertEqual(PrintCommand.menuTitle(for: .ballots), "Print Ballots…")
-        XCTAssertEqual(
-            PrintCommand.menuTitle(for: .unavailable("Open an event.")),
-            "Print… (Open an event.)")
+        XCTAssertEqual(PrintCommand.menuTitle(for: .unavailable("Open an event.")), "Print…")
     }
 }
