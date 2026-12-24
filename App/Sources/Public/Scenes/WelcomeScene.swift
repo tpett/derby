@@ -14,7 +14,10 @@ struct WelcomeScene: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            text
+            WelcomeTextColumn(model: model, logo: logo)
+                .padding(.leading, CGFloat(model.centersText ? 0 : WelcomeLayout.leftLeading))
+                .padding(.trailing, CGFloat(model.centersText ? 0 : WelcomeLayout.leftTrailing))
+                .padding(.vertical, CGFloat(WelcomeLayout.verticalPadding))
                 .frame(width: CGFloat(model.showsSlideshow ? WelcomeLayout.leftWidth : 1920))
             if model.showsSlideshow {
                 TimelineView(.periodic(from: startedAt, by: 1)) { context in
@@ -30,7 +33,58 @@ struct WelcomeScene: View {
         .foregroundStyle(Theme.color(.cream))
     }
 
-    private var text: some View {
+    private func panel(entry: EntryID?) -> some View {
+        ZStack {
+            if let entry {
+                PhotoTile(data: photos.photoData(for: entry), size: WelcomeLayout.photoSize)
+                if let caption = captions[entry] {
+                    WelcomeCaptionView(caption: caption)
+                        .frame(height: CGFloat(WelcomeLayout.captionHeight))
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        }
+        .frame(width: CGFloat(WelcomeLayout.panelWidth), height: CGFloat(WelcomeLayout.panelHeight))
+        .background(Theme.color(.navy), in: RoundedRectangle(cornerRadius: 28))
+        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.color(.navyLine), lineWidth: 3))
+        .id(entry)
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: entry)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct WelcomeCaptionView: View {
+    let caption: WelcomeModel.Caption
+
+    var body: some View {
+        let fit = PublicFit.name(
+            baseSize: NameSize.welcome,
+            naturalWidth: CondensedFont.measuredWidth(
+                of: caption.racer, size: CGFloat(NameSize.welcome), weight: 700),
+            boxWidth: WelcomeLayout.panelWidth)
+        VStack(spacing: 6) {
+            Text(caption.racer)
+                .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: CGFloat(fit.size))
+            Text(caption.car)
+                .font(.custom(Theme.fontFamily, size: CGFloat(WelcomeLayout.carCaptionSize)))
+                .foregroundStyle(Theme.color(.tan))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: CGFloat(WelcomeLayout.carLineHeight))
+        }
+        .frame(width: CGFloat(WelcomeLayout.panelWidth))
+    }
+}
+
+struct WelcomeTextColumn: View {
+    let model: WelcomeModel
+    let logo: NSImage?
+
+    var body: some View {
         let logoSize = logo.flatMap {
             LogoPlacement.welcome.fit(imageWidth: $0.pixelSize.width, imageHeight: $0.pixelSize.height)
         }
@@ -61,6 +115,7 @@ struct WelcomeScene: View {
                             .font(CondensedFont.font(size: CGFloat(title.size)))
                             .lineLimit(1)
                             .truncationMode(.tail)
+                            .frame(height: CGFloat(title.size * WelcomeLayout.titleLineHeightPercent / 100))
                     }
                 }
                 .frame(
@@ -79,6 +134,7 @@ struct WelcomeScene: View {
                             .font(CondensedFont.font(size: CGFloat(WelcomeLayout.rowLabelSize), weight: 700))
                             .foregroundStyle(Theme.color(.orange))
                     }
+                    .frame(height: CGFloat(WelcomeLayout.rowLineHeight))
                     .padding(.vertical, 22)
                     .overlay(alignment: .top) { Theme.color(.navyLine).frame(height: 2) }
                     .overlay(alignment: .bottom) {
@@ -88,43 +144,6 @@ struct WelcomeScene: View {
             }
             .frame(maxWidth: model.centersText ? CGFloat(WelcomeLayout.titleBoxWidth) : .infinity)
         }
-        .padding(.leading, CGFloat(model.centersText ? 0 : WelcomeLayout.leftLeading))
-        .padding(.trailing, CGFloat(model.centersText ? 0 : WelcomeLayout.leftTrailing))
-        .padding(.vertical, CGFloat(WelcomeLayout.verticalPadding))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func panel(entry: EntryID?) -> some View {
-        VStack(spacing: 24) {
-            if let entry {
-                PhotoTile(data: photos.photoData(for: entry), size: WelcomeLayout.photoSize)
-                if let caption = captions[entry] {
-                    VStack(spacing: 6) {
-                        let fit = PublicFit.name(
-                            baseSize: NameSize.welcome,
-                            naturalWidth: CondensedFont.measuredWidth(
-                                of: caption.racer, size: CGFloat(NameSize.welcome), weight: 700),
-                            boxWidth: WelcomeLayout.panelWidth)
-                        Text(caption.racer)
-                            .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text(caption.car)
-                            .font(.custom(Theme.fontFamily, size: CGFloat(WelcomeLayout.carCaptionSize)))
-                            .foregroundStyle(Theme.color(.tan))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .frame(width: CGFloat(WelcomeLayout.panelWidth))
-                }
-            }
-        }
-        .frame(width: CGFloat(WelcomeLayout.panelWidth), height: CGFloat(WelcomeLayout.panelHeight))
-        .background(Theme.color(.navy), in: RoundedRectangle(cornerRadius: 28))
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.color(.navyLine), lineWidth: 3))
-        .id(entry)
-        .transition(.opacity)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: entry)
-        .accessibilityElement(children: .combine)
     }
 }

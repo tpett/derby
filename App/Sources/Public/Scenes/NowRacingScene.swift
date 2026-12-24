@@ -148,11 +148,11 @@ private struct NowRacingChipView: View {
     }
 }
 
-private struct NowRacingStrip: View {
+struct NowRacingStrip: View {
     let upcoming: NowRacingModel.Upcoming
 
     var body: some View {
-        HStack(spacing: 40) {
+        HStack(spacing: CGFloat(NowRacingLayout.stripTitleGap)) {
             switch upcoming {
             case .lastHeat:
                 Text(NowRacingModel.lastHeatText.uppercased())
@@ -166,17 +166,11 @@ private struct NowRacingStrip: View {
                     .foregroundStyle(Theme.color(.orange))
                     .lineLimit(1)
                     .fixedSize()
-                HStack(spacing: 44) {
+                HStack(spacing: CGFloat(NowRacingLayout.stripRacerGap)) {
                     ForEach(Array(racers.enumerated()), id: \.offset) { _, racer in
-                        HStack(spacing: 8) {
-                            Text(racer.name).lineLimit(1).truncationMode(.tail)
-                            if let number = racer.carNumber {
-                                Text("#\(number)").foregroundStyle(Theme.color(.tan))
-                            }
-                        }
+                        stripRacer(racer, titleWidth: titleWidth(name), count: racers.count)
                     }
                 }
-                .font(SceneText.label(NowRacingLayout.stripSize, weight: .medium))
             }
             Spacer(minLength: 0)
         }
@@ -184,5 +178,35 @@ private struct NowRacingStrip: View {
         .frame(height: CGFloat(NowRacingLayout.stripHeight))
         .frame(maxWidth: .infinity)
         .background(Theme.color(.navyDarkest))
+    }
+
+    private func titleWidth(_ name: String) -> Int {
+        let text = "UP NEXT · \(name.uppercased())"
+        return CondensedFont.measuredWidth(of: text, size: CGFloat(NowRacingLayout.stripTitleSize))
+            + text.count * NowRacingLayout.stripTitleSize * 8 / 100 + 1
+    }
+
+    private func stripRacer(_ racer: NowRacingModel.Racer, titleWidth: Int, count: Int) -> some View {
+        let numberText = racer.carNumber.map { "#\($0)" }
+        let numberWidth = numberText.map { SceneText.labelWidth($0, size: NowRacingLayout.stripSize, weight: 500) } ?? 0
+        let box = NowRacingLayout.stripNameBoxWidth(
+            titleWidth: titleWidth, racerCount: count, numberWidth: numberWidth)
+        let natural = CondensedFont.measuredWidth(
+            of: racer.name, size: CGFloat(NameSize.nowRacingStrip), weight: 700)
+        let fit = PublicFit.name(baseSize: NameSize.nowRacingStrip, naturalWidth: natural, boxWidth: box)
+        let width = fit.truncates ? box : min(box, natural * fit.size / NameSize.nowRacingStrip + 2)
+        return HStack(spacing: 8) {
+            Text(racer.name)
+                .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: CGFloat(max(0, width)), alignment: .leading)
+            if let numberText {
+                Text(numberText)
+                    .font(SceneText.label(NowRacingLayout.stripSize, weight: .medium))
+                    .foregroundStyle(Theme.color(.tan))
+                    .fixedSize()
+            }
+        }
     }
 }

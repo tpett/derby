@@ -21,6 +21,7 @@ enum UpNextLayout {
 
     static let nameSize = NameSize.upNext
     static let carNameSize = 30
+    static let carLineHeight = 41
     static let numberSize = 72
     static let laneNumberSize = 64
     static let headingTitleSize = 56

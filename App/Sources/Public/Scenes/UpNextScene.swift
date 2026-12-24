@@ -114,9 +114,9 @@ private struct UpNextCard: View {
                 FilledPhoto(data: photos.photoData(for: entry))
                     .frame(width: CGFloat(UpNextLayout.photoWidth), height: CGFloat(UpNextLayout.photoHeight))
                     .clipped()
-                info
+                UpNextCardInfo(card: card)
             } else {
-                info.frame(maxHeight: .infinity)
+                UpNextCardInfo(card: card).frame(maxHeight: .infinity)
             }
         }
         .frame(width: CGFloat(UpNextLayout.cardWidth), height: CGFloat(UpNextLayout.cardHeight), alignment: .top)
@@ -125,8 +125,12 @@ private struct UpNextCard: View {
         .opacity(card.isEmpty ? 0.45 : 1)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var info: some View {
+struct UpNextCardInfo: View {
+    let card: UpNextModel.Card
+
+    var body: some View {
         HStack(spacing: CGFloat(UpNextLayout.cardGap)) {
             Text("\(card.lane)")
                 .font(CondensedFont.font(size: CGFloat(UpNextLayout.laneNumberSize)))
@@ -163,12 +167,14 @@ private struct UpNextCard: View {
                     .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .frame(height: CGFloat(fit.size), alignment: .center)
                 if let car = card.carName {
                     Text(car)
                         .font(.custom(Theme.fontFamily, size: CGFloat(UpNextLayout.carNameSize)))
                         .foregroundStyle(Theme.color(.tan))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .frame(height: CGFloat(UpNextLayout.carLineHeight), alignment: .center)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,6 +183,7 @@ private struct UpNextCard: View {
                     .font(CondensedFont.font(size: CGFloat(UpNextLayout.numberSize)))
                     .foregroundStyle(Theme.color(.tan))
                     .fixedSize()
+                    .frame(height: CGFloat(UpNextLayout.numberSize))
             }
         }
     }

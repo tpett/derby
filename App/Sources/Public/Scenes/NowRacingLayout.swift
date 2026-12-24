@@ -21,11 +21,19 @@ enum NowRacingLayout {
     static let detailSize = 30
     static let stripTitleSize = 40
     static let stripSize = 32
+    static let stripRacerGap = 44
+    static let stripTitleGap = 40
 
     static func nameBoxWidth(hasPhoto: Bool, hasChip: Bool) -> Int {
         var width = contentWidth - laneTabWidth - 2 * rowPadding - carBoxWidth - gap
         if hasPhoto { width -= PhotoSize(fittingWidth: photoWidth).width + gap }
         if hasChip { width -= chipWidth + gap }
         return width
+    }
+
+    static func stripNameBoxWidth(titleWidth: Int, racerCount: Int, numberWidth: Int) -> Int {
+        guard racerCount > 0 else { return 0 }
+        let available = contentWidth - titleWidth - stripTitleGap - (racerCount - 1) * stripRacerGap
+        return max(0, available / racerCount - numberWidth - 8)
     }
 }

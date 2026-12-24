@@ -54,6 +54,10 @@ enum WelcomeLayout {
     static let troopSize = PublicFit.label(requestedSize: 30)
     static let rowLabelSize = 52
     static let carCaptionSize = PublicFit.label(requestedSize: 30)
+    static let carLineHeight = 41
+    static let rowLineHeight = 62
+    static let titleLineHeightPercent = 92
+    static let captionHeight = (panelHeight - photoSize.height) / 2
 }
 
 enum WelcomeTitle {
