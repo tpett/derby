@@ -63,6 +63,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case heatRefused(HeatWarning)
     /// Discard or accept the heat's pending result before arming it.
     case pendingResultExists(heat: Int)
+    /// The saved result came from the timer, so it is discarded as an attempt, not as a draft.
+    case pendingResultNotADraft(heat: Int)
     case invalidLaneResult(lane: Int, LaneResultFault)
     /// The lineup or sensor mapping changed while the timer was arming, so the arming no longer matches.
     case armingSuperseded(heat: Int64)

@@ -82,7 +82,7 @@ struct EngineRaceLoopDiscardDraftTests {
         try await withEngine { h in
             let heat = try h.raceHeat(.staged)
             try h.addRun(entryID: heat.entries[1]!, heat: Int64(heat.id), attempt: 1, accepted: true)
-            try h.engine.saveTypedResult(heat: heat.id, typed: typed([2: "3.2"]))
+            try h.engine.saveTypedResult(heat: heat.id, typed: fourTyped)
             try h.engine.discardDraft(heat: heat.id)
             #expect(try h.runs(heat).map(\.lane) == [1])
         }
