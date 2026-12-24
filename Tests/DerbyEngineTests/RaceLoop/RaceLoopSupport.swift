@@ -2,6 +2,7 @@ import DerbyCore
 import DerbyStore
 import Foundation
 import GRDB
+import Testing
 
 @testable import DerbyEngine
 
@@ -72,3 +73,59 @@ func typed(_ times: [Int: String], outcomes: [Int: LaneOutcome] = [:]) -> [Typed
 }
 
 let fourTyped = typed([1: "3.10", 2: "3.2", 3: "3.3", 4: "3.4"])
+
+struct AuditedRun: Equatable {
+    var heat: Int64
+    var entry: Int64
+    var attempt: Int
+    var lane: Int
+    var outcome: LaneOutcome
+    var timeUs: Int?
+    var source: PendingResult.Source
+
+    init(_ run: RunRecord) {
+        heat = run.heatID
+        entry = run.entryID
+        attempt = run.attempt
+        lane = run.lane
+        outcome = run.outcome
+        timeUs = run.timeUs
+        source = run.source
+    }
+
+    init?(reason: String) {
+        var fields: [String: String] = [:]
+        for token in reason.split(separator: " ") {
+            let pair = token.split(separator: "=", maxSplits: 1)
+            if pair.count == 2 { fields[String(pair[0])] = String(pair[1]) }
+        }
+        guard let heat = fields["heat"].flatMap(Int64.init),
+            let entry = fields["entry"].flatMap(Int64.init),
+            let attempt = fields["attempt"].flatMap(Int.init),
+            let lane = fields["lane"].flatMap(Int.init),
+            let outcome = fields["outcome"].flatMap(LaneOutcome.init(rawValue:)),
+            let source = fields["source"].flatMap(PendingResult.Source.init(rawValue:)),
+            let time = fields["time_us"]
+        else { return nil }
+        self.heat = heat
+        self.entry = entry
+        self.attempt = attempt
+        self.lane = lane
+        self.outcome = outcome
+        self.timeUs = Int(time)
+        self.source = source
+    }
+}
+
+extension EngineHarness {
+    func storedUnaccepted(_ heat: SeededHeat) throws -> [AuditedRun] {
+        try runs(heat).filter { $0.acceptedAt == nil }.map(AuditedRun.init)
+    }
+
+    /// Every run deleted by `command`, rebuilt from its audit rows alone.
+    func reconstructedDeletions(command: String) throws -> [AuditedRun] {
+        try auditRows(command: command).filter { $0.entity == "run" }.map {
+            try #require(AuditedRun(reason: $0.reason ?? ""))
+        }
+    }
+}

@@ -21,18 +21,6 @@ struct EngineRaceLoopPendingTests {
         }
     }
 
-    @Test func theAuditRowsKeepWhatWasDiscarded() async throws {
-        try await withEngine { h in
-            let heat = try h.raceHeat(.staged, lanes: [1, 2])
-            try h.seedPending(heat, [1: 3_100_000, 2: nil])
-            try h.engine.discardPending(heat: heat.id)
-            let reasons = try h.auditRows(command: "discard-pending").compactMap(\.reason)
-            #expect(reasons.count == 2)
-            #expect(reasons[0].contains("lane 1") && reasons[0].contains("3100000"))
-            #expect(reasons[1].contains("lane 2") && !reasons[1].contains("3100000"))
-        }
-    }
-
     @Test func discardingKeepsAcceptedRunsOfTheHeat() async throws {
         try await withEngine { h in
             let heat = try h.raceHeat(.staged)
