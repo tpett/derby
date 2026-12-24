@@ -26,6 +26,6 @@ final class SettingsSessionTests: XCTestCase {
         model.title = "Spring Derby"
         model.commit(.title)
 
-        XCTAssertEqual(session.branding.windowTitle, "Spring Derby")
+        XCTAssertEqual(session.branding.title, "Spring Derby")
     }
 }
