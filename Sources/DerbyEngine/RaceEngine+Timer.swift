@@ -71,6 +71,8 @@ extension RaceEngine {
                 throw EngineError.heatNotFound(heatID)
             }
             guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
+            armingHeat = heatID
+            defer { armingHeat = nil }
             try beforeArming()
             let armed = try armingFingerprint(heat: heatID, reportingFaults: true)
             stopTestRun()

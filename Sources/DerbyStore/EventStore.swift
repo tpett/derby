@@ -59,7 +59,14 @@ public final class EventStore: Sendable {
 
     public static func open(at folder: URL) throws -> EventStore {
         let file = folder.appendingPathComponent(databaseFileName)
-        guard FileManager.default.fileExists(atPath: file.path) else {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: file.path) else {
+            do {
+                _ = try fm.attributesOfItem(atPath: folder.path)
+                _ = try fm.contentsOfDirectory(atPath: folder.path)
+            } catch let error as NSError where error.isAccessDenied {
+                throw error
+            } catch {}
             throw EventStoreError.notAnEvent(folder)
         }
         return EventStore(folder: folder, database: try openDatabase(at: folder, rejectingNewer: true))
@@ -89,5 +96,12 @@ public final class EventStore: Sendable {
         }
         try migrator.migrate(pool)
         return pool
+    }
+}
+
+extension NSError {
+    fileprivate var isAccessDenied: Bool {
+        (domain == NSCocoaErrorDomain && code == NSFileReadNoPermissionError)
+            || (domain == NSPOSIXErrorDomain && (code == Int(EACCES) || code == Int(EPERM)))
     }
 }

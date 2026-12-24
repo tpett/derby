@@ -42,6 +42,8 @@ targets:
     scheme:
       testTargets:
         - DerbyAppTests
+      commandLineArguments:
+        "-openEventFolder \"\"": true
   DerbyAppTests:
     type: bundle.unit-test
     platform: macOS

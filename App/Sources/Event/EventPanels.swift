@@ -61,10 +61,15 @@ enum EventPanels {
 }
 
 extension EventSession {
-    static let live = EventSession(recents: RecentEvents(storage: UserDefaultsRecentEventsStorage()))
+    static let live = EventLaunch.start(
+        recents: UserDefaultsRecentEventsStorage(), openEvent: UserDefaultsOpenEventStorage())
 
-    func chooseAndOpenEvent() {
-        if let folder = EventPanels.chooseEventFolder() { requestOpen(folder) }
+    func chooseAndOpenEvent(choose: @MainActor () -> URL? = EventPanels.chooseEventFolder) {
+        if let blocker = replacementBlocker {
+            lastError = blocker
+        } else if let folder = choose() {
+            requestOpen(folder)
+        }
     }
 
     func makeRestoreModel() -> RestoreModel {

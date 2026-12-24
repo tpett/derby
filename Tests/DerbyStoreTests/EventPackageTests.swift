@@ -171,7 +171,7 @@ struct EventPackageTests {
                 #expect(
                     applied == [
                         "v1", "car-number-nullable", "welcome-times-text", "entry-discarded-jumped-rails",
-                        "run-off-rounds",
+                        "run-off-rounds", "interrupted-heat-notice",
                     ])
             }
         }

@@ -16,6 +16,8 @@ public final class RaceEngine {
     /// Set when the latest backup, from any trigger, failed; cleared by the next success.
     public internal(set) var backupFailure: String?
     public internal(set) var lastBackup: Timestamp?
+    public internal(set) var interruptedHeatRecovery: InterruptedHeatRecovery?
+    public internal(set) var armingHeat: Int64?
     public internal(set) var isBackingUp = false
     var backupRefused: BackupDestination?
 
@@ -34,10 +36,11 @@ public final class RaceEngine {
         store: EventStore,
         clock: @escaping @Sendable () -> Timestamp = RaceEngine.systemClock
     ) throws {
-        try Self.restoreInterruptedHeats(in: store, at: clock())
+        let recovery = try Self.restoreInterruptedHeats(in: store, at: clock())
         self.store = store
         self.clock = clock
         self.snapshot = try EngineSnapshot.load(from: store)
+        self.interruptedHeatRecovery = recovery
     }
 
     public nonisolated static func systemClock() -> Timestamp {

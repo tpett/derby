@@ -64,5 +64,14 @@ struct CreateEventView: View {
         }
         .padding(24)
         .frame(width: 520)
+        .alert(
+            session.createError?.title ?? "Couldn’t Create Event",
+            isPresented: Binding(
+                get: { session.createError != nil }, set: { _ in session.createError = nil })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(session.createError?.message ?? "")
+        }
     }
 }

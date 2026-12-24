@@ -37,13 +37,15 @@ struct ManagementView: View {
             Text(session.pendingOpen?.warning.message ?? "")
         }
         .alert(
-            "Event", isPresented: Binding(get: { session.lastError != nil }, set: { _ in session.lastError = nil })
+            session.lastError?.title ?? "Event",
+            isPresented: Binding(get: { session.lastError != nil }, set: { _ in session.lastError = nil })
         ) {
             Button("OK") {}
         } message: {
             Text(session.lastError?.message ?? "")
         }
         .frame(minWidth: 1000, minHeight: 640)
+        .onOpenURL { session.handleOpenURLs([$0]) }
     }
 
     private var eventSplitView: some View {
