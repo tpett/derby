@@ -15,6 +15,11 @@ final class RosterScreenHostTests: XCTestCase {
         let coordinator: ExitDelegateCoordinator
         let window: NSWindow
         let originalDelegate: StubWindowDelegate
+        let hosting: NSHostingView<AnyView>
+
+        func removeScreen() {
+            hosting.rootView = AnyView(EmptyView())
+        }
     }
 
     private func details(_ racer: String) -> EntryDetails {
@@ -37,6 +42,8 @@ final class RosterScreenHostTests: XCTestCase {
     private func settle(until condition: () -> Bool = { false }) async {
         for _ in 0..<60 {
             if condition() { return }
+            NSApp.windows.forEach { $0.contentView?.layoutSubtreeIfNeeded() }
+            NSApp.windows.forEach { $0.contentView?.displayIfNeeded() }
             await turn()
         }
     }
@@ -59,12 +66,13 @@ final class RosterScreenHostTests: XCTestCase {
         window.isReleasedWhenClosed = false
         let original = StubWindowDelegate()
         window.delegate = original
-        window.contentView = NSHostingView(rootView: root)
+        let hosting = NSHostingView(rootView: AnyView(root))
+        window.contentView = hosting
         window.makeKeyAndOrderFront(nil)
         await settle(until: { coordinator.registrationCount == 1 })
         return Harness(
             model: model, navigation: navigation, registry: registry, coordinator: coordinator,
-            window: window, originalDelegate: original)
+            window: window, originalDelegate: original, hosting: hosting)
     }
 
     private func buttons(in view: NSView) -> [NSButton] {
@@ -169,7 +177,7 @@ final class RosterScreenHostTests: XCTestCase {
             await awaitAlert(h)
             try await click("Cancel", h)
 
-            h.window.contentView = nil
+            h.removeScreen()
             await settle(until: { h.coordinator.registrationCount == 0 })
             XCTAssertEqual(h.coordinator.registrationCount, 0)
             XCTAssertIdentical(h.window.delegate, h.originalDelegate)
@@ -190,7 +198,7 @@ final class RosterScreenHostTests: XCTestCase {
             XCTAssertTrue(proceeded)
 
             h.model.draft.racerName = "Again"
-            h.window.contentView = nil
+            h.removeScreen()
             await settle(until: { !h.registry.isDirty })
             XCTAssertFalse(h.registry.isDirty)
         }
@@ -199,16 +207,13 @@ final class RosterScreenHostTests: XCTestCase {
     func testAbandoningTheScreenReleasesItsModel() async throws {
         try await withSettingsFixture { f in
             weak var weakModel: RosterModel?
-            var window: NSWindow?
             var coordinator: ExitDelegateCoordinator?
             do {
-                var h: Harness? = await host(f)
-                weakModel = h?.model
-                window = h?.window
-                coordinator = h?.coordinator
-                h = nil
+                let h = await host(f)
+                weakModel = h.model
+                coordinator = h.coordinator
+                h.removeScreen()
             }
-            window?.contentView = nil
             await settle(until: { coordinator?.registrationCount == 0 })
             await turn()
             XCTAssertNil(weakModel)
