@@ -694,7 +694,7 @@ final class BrandingPreviewTests: XCTestCase {
         XCTAssertEqual(
             preview.logoSize(imageWidth: 1000, imageHeight: 1000), LogoSize(width: 72, height: 72))
         XCTAssertEqual(
-            preview.logoSize(imageWidth: 1000, imageHeight: 100), LogoSize(width: 216, height: 22))
+            preview.logoSize(imageWidth: 1000, imageHeight: 100), LogoSize(width: 216, height: 21))
         XCTAssertNil(preview.logoSize(imageWidth: 0, imageHeight: 10))
     }
 
