@@ -16,6 +16,7 @@ public final class RaceEngine {
     @ObservationIgnored var timerSession: TimerSession?
     @ObservationIgnored let clock: @Sendable () -> Timestamp
     @ObservationIgnored var logoFiles = LogoFileOperations.live
+    @ObservationIgnored var photoHooks = PhotoHooks.live
 
     public init(
         store: EventStore,

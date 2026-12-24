@@ -46,10 +46,10 @@ struct SettingsFixture {
         return url
     }
 
-    func pngData() throws -> Data {
+    func pngData(width: Int = 4, height: Int = 4) throws -> Data {
         let rep = try XCTUnwrap(
             NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8,
+                bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         return try XCTUnwrap(rep.representation(using: .png, properties: [:]))

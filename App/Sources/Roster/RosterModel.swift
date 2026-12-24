@@ -1,0 +1,267 @@
+import DerbyCore
+import DerbyEngine
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class RosterModel {
+    struct Message: Equatable {
+        var text: String
+        var isError: Bool
+    }
+
+    enum Focus: Equatable {
+        case number, name, carName, weight
+    }
+
+    enum MoveToOpenOffer: Equatable {
+        case available
+        case unavailable(String)
+    }
+
+    let engine: RaceEngine
+    var draft: RosterDraft
+    var filter = RosterFilter()
+    var focusRequest: Focus?
+    private(set) var message: Message?
+    private(set) var busyReason: String?
+    private let storePhoto: @MainActor (EntryID, URL) async throws -> Void
+
+    init(
+        engine: RaceEngine,
+        setPhoto: (@MainActor (EntryID, URL) async throws -> Void)? = nil
+    ) {
+        self.engine = engine
+        storePhoto = setPhoto ?? { id, url in try await engine.setPhoto(id, from: url) }
+        draft = RosterDraft(defaultLevel: Self.defaultLevel(in: engine.snapshot))
+    }
+
+    private var snapshot: EngineSnapshot { engine.snapshot }
+    var weightLimit: Weight { snapshot.settings.weightLimit }
+    var levels: [Level] { snapshot.levels }
+
+    var tiles: RosterTiles { RosterTiles(roster: snapshot.roster, weightLimit: weightLimit) }
+
+    var rows: [RosterRow] {
+        RosterListing.rows(
+            roster: snapshot.roster, levels: levels, weightLimit: weightLimit, filter: filter)
+    }
+
+    var levelChoices: [Level] {
+        levels.filter { $0.enabled || $0.id == draft.levelID }
+    }
+
+    var classChoices: [RacerClass] {
+        snapshot.settings.openClassEnabled || draft.racerClass == .open
+            ? [.official, .open] : [.official]
+    }
+
+    var draftChip: StatusChip { draft.chip(weightLimit: weightLimit) }
+    var saveBlocker: String? { busyReason ?? draft.problem?.reason }
+
+    var photoURL: URL? {
+        draft.pendingPhoto ?? draft.entryID.flatMap { snapshot.photoURLs[$0] }
+    }
+
+    private var loadedEntry: Entry? {
+        draft.entryID.flatMap { id in snapshot.roster.first { $0.id == id } }
+    }
+
+    var hasLoadedCar: Bool { loadedEntry.map { !$0.isRemoved } ?? false }
+    var isLoadedCarWithdrawn: Bool { loadedEntry?.isWithdrawn ?? false }
+    var canWithdraw: Bool { hasLoadedCar && !isLoadedCarWithdrawn }
+
+    var moveToOpenOffer: MoveToOpenOffer? {
+        guard draft.inspection == .failed, draft.racerClass == .official else { return nil }
+        return snapshot.settings.openClassEnabled
+            ? .available : .unavailable("The Open class is turned off in Event Settings.")
+    }
+
+    var assignNumbersBlocker: String? {
+        snapshot.roster.contains { $0.carNumber == nil && !$0.isRemoved }
+            ? nil : "Every car already has a number."
+    }
+
+    func newRacer() {
+        guard busyReason == nil else { return }
+        resetDraft()
+    }
+
+    func edit(_ id: EntryID) {
+        guard busyReason == nil else { return }
+        guard let entry = snapshot.roster.first(where: { $0.id == id }), !entry.isRemoved else {
+            message = Message(text: "That car is no longer in the roster.", isError: true)
+            return
+        }
+        draft = RosterDraft(entry: entry)
+        message = nil
+    }
+
+    func submitCarNumber() {
+        guard busyReason == nil, case .number(let number) = draft.number,
+            let match = snapshot.roster.first(where: {
+                $0.carNumber == number && !$0.isRemoved && $0.id != draft.entryID
+            })
+        else { return }
+        edit(match.id)
+    }
+
+    func perform(_ action: RosterRowAction, on id: EntryID) {
+        guard busyReason == nil else { return }
+        switch action {
+        case .checkIn: run { try engine.setCheckedIn(id, true) }
+        case .weigh:
+            edit(id)
+            if draft.entryID == id { focusRequest = .weight }
+        case .edit: edit(id)
+        }
+    }
+
+    @discardableResult
+    func save() async -> Bool {
+        guard busyReason == nil else { return false }
+        busyReason = "Saving the racer…"
+        defer { busyReason = nil }
+        guard let id = await commit(moveToOpen: false) else { return false }
+        if draft.entryID == id { resetDraft() }
+        message = Message(text: "Saved.", isError: false)
+        return true
+    }
+
+    func moveToOpen() async {
+        guard busyReason == nil else { return }
+        if case .unavailable(let reason) = moveToOpenOffer {
+            message = Message(text: reason, isError: true)
+            return
+        }
+        busyReason = "Saving the racer…"
+        defer { busyReason = nil }
+        guard let id = await commit(moveToOpen: true) else { return }
+        if draft.entryID == id, let entry = loadedEntry { draft = RosterDraft(entry: entry) }
+        message = Message(text: "Moved to the Open class.", isError: false)
+    }
+
+    func withdraw() {
+        guard busyReason == nil, let id = draft.entryID else { return }
+        run {
+            try engine.withdraw(id)
+        } success: {
+            "Withdrawn."
+        }
+    }
+
+    func reinstate() {
+        guard busyReason == nil, let id = draft.entryID else { return }
+        run {
+            try engine.reinstate(id)
+        } success: {
+            "Reinstated."
+        }
+    }
+
+    func remove(reason: String?) {
+        guard busyReason == nil, let id = draft.entryID else { return }
+        run {
+            try engine.remove(id, reason: reason)
+        } success: {
+            self.resetDraft()
+            return "Removed."
+        }
+    }
+
+    func assignNumbers() {
+        guard busyReason == nil else { return }
+        var count = 0
+        run {
+            count = try engine.assignNumbers().count
+        } success: {
+            "Numbered \(count) \(count == 1 ? "car" : "cars")."
+        }
+    }
+
+    func attachPhoto(from url: URL) async {
+        guard busyReason == nil else { return }
+        guard let id = draft.entryID else {
+            draft.pendingPhoto = url
+            message = nil
+            return
+        }
+        busyReason = "Saving the photo…"
+        defer { busyReason = nil }
+        do {
+            try await storePhoto(id, url)
+            message = Message(text: "Photo saved.", isError: false)
+        } catch is CancellationError {
+        } catch {
+            message = errorMessage(error)
+        }
+    }
+
+    private func resetDraft() {
+        draft = RosterDraft(defaultLevel: Self.defaultLevel(in: snapshot))
+        message = nil
+        focusRequest = .number
+    }
+
+    private func commit(moveToOpen: Bool) async -> EntryID? {
+        if let problem = draft.problem {
+            message = Message(text: problem.reason, isError: true)
+            return nil
+        }
+        let id: EntryID
+        do {
+            id = try writeCar(moveToOpen: moveToOpen)
+        } catch {
+            message = errorMessage(error)
+            return nil
+        }
+        guard let photo = draft.pendingPhoto else { return id }
+        draft.pendingPhoto = nil
+        do {
+            try await storePhoto(id, photo)
+        } catch {
+            message = Message(
+                text: "Saved, but the photo failed: \(errorMessage(error).text)", isError: true)
+            return nil
+        }
+        return id
+    }
+
+    private func writeCar(moveToOpen: Bool) throws -> EntryID {
+        let details = EntryDetails(
+            racerName: draft.racerName, carName: draft.carName, levelID: draft.levelID,
+            class: draft.racerClass, bodyType: draft.bodyType)
+        var number: Int?
+        if case .number(let value) = draft.number { number = value }
+        let id = try engine.saveCheckIn(
+            draft.entryID,
+            CheckInSave(
+                details: details, carNumber: number, weight: draft.weightValue,
+                inspection: draft.inspection, moveToOpen: moveToOpen))
+        draft.entryID = id
+        return id
+    }
+
+    private func run(_ body: () throws -> Void, success: (() -> String)? = nil) {
+        do {
+            try body()
+            message = success.map { Message(text: $0(), isError: false) }
+        } catch {
+            message = errorMessage(error)
+        }
+    }
+
+    private func errorMessage(_ error: Error) -> Message {
+        guard let error = error as? EngineError else {
+            return Message(text: "Something went wrong: \(error.localizedDescription)", isError: true)
+        }
+        let levelName = draft.levelID.flatMap { id in levels.first { $0.id == id }?.name }
+        return Message(
+            text: SettingsMessages.message(for: error, levelName: levelName), isError: true)
+    }
+
+    private static func defaultLevel(in snapshot: EngineSnapshot) -> LevelID? {
+        snapshot.levels.first(where: \.enabled)?.id
+    }
+}

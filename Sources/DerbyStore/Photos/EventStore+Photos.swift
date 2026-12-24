@@ -79,7 +79,7 @@ extension EventStore {
             record: record, cleanupIssues: removeSuperseded(previous, operations: operations))
     }
 
-    private func removeSuperseded(
+    func removeSuperseded(
         _ paths: [String], operations: PhotoFileOperations
     ) -> [PhotoCleanupIssue] {
         var issues: [PhotoCleanupIssue] = []
@@ -100,7 +100,8 @@ extension EventStore {
         return issues
     }
 
-    private func photoAssetURL(_ path: String) -> URL? {
+    /// Nil when the stored path does not resolve inside the photos folder.
+    public func photoAssetURL(_ path: String) -> URL? {
         guard !path.hasPrefix("/") else { return nil }
         let root = photosFolder.resolvingSymlinksInPath().path
         let url = folder.appendingPathComponent(path).resolvingSymlinksInPath()

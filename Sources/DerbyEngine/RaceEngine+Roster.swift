@@ -169,7 +169,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func entry(_ id: EntryID, in tx: AuditTransaction) throws
+    nonisolated static func entry(_ id: EntryID, in tx: AuditTransaction) throws
         -> EntryRecord
     {
         guard let record = try tx.entryRecord(id: id.rawValue) else {
@@ -178,7 +178,7 @@ extension RaceEngine {
         return record
     }
 
-    private nonisolated static func liveEntry(_ id: EntryID, in tx: AuditTransaction) throws
+    nonisolated static func liveEntry(_ id: EntryID, in tx: AuditTransaction) throws
         -> EntryRecord
     {
         let record = try entry(id, in: tx)
@@ -186,7 +186,7 @@ extension RaceEngine {
         return record
     }
 
-    private nonisolated static func requireFree(
+    nonisolated static func requireFree(
         _ number: Int, among all: [EntryRecord], except id: Int64?
     ) throws {
         guard number >= 1 else { throw EngineError.invalidCarNumber(number) }
@@ -195,7 +195,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func validated(
+    nonisolated static func validated(
         _ details: EntryDetails, replacing current: EntryRecord?, in tx: AuditTransaction
     ) throws -> EntryDetails {
         var clean = details
@@ -217,7 +217,7 @@ extension RaceEngine {
         return clean
     }
 
-    private nonisolated static func save(
+    nonisolated static func save(
         _ old: EntryRecord, _ new: EntryRecord, reasons: [String: String] = [:],
         in tx: AuditTransaction
     ) throws {

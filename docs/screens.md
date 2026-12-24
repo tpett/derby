@@ -154,7 +154,7 @@ The operator spends the day here.
 ![Roster](screens/admin-roster.png)
 [HTML](screens/html/admin-roster.html)
 
-- Tiles count registered, checked in, passed weigh-in and still to arrive. Withdrawn cars are not counted.
+- Tiles count registered, checked in, passed weigh-in and still to arrive. Passed weigh-in means checked in with a weight at or under the limit. Withdrawn cars are not counted.
 - Selecting a row, or typing a car number and pressing Return, loads the racer into the form.
 - The form works in check-in order: number, name, photo, weight, inspection. Saving marks the car present.
 - Over the limit shows the "Over limit" chip at once. Saving is still allowed.
