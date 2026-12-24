@@ -23,7 +23,7 @@ struct EngineRaceLoopBackupTests {
     @Test func acceptingAHeatTriggersOneBackupStampedWithTheAcceptTime() async throws {
         try await withEngine(now: at(6_000)) { h in
             let log = BackupLog()
-            h.engine.backupAction = { at in await log.record(at, mainThread: Thread.isMainThread) }
+            h.engine.backupAction = { at in await log.record(at, mainThread: (pthread_main_np() != 0)) }
             let heat = try h.raceHeat(.staged)
             try h.engine.accept(heat: heat.id, typed: fourTyped)
             await h.engine.waitForBackups()
@@ -48,12 +48,12 @@ struct EngineRaceLoopBackupTests {
             let log = BackupLog()
             h.engine.backupAction = { at in await log.record(at, mainThread: false) }
             let heat = try h.raceHeat(.queued, sequence: 1)
-            let refused = try h.raceHeat(.running, sequence: 2)
             try await h.engine.stageHeat(heat.id)
-            try h.engine.unstage(heat: heat.id)
             try h.seedPending(heat, standardTimes)
             try h.engine.discardPending(heat: heat.id)
-            try h.engine.abort(heat: refused.id)
+            try h.engine.unstage(heat: heat.id)
+            let busy = try h.raceHeat(.running, sequence: 2)
+            try h.engine.abort(heat: busy.id)
             #expect(throws: EngineError.self) { try h.engine.accept(heat: heat.id, typed: []) }
             await h.engine.waitForBackups()
             #expect(await log.times.isEmpty)
@@ -66,7 +66,7 @@ struct EngineRaceLoopBackupTests {
             let release = Latch()
             h.engine.backupAction = { at in
                 await release.wait()
-                await log.record(at, mainThread: Thread.isMainThread)
+                await log.record(at, mainThread: (pthread_main_np() != 0))
             }
             let heat = try h.raceHeat(.staged)
             try h.engine.accept(heat: heat.id, typed: fourTyped)

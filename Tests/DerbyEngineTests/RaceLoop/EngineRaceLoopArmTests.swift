@@ -137,6 +137,7 @@ struct EngineRaceLoopStageAndArmTests {
     @Test func withTheTimerDisconnectedOnlyStagingApplies() async throws {
         try await withTimerRig { rig in
             try rig.engine.updateSettings { $0.stageAndArm = true }
+            await rig.settle()
             rig.engine.handleTimerEvent(.disconnected(reason: nil))
             let heat = try rig.h.raceHeat()
             await rig.adapter.clearCalls()
