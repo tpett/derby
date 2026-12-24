@@ -1,7 +1,6 @@
 import DerbyCore
 import DerbyStore
 import Foundation
-import GRDB
 
 public struct EventSnapshot: Sendable, Equatable {
     public var title: String
@@ -32,29 +31,22 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var racingStarted: Bool
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
-        try store.database.read { db in
-            guard let event = try EventRecord.fetchOne(db),
-                let settings = try SettingsRecord.fetchOne(db),
-                let display = try DisplayStateRecord.fetchOne(db)
-            else { throw EventStoreError.notAnEvent(store.folder) }
-            let levels = try LevelRecord.order(Column("sort_order"), Column("id")).fetchAll(db)
-            let accepted = try RunRecord.filter(Column("accepted_at") != nil).fetchCount(db)
-            return EngineSnapshot(
-                event: EventSnapshot(
-                    title: event.title.isEmpty ? RaceEngine.defaultTitle : event.title,
-                    troopLine: event.troopLine,
-                    logoURL: event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) }),
-                display: DisplayStateSnapshot(
-                    scene: display.scene, sceneParameters: display.sceneParameters,
-                    manualHold: display.manualHold),
-                settings: settings.settings,
-                levels: levels.map {
-                    Level(
-                        id: $0.id.map(LevelID.init), name: $0.name, sortOrder: $0.sortOrder,
-                        enabled: $0.enabled)
-                },
-                racingStarted: accepted > 0)
-        }
+        let state = try store.loadEngineState()
+        return EngineSnapshot(
+            event: EventSnapshot(
+                title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
+                troopLine: state.event.troopLine,
+                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) }),
+            display: DisplayStateSnapshot(
+                scene: state.display.scene, sceneParameters: state.display.sceneParameters,
+                manualHold: state.display.manualHold),
+            settings: state.settings.settings,
+            levels: state.levels.map {
+                Level(
+                    id: $0.id.map(LevelID.init), name: $0.name, sortOrder: $0.sortOrder,
+                    enabled: $0.enabled)
+            },
+            racingStarted: state.hasAcceptedRun)
     }
 }
 

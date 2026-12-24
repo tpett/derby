@@ -1,0 +1,60 @@
+import DerbyCore
+import GRDB
+
+public struct EngineState: Sendable {
+    public var event: EventRecord
+    public var settings: SettingsRecord
+    public var display: DisplayStateRecord
+    public var levels: [LevelRecord]
+    public var hasAcceptedRun: Bool
+}
+
+extension EventStore {
+    public func loadEngineState() throws -> EngineState {
+        try database.read { db in
+            guard let event = try EventRecord.fetchOne(db),
+                let settings = try SettingsRecord.fetchOne(db),
+                let display = try DisplayStateRecord.fetchOne(db)
+            else { throw EventStoreError.notAnEvent(folder) }
+            return EngineState(
+                event: event, settings: settings, display: display,
+                levels: try LevelRecord.order(Column("sort_order"), Column("id")).fetchAll(db),
+                hasAcceptedRun: try RunRecord.filter(Column("accepted_at") != nil).fetchCount(db)
+                    > 0)
+        }
+    }
+}
+
+extension AuditTransaction {
+    public func eventRecord() throws -> EventRecord {
+        guard let event = try fetchOne(EventRecord.all()) else { throw AuditError.missingRowID }
+        return event
+    }
+
+    public func settingsRecord() throws -> SettingsRecord {
+        guard let settings = try fetchOne(SettingsRecord.all()) else {
+            throw AuditError.missingRowID
+        }
+        return settings
+    }
+
+    public func levelRecord(id: LevelID) throws -> LevelRecord? {
+        try fetchOne(LevelRecord.filter(Column("id") == id.rawValue))
+    }
+
+    /// Withdrawn cars count; removed cars do not.
+    public func activeEntryCount(level: LevelID) throws -> Int {
+        try fetchCount(
+            EntryRecord.filter(Column("level_id") == level.rawValue && Column("removed_at") == nil))
+    }
+
+    public func activeOpenEntryCount() throws -> Int {
+        try fetchCount(
+            EntryRecord.filter(
+                Column("class") == RacerClass.open.rawValue && Column("removed_at") == nil))
+    }
+
+    public func hasAcceptedRun() throws -> Bool {
+        try fetchCount(RunRecord.filter(Column("accepted_at") != nil)) > 0
+    }
+}

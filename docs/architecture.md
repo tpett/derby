@@ -33,6 +33,7 @@ Use Swift packages so the logic builds and tests without the app.
 
 - `RaceEngine` is an `@Observable` class on the main actor. Commands are methods such as `accept(heat:)` and `rerun(heat:)`.
 - Each command validates, writes one transaction, reloads the affected state, then publishes it. Each audit row carries the command name and a group id shared by the whole transaction.
+- SQLite commands are small WAL transactions and run synchronously on the main actor. Blocking file or network work (reading and decoding a logo, for example) runs off the main actor before the transaction and is revalidated inside it. Backups never run on the engine's command path.
 - Public views take a read-only snapshot and have no access to commands.
 - Timer bytes arrive on a background task and reach the engine as an `AsyncStream` of events.
 

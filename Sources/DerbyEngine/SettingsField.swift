@@ -21,13 +21,11 @@ public enum SettingsField: String, Sendable, Hashable, CaseIterable {
     case backupFolder = "backup_folder"
     case cameraDevice = "camera_device"
 
-    /// Changing these after racing starts changes standings or awards.
     static let scoring: Set<SettingsField> = [
         .dropSlowest, .weightLimit, .awardsPerLevel, .mergeBodyTypes, .mergeLevels,
         .openClassEnabled,
     ]
 
-    /// Fixed once the schedule has results.
     static let lockedAfterRacing: Set<SettingsField> = [.laneCount, .grouping]
 }
 
@@ -63,7 +61,7 @@ extension Settings {
     func firstInvalidField() -> SettingsField? {
         if !(2...4).contains(laneCount) { return .laneCount }
         if weightLimit.hundredths < 0 { return .weightLimit }
-        if awardsPerLevel < 1 { return .awardsPerLevel }
+        if !(1...3).contains(awardsPerLevel) { return .awardsPerLevel }
         if !(1...3).contains(finalistsPerLevel) { return .finalistsPerLevel }
         if let top = standingsTopN, top < 1 { return .standingsTopN }
         if resultSeconds < 1 { return .resultSeconds }

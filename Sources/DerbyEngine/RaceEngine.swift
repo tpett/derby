@@ -3,9 +3,6 @@ import DerbyStore
 import Foundation
 import Observation
 
-/// The one owner of event state. Every command is a method in a `RaceEngine+<Area>.swift` file and
-/// goes through `execute`: validate arguments, write one audited transaction that re-checks the
-/// rules against stored state, reload the snapshot, then publish it.
 @MainActor @Observable
 public final class RaceEngine {
     public nonisolated static let defaultTitle = "Worthy Derby"
@@ -15,6 +12,7 @@ public final class RaceEngine {
     public private(set) var snapshot: EngineSnapshot
 
     @ObservationIgnored let clock: @Sendable () -> Timestamp
+    @ObservationIgnored var logoFiles = LogoFileOperations.live
 
     public init(
         store: EventStore,
