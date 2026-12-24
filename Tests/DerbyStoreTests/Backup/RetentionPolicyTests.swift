@@ -1,0 +1,106 @@
+import Testing
+
+@testable import DerbyStore
+
+struct RetentionPolicyTests {
+    let policy = RetentionPolicy.standard
+    let now = at(100 * hour)
+
+    func kept(_ stamps: [Timestamp], now: Timestamp? = nil) -> Set<Timestamp> {
+        policy.keep(stamps, now: now ?? self.now)
+    }
+
+    @Test func standardPolicyMatchesTheSpec() {
+        #expect(policy.recentCount == 10)
+        #expect(policy.fineInterval == 15 * minute)
+        #expect(policy.coarseInterval == hour)
+    }
+
+    @Test func emptyAndSingleInputs() {
+        #expect(kept([]).isEmpty)
+        #expect(kept([now]) == [now])
+        #expect(kept([at(0)]) == [at(0)])
+    }
+
+    @Test func tenOrFewerAreAllKept() {
+        let stamps = (0..<10).map { at(now.microsecondsSinceEpoch - Int64($0) * 10_000_000) }
+        #expect(kept(stamps) == Set(stamps))
+    }
+
+    @Test func recentBackupsAreKeptNoMatterHowDense() {
+        let stamps = (0..<30).map { at(now.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        #expect(kept(stamps) == Set(stamps.prefix(10)).union([stamps[29]]))
+    }
+
+    @Test func olderFineTierKeepsOnePerFifteenMinutes() {
+        let recent = (0..<10).map { at(now.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        let base = now.microsecondsSinceEpoch - 90 * minute
+        let aligned = base - base % (15 * minute)
+        let bucketA = [aligned, aligned + 3 * minute, aligned + 14 * minute].map(at)
+        let bucketB = [aligned + 15 * minute, aligned + 20 * minute].map(at)
+        let result = kept(recent + bucketA + bucketB)
+        #expect(result == Set(recent).union([at(aligned), at(aligned + 15 * minute)]))
+    }
+
+    @Test func beyondTheFineWindowKeepsOnePerHour() {
+        let recent = (0..<10).map { at(now.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        let base = now.microsecondsSinceEpoch - 10 * hour
+        let aligned = base - base % hour
+        let older = [0, 15, 30, 45, 60, 75].map { at(aligned + Int64($0) * minute) }
+        let result = kept(recent + older)
+        #expect(result == Set(recent).union([at(aligned), at(aligned + hour)]))
+    }
+
+    @Test func fineWindowBoundaryIsInclusive() {
+        let base = 50 * hour
+        let atEdge = at(base + minute)
+        let sameHourOlder = at(base)
+        let edgeNow = at(atEdge.microsecondsSinceEpoch + policy.fineWindow)
+        let recent = (0..<10).map { at(edgeNow.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        #expect(kept(recent + [atEdge, sameHourOlder], now: edgeNow) == Set(recent).union([atEdge, sameHourOlder]))
+
+        let pastEdgeNow = at(edgeNow.microsecondsSinceEpoch + 1)
+        let recent2 = (0..<10).map { at(pastEdgeNow.microsecondsSinceEpoch - Int64($0) * 1_000_000) }
+        #expect(kept(recent2 + [atEdge, sameHourOlder], now: pastEdgeNow) == Set(recent2).union([sameHourOlder]))
+    }
+
+    @Test func inputOrderDoesNotMatter() {
+        let stamps = (0..<80).map { at(now.microsecondsSinceEpoch - Int64($0) * 7 * minute) }
+        #expect(kept(stamps) == kept(stamps.reversed()))
+        #expect(kept(stamps) == kept(stamps.shuffledDeterministically()))
+    }
+
+    @Test func duplicatesCollapse() {
+        let stamps = [now, now, at(now.microsecondsSinceEpoch - hour)]
+        #expect(kept(stamps) == Set(stamps))
+    }
+
+    @Test func zeroRecentCountStillThinsByTier() {
+        let thin = RetentionPolicy(
+            recentCount: 0, fineInterval: 15 * minute, fineWindow: 2 * hour, coarseInterval: hour)
+        let stamps = [at(now.microsecondsSinceEpoch - 1), at(now.microsecondsSinceEpoch - 2)]
+        #expect(thin.keep(stamps, now: now).count == 1)
+    }
+
+    @Test func ancientAndFutureTimestampsDoNotOverflow() {
+        let thin = RetentionPolicy(
+            recentCount: 0, fineInterval: 15 * minute, fineWindow: 2 * hour, coarseInterval: hour)
+        let extremes = [at(Int64.min), at(0), at(Int64.max - 1), at(Int64.max)]
+        let expected: Set<Timestamp> = [at(Int64.min), at(0), at(Int64.max - 1)]
+        #expect(thin.keep(extremes, now: at(Int64.max)) == expected)
+        #expect(thin.keep(extremes, now: at(Int64.min)) == expected)
+    }
+
+    @Test func negativeTimestampsBucketByFloor() {
+        let thin = RetentionPolicy(
+            recentCount: 0, fineInterval: 15 * minute, fineWindow: Int64.max, coarseInterval: hour)
+        let result = thin.keep([at(-1), at(-2), at(1)], now: at(0))
+        #expect(result == [at(-2), at(1)])
+    }
+}
+
+extension Array {
+    func shuffledDeterministically() -> [Element] {
+        enumerated().sorted { ($0.offset * 7919) % 101 < ($1.offset * 7919) % 101 }.map(\.element)
+    }
+}
