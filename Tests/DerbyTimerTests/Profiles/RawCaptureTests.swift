@@ -64,3 +64,12 @@ private func eventually(_ condition: () async -> Bool) async -> Bool {
     #expect(await capture.bytes.isEmpty)
     #expect(link.closes == 0)
 }
+
+@Test func captureTreatsENOTTYWhileOpeningAsAnOpenFailure() async {
+    let link = FakeSerialLink()
+    link.failOpen(code: ENOTTY)
+    let capture = RawCapture(link: link)
+    await capture.start(settings: SerialSettings(baudRate: 9600))
+    #expect(await eventually { await capture.state == .failed(code: ENOTTY) })
+    #expect(link.closes == 1)
+}

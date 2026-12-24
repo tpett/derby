@@ -45,6 +45,12 @@ private final class Pty: @unchecked Sendable {
         return collected
     }
 
+    func setAttributes(_ change: (inout termios) -> Void) {
+        var value = attributes
+        change(&value)
+        tcsetattr(master, TCSANOW, &value)
+    }
+
     var attributes: termios {
         var value = Darwin.termios()
         tcgetattr(master, &value)
@@ -306,4 +312,113 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
     pty.closeMaster()
     #expect(await reader.next(1) == [.disconnected(reason: "Device removed")])
     await adapter.disconnect()
+}
+
+@Test func everyFlowControlFlagIsClearedEvenWhenTheDeviceStartedWithThem() async throws {
+    let pty = try Pty()
+    pty.setAttributes {
+        $0.c_cflag |= tcflag_t(CRTSCTS | CDTR_IFLOW | CDSR_OFLOW | CCAR_OFLOW)
+        $0.c_iflag |= tcflag_t(IXON | IXOFF | IXANY)
+    }
+    let before = pty.attributes
+    try #require(before.c_iflag & tcflag_t(IXON | IXOFF | IXANY) != 0)
+    let link = PosixSerialLink(path: pty.path)
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.opened) }
+    let applied = pty.attributes
+    #expect(applied.c_cflag & tcflag_t(CRTSCTS | CDTR_IFLOW | CDSR_OFLOW | CCAR_OFLOW) == 0)
+    #expect(applied.c_iflag & tcflag_t(IXON | IXOFF | IXANY) == 0)
+    link.close()
+}
+
+@Test func aFailureAfterConfigurationRestoresTheOriginalSettingsAndKeepsTheErrno() async throws {
+    let pty = try Pty()
+    pty.setAttributes {
+        $0.c_cflag |= tcflag_t(CRTSCTS)
+        $0.c_iflag |= tcflag_t(IXOFF)
+    }
+    let before = pty.attributes
+    let link = PosixSerialLink(path: pty.path)
+    let collector = Collector(link)
+    link.open(settings: SerialSettings(baudRate: 12345, dataBits: 7, parity: .even, stopBits: 2))
+    await collector.until { !$0.isEmpty }
+    let events = await collector.events
+    guard case .error(let code) = events.first else {
+        Issue.record("expected the nonstandard baud to fail on a pty, got \(events)")
+        return
+    }
+    #expect(code != 0)
+    let after = pty.attributes
+    #expect(after.c_cflag == before.c_cflag)
+    #expect(after.c_iflag == before.c_iflag)
+    #expect(after.c_lflag == before.c_lflag)
+    #expect(after.c_oflag == before.c_oflag)
+}
+
+@Test func aDirectoryWatchCallbackNeverPublishesRemovedAfterClosed() async throws {
+    for _ in 0..<60 {
+        let pty = try Pty()
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "derby-race-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let node = directory.appending(path: "cu.fake")
+        try FileManager.default.createSymbolicLink(atPath: node.path, withDestinationPath: pty.path)
+        let link = PosixSerialLink(path: node.path)
+        let collector = Collector(link)
+        link.open(settings: SerialSettings())
+        await collector.until { $0.contains(.opened) }
+        try FileManager.default.removeItem(at: node)
+        link.close()
+        await collector.until { $0.contains(.closed) }
+        link.open(settings: SerialSettings())
+        link.close()
+        await collector.until { $0.filter { $0 == .closed }.count == 2 }
+        let events = await collector.events
+        let firstClosed = try #require(events.firstIndex(of: .closed))
+        #expect(!events[(firstClosed + 1)...].contains(.removed))
+    }
+}
+
+@Test func closeInterruptsASendBlockedOnAFullOutputBuffer() async throws {
+    let pty = try Pty()
+    let link = PosixSerialLink(path: pty.path, writeTimeout: .seconds(120))
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.opened) }
+    let sending = Task.detached { link.send(Data(repeating: 0x55, count: 1 << 20)) }
+    try await Task.sleep(for: .milliseconds(200))
+    link.close()
+    await collector.until { $0.contains(.closed) }
+    #expect(await sending.value == false)
+    #expect(await collector.nonReceived() == [.opened, .closed])
+}
+
+@Test func theWriteTimeoutIsOneDeadlineNotRestartedByASlowReader() async throws {
+    let pty = try Pty()
+    let link = PosixSerialLink(path: pty.path, writeTimeout: .milliseconds(300))
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.opened) }
+    let finished = LockedFlag()
+    let drainer = Thread {
+        var byte = [UInt8](repeating: 0, count: 1)
+        while !finished.isSet {
+            _ = read(pty.master, &byte, 1)
+            usleep(5_000)
+        }
+    }
+    drainer.start()
+    let sent = await Task.detached { link.send(Data(repeating: 0x55, count: 1 << 22)) }.value
+    finished.set()
+    #expect(!sent)
+    link.close()
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }

@@ -319,3 +319,12 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
     }
     #expect(rig.link.opens.count == 1)
 }
+
+@Test func anOpenThatReportsENOTTYFailsInsteadOfWaitingForever() async throws {
+    let rig = Rig()
+    rig.link.failOpen(code: ENOTTY)
+    let attempt = Task { try await rig.adapter.connect() }
+    defer { attempt.cancel() }
+    try #require(await eventually { rig.link.closes == 1 })
+    await #expect(throws: SerialAdapterError.openFailed(code: ENOTTY)) { try await attempt.value }
+}
