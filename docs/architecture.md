@@ -22,9 +22,10 @@ Use Swift packages so the logic builds and tests without the app.
 | `DerbyCore` | Scheduling, scoring, ranking, ties, awards, heat state machine. Pure functions and value types. | Nothing |
 | `DerbyStore` | GRDB records, migrations, audit writes, backups, import and export | `DerbyCore`, GRDB |
 | `DerbyTimer` | `TimerAdapter`, simulator, serial driver, parser | ORSSerialPort |
-| `DerbyApp` | Views, windows, engine, camera, printing | All of the above |
+| `DerbyEngine` | `RaceEngine`: command validation, transactions, published state and read-only snapshots. No views. | `DerbyCore`, `DerbyStore`, `DerbyTimer` |
+| `DerbyApp` | Views, windows, camera, printing | All of the above |
 
-`DerbyCore` must not import SwiftUI, AppKit or GRDB. It is where the risk is, so it gets the most tests.
+`DerbyCore` must not import SwiftUI, AppKit or GRDB. It is where the risk is, so it gets the most tests. `DerbyEngine` is a separate package so a headless script can run a whole event through it from the command line.
 
 **Why GRDB and not SwiftData:** every correction needs an explicit transaction that also writes an audit row, and standings are easier to express as queries over plain rows. **Why macOS 14:** it brings the Observation framework and the Continuity Camera device type.
 
