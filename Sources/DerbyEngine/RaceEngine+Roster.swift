@@ -28,24 +28,18 @@ extension RaceEngine {
         try execute("add-entry") { tx in
             let all = try tx.entryRecords()
             let clean = try Self.validated(details, replacing: nil, in: tx)
-            let number: Int
-            if let carNumber {
-                try Self.requireFree(carNumber, among: all, except: nil)
-                number = carNumber
-            } else {
-                number = min(0, all.map(\.carNumber).min() ?? 0) - 1
-            }
+            if let carNumber { try Self.requireFree(carNumber, among: all, except: nil) }
             var record = EntryRecord(
-                racerName: clean.racerName, carName: clean.carName, carNumber: number,
+                racerName: clean.racerName, carName: clean.carName, carNumber: carNumber,
                 levelID: clean.levelID, class: clean.class, bodyType: clean.bodyType)
             return EntryID(try tx.insert(&record))
         }
     }
 
-    /// A nil `carNumber` keeps the stored number.
+    /// A nil `carNumber` keeps the stored number. Removed cars can still be corrected.
     public func editEntry(_ id: EntryID, _ details: EntryDetails, carNumber: Int? = nil) throws {
         try execute("edit-entry") { tx in
-            let old = try Self.liveEntry(id, in: tx)
+            let old = try Self.entry(id, in: tx)
             let clean = try Self.validated(details, replacing: old, in: tx)
             var new = old
             new.racerName = clean.racerName
@@ -155,15 +149,15 @@ extension RaceEngine {
         }
     }
 
-    /// Gives each active unnumbered car, oldest first, the lowest number no car uses, from 1.
+    /// Numbers each active unnumbered car, oldest first, with the lowest number no car uses, from 1.
     @discardableResult
     public func assignNumbers() throws -> [EntryID: Int] {
         try execute("assign-numbers") { tx in
             let all = try tx.entryRecords()
-            var used = Set(all.map(\.carNumber))
+            var used = Set(all.compactMap(\.carNumber))
             var next = 1
             var assigned: [EntryID: Int] = [:]
-            for old in all where old.carNumber <= 0 && old.removedAt == nil {
+            for old in all where old.carNumber == nil && old.removedAt == nil {
                 while used.contains(next) { next += 1 }
                 var new = old
                 new.carNumber = next
@@ -201,8 +195,6 @@ extension RaceEngine {
         }
     }
 
-    /// Level and class rules apply only to what changes, so a car can be renamed after its level
-    /// was turned off.
     private nonisolated static func validated(
         _ details: EntryDetails, replacing current: EntryRecord?, in tx: AuditTransaction
     ) throws -> EntryDetails {
@@ -246,7 +238,7 @@ extension RaceEngine {
         let fields: [(String, String?, String?)] = [
             ("racer_name", old.racerName, new.racerName),
             ("car_name", old.carName, new.carName),
-            ("car_number", String(old.carNumber), String(new.carNumber)),
+            ("car_number", old.carNumber.map(String.init), new.carNumber.map(String.init)),
             ("level_id", old.levelID.map { String($0.rawValue) }, new.levelID.map { String($0.rawValue) }),
             ("class", old.class.rawValue, new.class.rawValue),
             ("body_type", old.bodyType.rawValue, new.bodyType.rawValue),

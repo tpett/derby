@@ -56,7 +56,7 @@ enum EventSchema {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             racer_name TEXT NOT NULL,
             car_name TEXT NOT NULL,
-            car_number INTEGER NOT NULL UNIQUE,
+            car_number INTEGER UNIQUE CHECK (car_number IS NULL OR car_number >= 1),
             level_id INTEGER REFERENCES level (id),
             class TEXT NOT NULL CHECK (class IN ('official', 'open')),
             body_type TEXT NOT NULL CHECK (body_type IN ('wood', 'printed')),

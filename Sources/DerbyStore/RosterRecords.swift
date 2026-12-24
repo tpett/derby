@@ -39,7 +39,7 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
     public var id: Int64?
     public var racerName: String
     public var carName: String
-    public var carNumber: Int
+    public var carNumber: Int?
     public var levelID: LevelID?
     public var `class`: RacerClass
     public var bodyType: BodyType
@@ -52,7 +52,7 @@ public struct EntryRecord: Hashable, Sendable, FetchableRecord, MutablePersistab
     public var removedReason: String?
 
     public init(
-        id: Int64? = nil, racerName: String, carName: String, carNumber: Int, levelID: LevelID?,
+        id: Int64? = nil, racerName: String, carName: String, carNumber: Int?, levelID: LevelID?,
         class: RacerClass, bodyType: BodyType, checkedIn: Bool = false, weight: Weight? = nil,
         inspection: Inspection = .none, overrideReady: Bool = false,
         withdrawnAt: Timestamp? = nil, removedAt: Timestamp? = nil, removedReason: String? = nil
