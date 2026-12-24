@@ -27,20 +27,20 @@ public enum LaneEdit {
         let laneCount = max(source.lanes.count, newLanes.count)
         guard laneCount >= 1 else { return [] }
         let touched = Set((source.lanes + newLanes).compactMap { $0 })
-        var edited = source
-        edited.lanes = newLanes
-        let after = lineups.map { $0.heat.id == source.heat.id ? edited : $0 }
+        var replacement = source
+        replacement.lanes = newLanes
+        let afterEdit = lineups.map { $0.heat.id == source.heat.id ? replacement : $0 }
         let stage = source.heat.stage
         let before = coverage(touched, stage: stage, lineups: lineups, runs: runs)
-        let now = coverage(touched, stage: stage, lineups: after, runs: runs)
+        let after = coverage(touched, stage: stage, lineups: afterEdit, runs: runs)
         var found: [LaneEditWarning] = []
         for entry in touched {
             for lane in 1...laneCount {
                 let was = before[entry]?[lane] ?? 0
-                let now_ = now[entry]?[lane] ?? 0
-                if now_ == 0, was > 0 {
+                let current = after[entry]?[lane] ?? 0
+                if current == 0, was > 0 {
                     found.append(.missesLane(entry, lane: lane))
-                } else if now_ > 1, now_ > was {
+                } else if current > 1, current > was {
                     found.append(.repeatsLane(entry, lane: lane))
                 }
             }
