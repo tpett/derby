@@ -122,11 +122,11 @@ func anyUnfinishedOutcomeCountsAsTheDroppedRun(outcome: LaneOutcome) {
 
 @Test(arguments: 0...3)
 func missingLaneIsProvisionalWithNothingDropped(finishedLanes: Int) {
-    let runs = (1...finishedLanes).map { run(lane: $0, us: 3_000_000 + $0 * 100_000) }
+    let runs = (0..<finishedLanes).map { $0 + 1 }.map { run(lane: $0, us: 3_000_000 + $0 * 100_000) }
     let s = score(runs)
     let expectedAverage: Average? =
         finishedLanes == 0
-        ? nil : Average(hundredMicros: 30_000 + 1_000 * (finishedLanes + 1))
+        ? nil : Average(hundredMicros: 30_000 + 500 * (finishedLanes + 1))
     #expect(s.state == .provisional(finished: finishedLanes, average: expectedAverage))
 }
 
@@ -138,7 +138,7 @@ func missingLaneIsProvisionalWithNothingDropped(finishedLanes: Int) {
 
 @Test func aRunCountsOnlyForItsOwnLane() {
     let runs = [
-        run(lane: 1, us: 3_000_000), run(lane: 1, attempt: 2, us: 3_000_000, at: 2),
+        run(lane: 1, us: 3_000_000), run(attempt: 2, lane: 1, us: 3_000_000, at: 2),
         run(lane: 2, us: 3_000_000), run(lane: 3, us: 3_000_000),
     ]
     #expect(score(runs).state == .provisional(finished: 3, average: Average(hundredMicros: 30_000)))
@@ -151,18 +151,20 @@ func missingLaneIsProvisionalWithNothingDropped(finishedLanes: Int) {
 
 @Test func otherEntriesRunsAreIgnored() {
     let other = EntryID(2)
-    let runs = fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000])
+    let runs =
+        fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000])
         + [run(lane: 1, us: 1_000_000, entry: other, at: 9)]
     #expect(score(runs).state == .complete(Average(hundredMicros: 30_000)))
 }
 
 @Test func latestAcceptedRunReplacesEarlier() {
-    let runs = fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000]) + [
-        run(heat: 2, lane: 1, us: 2_000_000, at: 5)
-    ]
+    let runs =
+        fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000]) + [
+            run(heat: 2, lane: 1, us: 2_000_000, at: 5)
+        ]
     let heats = heatList(mainHeat, Heat(id: 2, kind: .oneOff, sequence: 2, status: .done))
     #expect(
-        score(runs, heats: heats).state == .complete(Average(hundredMicros: 28_000 + 666 - 666)))
+        score(runs, heats: heats).state == .complete(Average(hundredMicros: 26_667)))
 }
 
 @Test func replacementOrderIsByAcceptedAtNotArrival() {
@@ -220,9 +222,10 @@ func missingLaneIsProvisionalWithNothingDropped(finishedLanes: Int) {
 
 @Test(arguments: [HeatStage.runoff, .champion, .championRunoff])
 func otherStagesNeverEnterMainAverages(stage: HeatStage) {
-    let runs = fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000]) + [
-        run(heat: 2, lane: 1, us: 1_000_000, at: 9)
-    ]
+    let runs =
+        fourLanes([3_000_000, 3_000_000, 3_000_000, 3_000_000]) + [
+            run(heat: 2, lane: 1, us: 1_000_000, at: 9)
+        ]
     let heats = heatList(mainHeat, Heat(id: 2, stage: stage, kind: .oneOff, sequence: 2, status: .done))
     #expect(score(runs, heats: heats).state == .complete(Average(hundredMicros: 30_000)))
 }
@@ -238,8 +241,7 @@ func otherStagesNeverEnterMainAverages(stage: HeatStage) {
     #expect(s.state == .complete(Average(hundredMicros: 20_000)))
 }
 
-@Test(arguments: [1, 2, 3])
-func placesShareEqualTimesAndSkipNext(_ _: Int) {
+@Test func placesShareEqualTimesAndSkipNext() {
     let lanes = [
         LaneResult(lane: 1, timeUs: 3_000_000, outcome: .finished),
         LaneResult(lane: 2, timeUs: 3_100_000, outcome: .finished),
