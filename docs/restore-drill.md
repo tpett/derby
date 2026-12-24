@@ -4,10 +4,11 @@ The risk: the laptop fails during the event ([build-plan.md](build-plan.md#risks
 
 ## Before the drill can pass
 
-Two things in the app, as merged when this page was written, decide whether the drill can pass. Check both first; a failure here is a finding, not a drill failure to work around.
+One thing in the app, as merged when this page was written, decides whether the drill can pass. Check it first; a failure here is a finding, not a drill failure to work around.
 
 1. **Backups must actually be written.** The engine and store have the whole mechanism (a snapshot after every accepted heat, and one every 5 minutes), and Event Settings stores a destination folder. Nothing in the app yet starts it: `RaceEngine.backUpOnAcceptance` is not called anywhere in the app, and no 5-minute timer runs. If the destination folder stays empty after accepting heats (step 2 below), the drill stops there.
-2. **There is no Restore button.** A backup opens as an event in the engine (`EventStore.open(backup:)`, `BackupSnapshot.restore(to:)`), but the app only has Open Event for an event folder. Step 5 builds that folder by hand with `cp`, as `restore(to:)` does, and is an interim recipe: another change is adding a Restore From Backup flow, after which the drill should use it and step 5 goes away. Do not use Open Event on a snapshot folder: the app would write into the backup (journal files, and any schema upgrade) and its photos would not resolve.
+
+Restoring uses File > Restore From Backup… (also on the Welcome screen, shortcut ⌥⌘R). Never use Open Event on a snapshot folder: the app would write into the backup (journal files, and any schema upgrade) and its photos would not resolve.
 
 ## What a backup holds
 
@@ -34,29 +35,10 @@ Retention thins old snapshots to the newest 10, then one per 15 minutes for two 
 2. **Race and record.** Accept at least 6 heats. Edit one accepted time. Then accept one more heat, so the newest snapshot is taken after the edit. Note the number of accepted heats, one level's standings (screenshot), and the edited time. Look at `snapshots/` on the drive: a new `backup-….derby` folder should appear within seconds of each accept. Write down the name of the newest one, and wait for it before going on.
 3. **Take the drive.** Eject it in Finder. Quit the app on Mac A, or leave it; the drill must work with Mac A switched off.
 4. **Prepare Mac B.** The app installed, macOS 14 or later, the date and time correct. Plug in the drive. Do not copy anything from Mac A's disk.
-5. **Restore the newest snapshot to a new folder (interim recipe).** A real Restore From Backup flow is being added to the app; until it lands, build the folder by hand. In Terminal on Mac B, with `BACKUP` set to the destination folder on the drive. The script refuses an existing target, stops at the first failure, and only moves the finished folder into place:
-
-   ```
-   set -euo pipefail
-   BACKUP=/Volumes/DerbyBackup/Derby
-   TARGET="$HOME/Derby-Restored/Spring 2027.derby"
-   NEWEST=$(ls -d "$BACKUP"/snapshots/backup-*.derby | sort | tail -1)
-   [ -n "$NEWEST" ] && [ -f "$NEWEST/event.sqlite" ] || { echo "no snapshot found"; exit 1; }
-   [ ! -e "$TARGET" ] || { echo "$TARGET already exists"; exit 1; }
-   TMP="$TARGET.restoring"
-   [ ! -e "$TMP" ] || { echo "$TMP already exists"; exit 1; }
-   shasum -a 256 "$NEWEST/event.sqlite"
-   mkdir -p "$TMP/photos" "$TMP/branding"
-   cp "$NEWEST/event.sqlite" "$TMP/"
-   cp -R "$BACKUP/assets/photos/." "$TMP/photos/"
-   cp -R "$BACKUP/assets/branding/." "$TMP/branding/"
-   mv "$TMP" "$TARGET"
-   ```
-
-   Check that the snapshot named is the one you wrote down in step 2. Folders whose names start with `.staging-` are a backup that was cut short; the `backup-*` pattern skips them. If the script stops, delete `$TARGET.restoring` before trying again. Use a folder outside iCloud Drive, Desktop and Documents.
-6. **Open it.** In the app on Mac B: File > Open Event, choose `Spring 2027.derby`.
+5. **Restore the newest snapshot.** In the app on Mac B, choose File > Restore From Backup…, then Choose Backup Folder… and pick the destination folder on the drive (the folder that contains `snapshots/`). The list shows each snapshot's time, size and event title, newest first; select the one you wrote down in step 2. Leave the default name or type one, and keep the location outside iCloud Drive, Desktop and Documents (the app asks you to confirm those before copying anything). Restore. Snapshots that cannot be restored (made by a newer app, damaged, or missing a photo file) are listed with the reason and cannot be selected. Before restoring, run `shasum -a 256` on the snapshot's `event.sqlite` and note it. The restore never writes into the drive, and refuses a name that already exists or a location inside the backup folder.
+6. **It opens.** The restored event opens in the app when the copy finishes. Cancel stops the copy and publishes nothing.
 7. **Check it** against the table below.
-8. **Race on.** Stage the next heat, type its times, and accept. Then run `shasum -a 256 "$NEWEST/event.sqlite"` again.
+8. **Race on.** Stage the next heat, type its times, and accept. Then run `shasum -a 256` on the snapshot's `event.sqlite` again.
 
 ## Expected results
 
@@ -72,7 +54,7 @@ Retention thins old snapshots to the newest 10, then one per 15 minutes for two 
 | Timer | Not connected. Lane mapping and the no-result timeout travel with the event; attach the timer and test the connection again |
 | Backups | The destination folder in Settings is Mac A's path: it may not exist on Mac B. Choose a folder on Mac B and confirm a backup appears after the next accepted heat |
 | Racing on | A heat stages, accepts and shows on the projector window as normal |
-| The backup itself | The `shasum` in step 8 matches the one in step 5: the snapshot was never opened in place |
+| The backup itself | The `shasum` in step 8 matches the one noted in step 5: the snapshot was never opened in place |
 
 A backup is a point in time. Anything accepted after the newest snapshot is not in it, so the drill ends with the operator knowing which heats to re-enter. With the 5-minute backup and one after each accepted heat, that should be at most the heat in play.
 
