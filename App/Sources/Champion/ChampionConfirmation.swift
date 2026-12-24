@@ -24,7 +24,8 @@ struct ChampionConfirmation: Equatable {
     var rebuildWarning: String?
 
     static func make(
-        selection: FinalistSelection, levels: [Level], laneCount: Int, championHeats: [ScheduledHeat]
+        selection: FinalistSelection, levels: [Level], laneCount: Int, deleting: Int = 0,
+        voiding: Int = 0
     ) -> ChampionConfirmation {
         let ordered = levels.filter { $0.enabled && $0.id != nil }
             .sorted { ($0.sortOrder, $0.id!) < ($1.sortOrder, $1.id!) }
@@ -32,7 +33,7 @@ struct ChampionConfirmation: Equatable {
             levels.compactMap { level in level.id.map { ($0, level.name) } },
             uniquingKeysWith: { first, _ in first })
         let name = { (id: LevelID) in names[id] ?? "Level \(id.rawValue)" }
-        let rebuild = rebuildWarning(championHeats)
+        let rebuild = rebuildWarning(deleting: deleting, voiding: voiding)
         let unsettled = selection.unsettled
             .sorted { rank($0.level, in: ordered) < rank($1.level, in: ordered) }
             .map { UnsettledLine(levelName: name($0.level), reasons: $0.reasons.map(reason)) }
@@ -72,23 +73,21 @@ struct ChampionConfirmation: Equatable {
         return "Small final: no finalist from \(missing). Only \(cars) \(cars == 1 ? "car will" : "cars will") race."
     }
 
-    private static func rebuildWarning(_ heats: [ScheduledHeat]) -> String? {
-        let live = heats.filter { $0.status != .voided }
-        let raced = live.filter { $0.status == .done }.count
-        let unraced = live.count - raced
+    private static func rebuildWarning(deleting: Int, voiding: Int) -> String? {
         let kept = "leave the champion standings."
-        switch (unraced, raced) {
+        switch (deleting, voiding) {
         case (0, 0):
             return nil
         case (_, 0):
-            return "Building again deletes the \(unraced) champion heats that have not run."
+            let heats = deleting == 1 ? "1 champion heat that has" : "\(deleting) champion heats that have"
+            return "Building again deletes the \(heats) not run."
         case (0, _):
-            return "Building again voids the \(raced) champion heats already raced. "
+            return "Building again voids the \(voiding.count("champion heat")) already raced. "
                 + "Their runs are kept but \(kept)"
         default:
-            let verb = unraced == 1 ? "has" : "have"
-            return "Building again deletes \(unraced.count("champion heat")) that \(verb) not run "
-                + "and voids \(raced) already raced. Raced runs are kept but \(kept)"
+            let verb = deleting == 1 ? "has" : "have"
+            return "Building again deletes \(deleting.count("champion heat")) that \(verb) not run "
+                + "and voids \(voiding) already raced. Raced runs are kept but \(kept)"
         }
     }
 }

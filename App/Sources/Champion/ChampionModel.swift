@@ -57,7 +57,7 @@ final class ChampionModel {
     private var preview: ChampionConfirmation {
         ChampionConfirmation.make(
             selection: champion.selection, levels: snapshot.levels,
-            laneCount: snapshot.settings.laneCount, championHeats: championHeats)
+            laneCount: snapshot.settings.laneCount)
     }
 
     func requestBuild() {
@@ -73,7 +73,8 @@ final class ChampionModel {
                 pending = proposal
                 confirmation = ChampionConfirmation.make(
                     selection: proposal.selection, levels: snapshot.levels,
-                    laneCount: snapshot.settings.laneCount, championHeats: championHeats)
+                    laneCount: snapshot.settings.laneCount,
+                    deleting: proposal.heatsToDelete.count, voiding: proposal.heatsToVoid.count)
                 message = nil
             }
         } catch {
