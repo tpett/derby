@@ -1,3 +1,4 @@
+import DerbyCore
 import Foundation
 import GRDB
 import Testing
@@ -76,8 +77,10 @@ struct EventPackageTests {
             let reopened = try EventStore.open(at: folder)
             defer { try? reopened.close() }
             try reopened.database.read { db in
-                #expect(try EventRecord.fetchOne(db)?.title == "Spring 2027")
-                #expect(try LevelRecord.filter(Column("name") == "Scouts").fetchCount(db) == 1)
+                let title = try EventRecord.fetchOne(db)?.title
+                let scouts = try LevelRecord.filter(Column("name") == "Scouts").fetchCount(db)
+                #expect(title == "Spring 2027")
+                #expect(scouts == 1)
             }
             let mode = try reopened.database.read { try String.fetchOne($0, sql: "PRAGMA journal_mode") }
             #expect(mode == "wal")

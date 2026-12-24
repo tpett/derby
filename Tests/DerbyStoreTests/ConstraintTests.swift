@@ -66,7 +66,7 @@ struct ConstraintTests {
                 }
                 #expect(try VoteRecord.fetchCount(db) == 4)
                 let stored = try Row.fetchAll(db, sql: "SELECT level_id, body_type FROM vote")
-                #expect(stored.allSatisfy { !$0["level_id"].isNull && !$0["body_type"].isNull })
+                #expect(stored.allSatisfy { ($0["level_id"] as String?) != nil && ($0["body_type"] as String?) != nil })
                 #expect(stored.contains { ($0["level_id"] as String) == "all" })
             }
         }

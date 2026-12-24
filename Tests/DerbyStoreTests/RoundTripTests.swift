@@ -70,7 +70,7 @@ struct RoundTripTests {
                 #expect(try LevelRecord.fetchOne(db, key: levelID) == level)
 
                 var entry = EntryRecord(
-                    racerName: "Sam Synthetic", carName: "Zoomer", carNumber: 7, levelID: levelID,
+                    racerName: "Sam Synthetic", carName: "Zoomer", carNumber: 7, levelID: LevelID(levelID),
                     class: .official, bodyType: .printed, checkedIn: true,
                     weight: Weight(hundredths: 487), inspection: .passed, overrideReady: true,
                     withdrawnAt: at(5), removedAt: at(6), removedReason: "duplicate")
@@ -189,7 +189,7 @@ struct RoundTripTests {
                 let levelID = try #require(try LevelRecord.fetchOne(db)?.id)
                 var vote = VoteRecord(
                     judgeID: try #require(judge.id), award: "most_creative",
-                    levelID: .value(levelID), bodyType: .all, entryID: try #require(entry.id))
+                    levelID: .value(LevelID(levelID)), bodyType: .all, entryID: try #require(entry.id))
                 try vote.insert(db)
                 #expect(try VoteRecord.fetchOne(db, key: vote.id) == vote)
 
