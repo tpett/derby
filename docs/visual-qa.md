@@ -34,7 +34,7 @@ Screenshots: `admin-race-control.png`, `admin-race-control-tall.png` (mid-race),
 |---|---|---|
 | Up Next card showed only "Heat 8 of 21" and a disabled button; the mockup lists the four racers and car numbers. | Medium | Fixed: `RaceControlModel.nextLanes`, listed on the card |
 | Racer names in the Current Heat lane rows wrapped onto two or three lines ("Ione / Juniperson", "No number" above a wrapped name). | Medium | Fixed: time and outcome controls narrowed, names kept to one line |
-| No Projector Screen card (scene buttons, auto-show toggle) and no "Projector: Now Racing" chip. | High (planned) | Not fixed: bead `derby-2m1.7`, which also needs the public window host |
+| No Projector Screen card (scene buttons, auto-show toggle) and no "Projector: Now Racing" chip. | High (planned) | Fixed: `ProjectorPanelCard`, with the window status as a line under the title; Timer & Display has a matching Projector Display card |
 | The banner spans the page above both columns; the mockup puts it inside the Current Heat card. Status shows as plain text lines ("Timer connected.", backup line) instead of header chips. | Low | Not fixed |
 | Lane rows have a bare lane number, no colored lane circle, no car name ("Car 12 · Sasquatch Express"), and the place is a numeral ("1") rather than "2nd". | Low | Not fixed |
 | Completed Heats lists every lane of every heat with four buttons; the mockup is one line per heat with text links. "Re-run car" was a small text link, well under 44 px. | Low | Not fixed; the link is now a 44 px target (`TargetLinkButtonStyle`) |

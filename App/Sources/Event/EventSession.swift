@@ -51,6 +51,7 @@ final class EventSession {
     private(set) var engine: RaceEngine?
     private(set) var timerHub: TimerHub?
     private(set) var display: PublicDisplayController?
+    private(set) var sceneAlert = ScenePickAlert(display: nil)
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
     var isRestoringBackup = false
@@ -213,6 +214,7 @@ final class EventSession {
         newEngine.startBackups(ticker: makeBackupTicker(), makeCoordinator: makeBackupCoordinator)
         timerHub = TimerHub(engine: newEngine)
         display = PublicDisplayController(engine: newEngine)
+        sceneAlert = ScenePickAlert(display: display)
         recents.record(folder)
     }
 
@@ -231,6 +233,7 @@ final class EventSession {
     private func retireDisplay() {
         display?.stop()
         display = nil
+        sceneAlert = ScenePickAlert(display: nil)
     }
 
     private func retireTimerHub() {

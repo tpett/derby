@@ -5,11 +5,13 @@ import SwiftUI
 struct RaceControlScreen: View {
     @State private var model: RaceControlModel
     @FocusState private var focus: FocusField?
+    @State private var panel: ProjectorPanelModel
     private let display: PublicDisplayController?
     private let projector: ProjectorHost?
 
     init(engine: RaceEngine, display: PublicDisplayController? = nil, projector: ProjectorHost? = nil) {
         _model = State(initialValue: RaceControlModel(engine: engine))
+        _panel = State(initialValue: ProjectorPanelModel(engine: engine, display: display, host: projector))
         self.display = display
         self.projector = projector
     }
@@ -34,6 +36,7 @@ struct RaceControlScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 24) {
+                        ProjectorPanelCard(model: panel)
                         TiesCard(model: model)
                         CompletedHeatsCard(model: model, focus: $focus)
                     }
@@ -53,16 +56,6 @@ struct RaceControlScreen: View {
                 let key = RaceControlKeys.displayKey(for: press.key)
             else { return .ignored }
             return display.handle(key) ? .handled : .ignored
-        }
-        .alert(
-            "Show this scene?",
-            isPresented: Binding(
-                get: { display?.pendingPick != nil }, set: { _ in })
-        ) {
-            Button("Show Anyway") { display?.confirmPendingPick() }
-            Button("Cancel", role: .cancel) { display?.cancelPendingPick() }
-        } message: {
-            Text(display?.pendingPick?.message ?? "")
         }
         .onChange(of: PromptTrigger(model: model)) {
             model.reconcileTimerResult()
@@ -99,6 +92,10 @@ extension RaceControlScreen {
                 .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(backup.tone == .problem ? .chipFailedText : .inkMuted))
                 .accessibilityLabel("Backups: \(backup.text)")
+            Text(panel.headerLine)
+                .font(Theme.font(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(panel.windowStatus.tone == .warning ? .chipFailedText : .inkMuted))
+                .accessibilityLabel(panel.headerLine)
         }
     }
 }

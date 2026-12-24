@@ -4,8 +4,13 @@ import UniformTypeIdentifiers
 
 struct TimerScreen: View {
     @State private var model: TimerScreenModel
+    @State private var projector: ProjectorPanelModel?
 
-    init(hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts()) {
+    init(
+        hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts(),
+        projector: ProjectorPanelModel? = nil
+    ) {
+        _projector = State(initialValue: projector)
         _model = State(
             initialValue: TimerScreenModel(
                 hub: hub, logWriter: AtomicTimerLogWriter(), ports: ports))
@@ -32,6 +37,7 @@ struct TimerScreen: View {
                     }
                     VStack(spacing: 24) {
                         RawLogCard(model: model)
+                        if let projector { ProjectorDisplayCard(model: projector) }
                         NoticesCard(model: model)
                     }
                 }

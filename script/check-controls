@@ -7,7 +7,7 @@ cd "${1:-$(dirname "$0")/..}"
 [ -d App/Sources ] || exit 0
 hits=$(grep -rnE --include='*.swift' \
     '\b(Menu|Picker|DatePicker|Toggle|Stepper|Slider)[[:space:]]*[({]|\.(toggleStyle|menuStyle|pickerStyle)\(|\.buttonStyle\(\.(link|borderless)' \
-    App/Sources | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Controls/|^App/Sources/DerbyApp\.swift:' || true)
+    App/Sources | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Controls/|^App/Sources/(DerbyApp|ProjectorCommands)\.swift:' || true)
 if [ -n "$hits" ]; then
     echo "raw control (use TargetMenu, TargetPicker, TargetToggle or TargetLinkButtonStyle from App/Sources/Controls):" >&2
     echo "$hits" >&2

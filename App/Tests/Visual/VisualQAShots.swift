@@ -8,7 +8,23 @@ extension VisualQAScenario {
     private func management(_ screen: SidebarScreen, _ session: EventSession) -> some View {
         let navigation = AppNavigation()
         navigation.selection = screen
-        return ManagementView(navigation: navigation, session: session)
+        return ManagementView(navigation: navigation, session: session, projector: openProjector())
+    }
+
+    private func openProjector() -> ProjectorHost {
+        let screens = [
+            ProjectorScreen(
+                uuid: "A", name: "Built-in Retina Display", frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+                isMain: true),
+            ProjectorScreen(
+                uuid: "B", name: "Epson projector", frame: CGRect(x: 1512, y: 0, width: 1920, height: 1080),
+                isMain: false),
+        ]
+        let host = ProjectorHost(
+            environment: FakeEnvironment(screens), store: ProjectorDisplayStore(storage: MemoryProjectorStorage()),
+            sleep: FakeSleep(), driver: FakeDriver())
+        host.open()
+        return host
     }
 
     func shots() -> [Shot] {

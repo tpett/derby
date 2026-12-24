@@ -9,6 +9,7 @@ enum TargetControl {
 }
 
 struct TargetMenu<Content: View, Label: View>: View {
+    var isSelected = false
     @ViewBuilder var content: Content
     @ViewBuilder var label: Label
 
@@ -19,13 +20,13 @@ struct TargetMenu<Content: View, Label: View>: View {
             label
         }
         .menuIndicator(.hidden)
-        .buttonStyle(TargetMenuButtonStyle())
+        .buttonStyle(TargetMenuButtonStyle(isSelected: isSelected))
     }
 }
 
 extension TargetMenu where Label == Text {
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.init(content: content, label: { Text(title) })
+    init(_ title: String, isSelected: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(isSelected: isSelected, content: content, label: { Text(title) })
     }
 }
 
@@ -65,6 +66,7 @@ struct TargetPicker<Value: Hashable>: View {
 }
 
 struct TargetMenuButtonStyle: ButtonStyle {
+    var isSelected = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -77,9 +79,11 @@ struct TargetMenuButtonStyle: ButtonStyle {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: TargetControl.minHeight)
-        .foregroundStyle(Theme.color(.ink))
-        .background(Theme.color(.inputWhite), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.color(.fieldLine), lineWidth: 2))
+        .foregroundStyle(Theme.color(isSelected ? .cream : .ink))
+        .background(Theme.color(isSelected ? .navy : .inputWhite), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10).stroke(Theme.color(isSelected ? .navy : .fieldLine), lineWidth: 2)
+        )
         .opacity(configuration.isPressed ? 0.8 : isEnabled ? 1 : 0.5)
         .contentShape(RoundedRectangle(cornerRadius: 10))
     }
