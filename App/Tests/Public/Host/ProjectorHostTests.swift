@@ -204,10 +204,66 @@ final class ProjectorHostTests: XCTestCase {
     func testClosingCancelsAPendingSettle() {
         let r = rig([laptop, projector])
         r.host.open()
-        r.environment.current = [laptop, projector, spare]
+        let resized = ProjectorScreen(
+            uuid: "BBB", name: "Projector", frame: CGRect(x: 1512, y: 0, width: 3840, height: 2160), isMain: false)
+        r.environment.current = [laptop, resized]
         r.host.screenParametersChanged()
+        XCTAssertEqual(r.settle.live.count, 1)
         r.host.close()
         XCTAssertTrue(r.settle.live.isEmpty)
+        XCTAssertTrue(r.settle.scheduled.allSatisfy(\.cancelled))
+        r.settle.fire()
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .close])
+    }
+
+    private func identityChangedRig() -> (Rig, ProjectorScreen) {
+        let r = rig([laptop, projector])
+        r.host.open()
+        let returned = ProjectorScreen(uuid: "NEW", name: "Projector", frame: projector.frame, isMain: false)
+        r.environment.current = [laptop, returned]
+        r.host.screensChanged()
+        return (r, returned)
+    }
+
+    func testConfirmingAReturnedDisplayShowsItWhenItIsStillTheUniqueLookalike() {
+        let (r, returned) = identityChangedRig()
+        r.host.confirmReturnedDisplay("new")
+        XCTAssertEqual(r.driver.calls.last, .show("NEW", returned.frame))
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "NEW")
+    }
+
+    func testAStaleConfirmationAfterTheCandidateBecameTheMainScreenDoesNothing() {
+        let (r, returned) = identityChangedRig()
+        let main = ProjectorScreen(uuid: "NEW", name: "Projector", frame: returned.frame, isMain: true)
+        r.environment.current = [main, laptop]
+        r.host.confirmReturnedDisplay("NEW")
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide])
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "BBB")
+    }
+
+    func testAStaleConfirmationAfterASizeChangeDoesNothing() {
+        let (r, _) = identityChangedRig()
+        let resized = ProjectorScreen(
+            uuid: "NEW", name: "Projector", frame: CGRect(x: 1512, y: 0, width: 1280, height: 720), isMain: false)
+        r.environment.current = [laptop, resized]
+        r.host.confirmReturnedDisplay("NEW")
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide])
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "BBB")
+    }
+
+    func testAStaleConfirmationWhenASecondLookalikeAppearedDoesNothing() {
+        let (r, returned) = identityChangedRig()
+        let twin = ProjectorScreen(uuid: "TWIN", name: "Projector", frame: returned.frame, isMain: false)
+        r.environment.current = [laptop, returned, twin]
+        r.host.confirmReturnedDisplay("NEW")
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide])
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "BBB")
+    }
+
+    func testConfirmingAScreenThatIsNotTheOfferedOneDoesNothing() {
+        let (r, _) = identityChangedRig()
+        r.host.confirmReturnedDisplay("AAA")
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "BBB")
     }
 
     func testAReconnectUnderANewUUIDWaitsForTheOperatorInsteadOfUsingAnyScreen() {
