@@ -19,7 +19,6 @@ public struct Settings: Hashable, Sendable {
     public var backupFolder: String?
     public var cameraDevice: String?
 
-    /// Dwell time limits, in seconds, for the result and standings scenes.
     public static let sceneSecondsRange = 1...600
 
     public init() {}
