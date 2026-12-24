@@ -113,15 +113,17 @@ final class TimerScreenArmingTests: XCTestCase {
         }
     }
 
-    func testARestartAfterStopOwnsTheTestRunWhenTheOldStartFinishesLate() async throws {
+    func testARestartIsRefusedUntilTheStoppedStartFinishesThenWorks() async throws {
         try await withSettingsFixture { f in
             let (_, model, latch) = try await suspendedRig(f)
             let first = try XCTUnwrap(model.beginTestRun())
             await latch.waitUntilEntered()
             model.stopTestRun()
-            let second = try XCTUnwrap(model.beginTestRun())
+            XCTAssertNil(model.beginTestRun())
             await latch.release()
             await first.value
+            XCTAssertFalse(model.isTestRunActive)
+            let second = try XCTUnwrap(model.beginTestRun())
             await second.value
             XCTAssertTrue(model.isTestRunActive)
             XCTAssertFalse(model.isStartingTestRun)
