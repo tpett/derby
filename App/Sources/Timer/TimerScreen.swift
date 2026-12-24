@@ -1,10 +1,13 @@
 import AppKit
+import DerbyTimer
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct TimerScreen: View {
     @State private var model: TimerScreenModel
     @State private var projector: ProjectorPanelModel?
+    @State private var lab: TimerLabModel?
+    @State private var labRevision = 0
 
     init(
         hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts(),
@@ -32,6 +35,8 @@ struct TimerScreen: View {
                 HStack(alignment: .top, spacing: 24) {
                     VStack(spacing: 24) {
                         TimerConnectionCard(model: model)
+                        TimerProfileCard(
+                            profileName: profileName, openLab: openLab)
                         TestRunCard(model: model)
                         LaneMappingCard(model: model)
                     }
@@ -57,6 +62,24 @@ struct TimerScreen: View {
         .onDisappear {
             model.leave()
         }
+        .sheet(
+            isPresented: Binding(get: { lab != nil }, set: { if !$0 { lab = nil } }),
+            onDismiss: { labRevision += 1 },
+            content: {
+                if let lab {
+                    TimerLabView(model: lab, close: { self.lab = nil })
+                        .frame(minWidth: 1120, idealWidth: 1240, minHeight: 760, idealHeight: 900)
+                }
+            })
+    }
+
+    private var profileName: String? {
+        _ = labRevision
+        return model.eventProfileName
+    }
+
+    private func openLab() {
+        lab = TimerLabModel(hub: model.hub, store: TimerProfileStore(directory: TimerProfileLocation.directory))
     }
 
     private var header: some View {
@@ -132,6 +155,25 @@ private struct TimerConnectionCard: View {
         .disabled(disabled != nil || (!selected && model.switchDisabledReason != nil))
         .help(disabled ?? model.switchDisabledReason ?? "Use \(title.lowercased()) as the timer")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct TimerProfileCard: View {
+    let profileName: String?
+    let openLab: () -> Void
+
+    var body: some View {
+        RosterCard {
+            Text("TIMER PROFILE").font(CondensedFont.font(size: 28, weight: 700))
+            Text(profileName.map { "This event reads the timer as: \($0)" } ?? "No timer profile is chosen yet.")
+                .font(Theme.font(size: 15, weight: .semibold))
+            Text("Pick a built-in timer, or capture what the track timer sends and describe it yourself.")
+                .font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            Button("Open Timer Lab") { openLab() }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .help("Capture, test and edit timer profiles (Shift-Command-L)")
+        }
     }
 }
 

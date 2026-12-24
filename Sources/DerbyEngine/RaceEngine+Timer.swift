@@ -214,6 +214,8 @@ extension RaceEngine {
         }
     }
 
+    static let unreadableLineLimit = 200
+
     func handleTimerEvent(_ event: TimerEvent) {
         guard let session = timerSession else { return }
         do {
@@ -233,6 +235,8 @@ extension RaceEngine {
                 } else {
                     try handleResult(lanes, session)
                 }
+            case .unreadable(let text):
+                note(.unreadableLine(String(text.prefix(Self.unreadableLineLimit))))
             case .raw(let direction, let bytes):
                 try store.appendTimerLog(
                     at: clock(), direction: direction == .inbound ? .rx : .tx, bytes: bytes)

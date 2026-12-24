@@ -21,7 +21,7 @@ Use Swift packages so the logic builds and tests without the app.
 |---|---|---|
 | `DerbyCore` | Scheduling, scoring, ranking, ties, awards, heat state machine. Pure functions and value types. | Nothing |
 | `DerbyStore` | GRDB records, migrations, audit writes, backups, import and export | `DerbyCore`, GRDB |
-| `DerbyTimer` | `TimerAdapter`, simulator, serial driver, parser | ORSSerialPort |
+| `DerbyTimer` | `TimerAdapter`, simulator, serial driver, timer profiles and their parser | ORSSerialPort |
 | `DerbyEngine` | `RaceEngine`: command validation, transactions, published state and read-only snapshots. No views. | `DerbyCore`, `DerbyStore`, `DerbyTimer` |
 | `DerbyApp` | Views, windows, camera, printing | All of the above |
 
@@ -96,6 +96,6 @@ The app runs on one known laptop. Build and run it from Xcode, or sign it for lo
 
 - `DerbyCore`: unit tests for every example in [race-rules.md](race-rules.md), plus property tests that any N from 1 to 100 gives each car each lane exactly once.
 - `DerbyStore`: each command leaves an audit row, and a failure part-way leaves nothing. A backup opens as an event. Force-quit during a write loses nothing committed.
-- `DerbyTimer`: replay recorded logs through the parser.
+- `DerbyTimer`: replay recorded logs through each built-in profile, and test the profile matcher against hostile input (binary junk, huge lines, pathological templates) for bounded time and memory.
 
 Snapshot tests of the public scenes are deferred (see [build-plan.md](build-plan.md#deferred)).

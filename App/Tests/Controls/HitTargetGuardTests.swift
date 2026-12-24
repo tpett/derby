@@ -47,6 +47,12 @@ final class HitTargetGuardTests: XCTestCase {
         XCTAssertEqual(result.short, [])
     }
 
+    func testTimerLabHasNoShortNativeControl() async throws {
+        let result = try await shortControls(["sheet-timer-lab", "sheet-timer-lab-custom"])
+        XCTAssertEqual(result.short, [])
+        XCTAssertGreaterThan(result.measured, 0, "the profile fields should be measured")
+    }
+
     func testSettingsHasNoShortNativeControl() async throws {
         let result = try await shortControls(["admin-event-settings"])
         XCTAssertEqual(result.short, [])

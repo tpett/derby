@@ -17,6 +17,8 @@ public enum TimerWarning: Equatable, Sendable {
     case storeFailure(String)
     /// The stored timer settings are unreadable; the identity lane mapping and default timeout apply until they are edited.
     case invalidTimerSettings
+    /// The timer sent a line the chosen profile could not read; nothing was derived from it.
+    case unreadableLine(String)
 }
 
 public struct TimerNotice: Equatable, Sendable {
