@@ -18,6 +18,7 @@ enum PendingChange: Equatable {
     case duplicate
     case importProfile(URL)
     case close
+    case exit
 }
 
 struct LabLineRow: Equatable, Identifiable {
@@ -234,6 +235,10 @@ final class TimerLabModel {
         perform(change)
     }
 
+    func requestExit(_ completion: @escaping (Bool) -> Void) { completion(true) }
+
+    func removeRule(at index: Int) { draft.rules.remove(at: index) }
+
     func cancelPendingChange() { pendingChange = nil }
 
     private func request(_ change: PendingChange) {
@@ -246,6 +251,7 @@ final class TimerLabModel {
         case .duplicate: performDuplicate()
         case .importProfile(let url): performImport(url)
         case .close: closeHandler()
+        case .exit: break
         }
     }
 

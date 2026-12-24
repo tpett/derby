@@ -193,7 +193,7 @@ struct TimerProfileEditor: View {
                     title: "Rule \(index + 1) kind", selection: rule.kind,
                     options: LineRule.Kind.allCases.map { TargetOption($0, $0.title) })
                 Spacer()
-                Button("Remove") { model.draft.rules.remove(at: index) }
+                Button("Remove") { model.removeRule(at: index) }
                     .buttonStyle(RosterButtonStyle(kind: .destructive))
             }
             LabTextField(

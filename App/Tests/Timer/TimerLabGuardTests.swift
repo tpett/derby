@@ -183,8 +183,6 @@ final class TimerLabGuardTests: XCTestCase {
         }
     }
 
-    // MARK: numeric fields
-
     private func laneCount(_ lab: TimerLabModel) -> Binding<String> {
         lab.intText("laneMap.laneCount", Bindable(lab).draft.laneMap.laneCount)
     }
@@ -302,6 +300,73 @@ final class TimerLabGuardTests: XCTestCase {
             lab.select(editing)
             XCTAssertNil(lab.message(for: "laneMap.laneCount"))
             XCTAssertEqual(laneCount(lab).wrappedValue, String(lab.draft.laneMap.laneCount))
+        }
+    }
+
+    private func twoResultRules(_ lab: TimerLabModel) {
+        lab.duplicate()
+        lab.draft.rules.append(lab.draft.rules[0])
+    }
+
+    private func decimals(_ lab: TimerLabModel, _ index: Int) -> Binding<String> {
+        lab.optionalIntText(
+            "rules[\(index)].result.timeDecimals",
+            Binding(
+                get: { lab.draft.rules[index].result?.timeDecimals },
+                set: { lab.draft.rules[index].result?.timeDecimals = $0 }))
+    }
+
+    func testRemovingARuleDropsItsRejectedTextAndUnblocksSave() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            twoResultRules(lab)
+            decimals(lab, 1).wrappedValue = "x"
+            XCTAssertEqual(lab.saveDisabledReason, fixFirst)
+            lab.removeRule(at: 1)
+            XCTAssertNil(lab.message(for: "rules[1].result.timeDecimals"))
+            XCTAssertEqual(lab.saveDisabledReason, "Nothing has changed.")
+        }
+    }
+
+    func testRemovingAnEarlierRuleMovesRejectedTextWithItsRule() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            twoResultRules(lab)
+            lab.draft.rules[0].result?.timeDecimals = 2
+            decimals(lab, 1).wrappedValue = "x"
+            lab.removeRule(at: 0)
+            XCTAssertEqual(decimals(lab, 0).wrappedValue, "x")
+            XCTAssertNotNil(lab.message(for: "rules[0].result.timeDecimals"))
+            XCTAssertEqual(lab.saveDisabledReason, fixFirst)
+        }
+    }
+
+    func testRemovingTheRuleWithRejectedTextDoesNotBlameItsNeighbour() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            twoResultRules(lab)
+            lab.draft.rules[1].result?.timeDecimals = 2
+            decimals(lab, 0).wrappedValue = "x"
+            lab.removeRule(at: 0)
+            XCTAssertNil(lab.message(for: "rules[0].result.timeDecimals"))
+            XCTAssertEqual(decimals(lab, 0).wrappedValue, "2")
+        }
+    }
+
+    func testLeavingFixedLengthFramingDropsItsRejectedLength() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            lab.duplicate()
+            lab.draft.framing.kind = .fixedLength
+            lab.intText("framing.length", Bindable(lab).draft.framing.length).wrappedValue = "abc"
+            XCTAssertEqual(lab.saveDisabledReason, fixFirst)
+            lab.draft.framing.kind = .delimited
+            XCTAssertNil(lab.message(for: "framing.length"))
+            XCTAssertEqual(lab.saveDisabledReason, "Nothing has changed.")
+            lab.draft.framing.kind = .fixedLength
+            XCTAssertEqual(
+                lab.intText("framing.length", Bindable(lab).draft.framing.length).wrappedValue,
+                String(lab.draft.framing.length))
         }
     }
 }
