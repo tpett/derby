@@ -144,7 +144,7 @@ private struct LaneRow: View {
                         get: { lane.outcome }, set: { model.setOutcome(lane: lane.lane, $0) }),
                     options: CompletedHeats.outcomeOptions
                 )
-                .frame(width: 150)
+                .frame(width: 124)
             }
         }
         .frame(minHeight: RosterLayout.fieldHeight)

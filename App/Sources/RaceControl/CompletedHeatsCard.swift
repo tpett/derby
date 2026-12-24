@@ -118,7 +118,7 @@ private struct CompletedRow: View {
                         set: { model.setEditOutcome(lane: cell.lane, $0) }),
                     options: CompletedHeats.outcomeOptions
                 )
-                .frame(width: 150)
+                .frame(width: 124)
             } else {
                 Text(cell.time).font(Theme.font(size: 15).monospacedDigit())
             }

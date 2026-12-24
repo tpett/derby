@@ -57,7 +57,7 @@ struct TargetPicker<Value: Hashable>: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text(selectedTitle)
+            Text(selectedTitle).frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityLabel(title)
         .accessibilityValue(selectedTitle)
@@ -70,9 +70,8 @@ struct TargetMenuButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             configuration.label
-                .font(Theme.font(size: 16, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .lineLimit(1)
-            Spacer(minLength: 0)
             Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
                 .accessibilityHidden(true)
         }

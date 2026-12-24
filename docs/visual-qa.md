@@ -37,7 +37,7 @@ Screenshots: `admin-race-control.png`, `admin-race-control-tall.png` (mid-race),
 | No Projector Screen card (scene buttons, auto-show toggle) and no "Projector: Now Racing" chip. | High (planned) | Not fixed: bead `derby-2m1.7`, which also needs the public window host |
 | The banner spans the page above both columns; the mockup puts it inside the Current Heat card. Status shows as plain text lines ("Timer connected.", backup line) instead of header chips. | Low | Not fixed |
 | Lane rows have a bare lane number, no colored lane circle, no car name ("Car 12 · Sasquatch Express"), and the place is a numeral ("1") rather than "2nd". | Low | Not fixed |
-| Completed Heats lists every lane of every heat with four buttons; the mockup is one line per heat with text links. "Re-run car" is a small text link, well under 44 px. | Low | Not fixed |
+| Completed Heats lists every lane of every heat with four buttons; the mockup is one line per heat with text links. "Re-run car" was a small text link, well under 44 px. | Low | Not fixed; the link is now a 44 px target (`TargetLinkButtonStyle`) |
 | Completed Heats shows times such as `3.012` and `3.086`: trailing zeros are dropped by design (`LaneTimeText`, tested). Columns do not line up. | Low | Not fixed, by design |
 | Ties card (finished state) and the champion banner ("Stage Champion race · Heat 6") render as intended. | | OK |
 
@@ -76,7 +76,7 @@ Screenshots: `admin-judging.png`, `admin-judging-tall.png`. Mockup: `admin-judgi
 | Results are plain bold text; the mockup shows green, orange and beige pills ("Tie · Race Judge decides", "Waiting for 2 votes"). | Low | Not fixed |
 | No "Show awards on projector" button. | Medium (planned) | Not fixed: needs the public window (`derby-2m1.2`) |
 | The level and body-type buttons fill orange when selected; the mockup fills navy. The Judges card lists names with Remove; the mockup shows one input per judge. | Low | Not fixed |
-| Vote menus are system menus about 24 px tall (see Decisions). | Medium | Not fixed |
+| Vote menus were system menus about 24 px tall. | Medium | Fixed: `TargetMenu`, a 44 px target |
 
 ### Timer & Display
 
@@ -116,7 +116,7 @@ Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-restore-backu
 |---|---|---|
 | Welcome: New Event... and Open Event... are about 28 px tall despite `.controlSize(.large)`; the list shows full folder paths. | Low | Not fixed |
 | New Event: Location defaults to Application Support as required. The synced-location warning was not triggered, so it was not seen. | | OK / not exercised |
-| Restore From Backup (empty state): system-styled gray buttons and a plain text field rather than the app's 44 px button style; the same "No backup folder is set" sentence appears twice (source row and list overlay). | Low | Not fixed |
+| Restore From Backup (empty state): buttons and text field were system-styled rather than the app's 44 px styles (now fixed); the same "No backup folder is set" sentence appears twice (source row and list overlay). | Low | Not fixed |
 | Audit log: rows read like command slugs ("accept-heat: 1 field changed, 4 records added or removed"). Plain and consistent with the rest. | Low | Not fixed |
 
 ## Public scenes (1920x1080)
@@ -194,10 +194,10 @@ Screenshot: `public-design-awards.png` (Adventurers, Wood Block). Mockup: `publi
 
 These are not open questions: a written requirement is not met. Each needs a bead.
 
-1. **Management controls under 44 px.** screens.md: "Controls are at least 44 px tall." System pickers, menus and checkboxes draw about 24 px (roster form, schedule setup, settings, outcome pickers, vote menus, lane mapping). `Menu` ignores a sized label under `.menuStyle(.button)`, and `.borderlessButton` drops the bezel (both tried here and reverted), so this needs shared picker, menu and toggle styles.
+1. **Management controls under 44 px.** Fixed: `App/Sources/Controls` holds `TargetMenu`, `TargetPicker`, `TargetToggle`, `TargetLinkButtonStyle` and a click area for text fields; `script/check-controls` keeps raw `Menu`, `Picker` and `Toggle` out of the rest of the app, and `HitTargetGuardTests` walk the rendered screens for native controls under 44 pt.
 2. **Up Next with no photos.** screens.md: "remove the tile and let the text take the space." The tile is removed but each card keeps its photo-sized height with the text centered in it, and names still truncate.
-3. **Completed Heats "Re-run car"** is a small text link under the 44 px minimum.
-4. **Welcome buttons** (New Event, Open Event, Restore) draw about 28 px tall.
+3. **Completed Heats "Re-run car"**: fixed with item 1.
+4. **Welcome buttons** (New Event, Open Event, Restore): fixed with item 1; they use `RosterButtonStyle`.
 
 ## Decisions needed
 
