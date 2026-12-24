@@ -174,14 +174,15 @@ final class RaceControlHeatActionTests: XCTestCase {
         }
     }
 
-    func testDisconnectedTimerWarnsOnTheBannerWithoutChangingTheHeat() async throws {
+    func testDisconnectedTimerIsFlaggedWithoutChangingTheHeat() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()
             let stub = try await f.attachTimer()
             await m.stageNext()
             await m.arm()
             await stub.emit(.disconnected(reason: "cable"))
-            await waitUntil { m.banner.kind == .warning }
+            await waitUntil { m.timerIndicator.isProblem }
+            XCTAssertEqual(m.banner.kind, .waiting)
             XCTAssertEqual(m.current?.status, .armed)
         }
     }
@@ -206,6 +207,75 @@ final class RaceControlHeatActionTests: XCTestCase {
             XCTAssertEqual(m.lanes.map(\.place), [3, 1, nil, 2])
             XCTAssertEqual(m.banner.kind, .review)
             XCTAssertNotNil(m.acceptBlocker)
+        }
+    }
+
+    func testEnterByHandIsAlwaysAvailableOnAHeatInPlayAndFocusesTheFirstTimeField() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            XCTAssertEqual(m.enterByHandBlocker, "No heat is staged.")
+            await m.stageNext()
+            XCTAssertNil(m.enterByHandBlocker)
+            m.enterByHand()
+            XCTAssertEqual(m.focusLane, 1)
+            XCTAssertEqual(m.banner.kind, .arm)
+        }
+    }
+
+    func testEnterByHandSkipsAWithdrawnCarsLane() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel(cars: 5)
+            try f.engine.withdraw(try XCTUnwrap(f.heats[0].lanes[0]))
+            await m.stageNext()
+            m.enterByHand()
+            XCTAssertEqual(m.focusLane, 2)
+        }
+    }
+
+    func testAcceptCannotFinishTheHeatWhileArmingIsStillInFlight() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let latch = Latch()
+            try await f.attachTimer(StubTimer(resetLatch: latch))
+            await m.stageNext()
+            m.type(["3.1", "3.2", "3.3", "3.4"])
+            let arming = Task { await m.arm() }
+            await latch.waitUntilEntered()
+            XCTAssertTrue(m.isBusy)
+            let busy = "Wait for the timer to finish arming."
+            XCTAssertEqual(m.acceptBlocker, busy)
+            XCTAssertEqual(m.unstageBlocker, busy)
+            XCTAssertEqual(m.disarmBlocker, busy)
+            XCTAssertEqual(m.swapAvailability(for: try XCTUnwrap(m.current)), busy)
+            XCTAssertEqual(m.banner.kind, .review)
+            m.accept()
+            m.unstage()
+            m.beginSwap(heat: try XCTUnwrap(m.current).id)
+            XCTAssertEqual(m.current?.status, .staged)
+            XCTAssertNil(m.swapHeat)
+            XCTAssertTrue(f.runs(heat: f.heats[0].id).isEmpty)
+            await latch.release()
+            await arming.value
+            XCTAssertEqual(m.current?.status, .armed)
+            XCTAssertFalse(m.isBusy)
+            XCTAssertNil(m.acceptBlocker)
+        }
+    }
+
+    func testTypingWhileArmingIsInFlightWritesNoSavedResultSoArmingCompletes() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let latch = Latch()
+            try await f.attachTimer(StubTimer(resetLatch: latch))
+            await m.stageNext()
+            let arming = Task { await m.arm() }
+            await latch.waitUntilEntered()
+            m.type(["3.1", "3.2", "3.3", "3.4"])
+            m.setOutcome(lane: 2, .jumpedRail)
+            XCTAssertTrue(f.runs(heat: f.heats[0].id).isEmpty)
+            await latch.release()
+            await arming.value
+            XCTAssertEqual(m.current?.status, .armed)
         }
     }
 }

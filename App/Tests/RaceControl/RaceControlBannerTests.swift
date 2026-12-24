@@ -63,10 +63,17 @@ final class RaceControlBannerTests: XCTestCase {
         XCTAssertEqual(banner(heat: .running, pending: true, noResult: true).kind, .review)
     }
 
-    func testADisconnectedTimerIsAWarningOnlyWhileTheHeatDependsOnIt() {
-        XCTAssertEqual(banner(heat: .armed, timer: .disconnected).kind, .warning)
-        XCTAssertEqual(banner(heat: .running, timer: .disconnected).kind, .warning)
-        XCTAssertEqual(banner(heat: .staged, timer: .disconnected).kind, .arm)
+    func testADisconnectedTimerKeepsTheWorkflowStateAndNeverTellsTheOperatorToArm() {
+        let staged = banner(heat: .staged, timer: .disconnected)
+        XCTAssertEqual(staged.kind, .arm)
+        XCTAssertFalse(staged.detail?.contains("Arm") ?? true, staged.detail ?? "")
+        XCTAssertEqual(
+            staged.detail, "The timer is disconnected. Type each lane's time, then accept.")
+        XCTAssertEqual(banner(heat: .armed, timer: .disconnected).kind, .waiting)
+        XCTAssertEqual(banner(heat: .running, timer: .disconnected).kind, .running)
+        XCTAssertEqual(
+            banner(heat: .running, timer: .disconnected).detail,
+            "The timer is disconnected. Type the times or re-run the heat.")
         XCTAssertEqual(banner(heat: .running, pending: true, timer: .disconnected).kind, .review)
         XCTAssertEqual(banner(timer: .disconnected).kind, .stage)
     }
