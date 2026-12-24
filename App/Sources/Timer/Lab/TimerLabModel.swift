@@ -74,6 +74,10 @@ final class TimerLabModel {
     @ObservationIgnored private var testTask: Task<Void, Never>?
     @ObservationIgnored private var loadGeneration = 0
     private var inputErrors: [String: String] = [:]
+    private var inputDrafts: [String: String] = [:]
+    private(set) var isConfirmingDelete = false
+    private(set) var pendingChange: PendingChange?
+    @ObservationIgnored var closeHandler: () -> Void = {}
 
     struct Recording: Sendable {
         var segments: [Data]
@@ -118,11 +122,15 @@ final class TimerLabModel {
         profiles.first { $0.id == selectedID }
     }
 
-    var isDirty: Bool { !isBuiltInSelected && storedSelection != draft }
+    var isDirty: Bool { !isBuiltInSelected && (storedSelection != draft || !inputErrors.isEmpty) }
+
+    var canSaveBeforeLeaving: Bool { saveDisabledReason == nil }
+
+    private var hasProblems: Bool { !issues.isEmpty || !inputErrors.isEmpty }
 
     var saveDisabledReason: String? {
         if isBuiltInSelected { return "Built-in profiles cannot be edited. Duplicate it first." }
-        if !issues.isEmpty { return Self.fixFirst }
+        if hasProblems { return Self.fixFirst }
         if isSaved, !isDirty { return "Nothing has changed." }
         return nil
     }
@@ -134,10 +142,10 @@ final class TimerLabModel {
 
     var clearDisabledReason: String? { hub.switchBlockedReason }
 
-    var exportDisabledReason: String? { issues.isEmpty ? nil : Self.fixFirst }
+    var exportDisabledReason: String? { hasProblems ? Self.fixFirst : nil }
 
     var useDisabledReason: String? {
-        if !issues.isEmpty { return Self.fixFirst }
+        if hasProblems { return Self.fixFirst }
         return hub.switchBlockedReason
     }
 
@@ -205,21 +213,62 @@ final class TimerLabModel {
         return parts.joined(separator: ", ") + "."
     }
 
-    func select(_ id: String) {
-        guard let next = profiles.first(where: { $0.id == id }) else { return }
-        selectedID = id
+    func select(_ id: String) { request(.select(id)) }
+
+    func duplicate() { request(.duplicate) }
+
+    func close() { request(.close) }
+
+    func saveAndContinue() {
+        guard let change = pendingChange, canSaveBeforeLeaving else { return }
+        pendingChange = nil
+        save()
+        guard !isDirty else { return }
+        perform(change)
+    }
+
+    func discardAndContinue() {
+        guard let change = pendingChange else { return }
+        pendingChange = nil
+        if change != .close, let stored = storedSelection { replaceDraft(stored) }
+        perform(change)
+    }
+
+    func cancelPendingChange() { pendingChange = nil }
+
+    private func request(_ change: PendingChange) {
+        if isDirty { pendingChange = change } else { perform(change) }
+    }
+
+    private func perform(_ change: PendingChange) {
+        switch change {
+        case .select(let id): performSelect(id)
+        case .duplicate: performDuplicate()
+        case .importProfile(let url): performImport(url)
+        case .close: closeHandler()
+        }
+    }
+
+    private func replaceDraft(_ profile: TimerProfile) {
         inputErrors = [:]
-        draft = next
+        inputDrafts = [:]
+        draft = profile
         issues = draft.validate()
         retest()
+    }
+
+    private func performSelect(_ id: String) {
+        guard let next = profiles.first(where: { $0.id == id }) else { return }
+        selectedID = id
+        replaceDraft(next)
         clearMessages()
     }
 
-    func duplicate() {
+    private func performDuplicate() {
         guard let copy = attempt({ try store.duplicate(draft) }) else { return }
         reloadLibrary()
         selectedID = copy.id
-        draft = copy
+        replaceDraft(copy)
         succeed("Created \(copy.name).")
     }
 
@@ -234,21 +283,18 @@ final class TimerLabModel {
         succeed("Saved \(draft.name).")
     }
 
-    private(set) var isConfirmingDelete = false
-    private(set) var pendingChange: PendingChange?
-    @ObservationIgnored var closeHandler: () -> Void = {}
+    func requestDelete() {
+        guard deleteDisabledReason == nil else {
+            error = deleteDisabledReason
+            return
+        }
+        isConfirmingDelete = true
+    }
 
-    var canSaveBeforeLeaving: Bool { saveDisabledReason == nil }
-
-    func close() { closeHandler() }
-    func saveAndContinue() {}
-    func discardAndContinue() {}
-    func cancelPendingChange() {}
-    func requestDelete() {}
-    func cancelDelete() {}
-    var noTimeMillisecondsText: String { draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? "" }
+    func cancelDelete() { isConfirmingDelete = false }
 
     func confirmDelete() {
+        isConfirmingDelete = false
         guard deleteDisabledReason == nil else {
             error = deleteDisabledReason
             return
@@ -256,15 +302,17 @@ final class TimerLabModel {
         let name = draft.name
         guard (attempt { try store.delete(id: selectedID) }) != nil else { return }
         reloadLibrary()
-        select(builtIns[0].id)
+        performSelect(builtIns[0].id)
         succeed("Deleted \(name).")
     }
 
-    func importProfile(from url: URL) {
+    func importProfile(from url: URL) { request(.importProfile(url)) }
+
+    private func performImport(_ url: URL) {
         guard let imported = attempt({ try store.importProfile(from: url) }) else { return }
         reloadLibrary()
         selectedID = imported.id
-        draft = imported
+        replaceDraft(imported)
         succeed("Imported \(imported.name).")
     }
 
@@ -333,16 +381,56 @@ final class TimerLabModel {
         }
     }
 
+    var noTimeMillisecondsText: String {
+        inputDrafts["noTimeAtOrAbove"] ?? draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? ""
+    }
+
     func setNoTimeMilliseconds(_ text: String) {
-        inputErrors["noTimeAtOrAbove"] = nil
-        if text.isEmpty {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty {
+            acceptInput("noTimeAtOrAbove")
             draft.noTimeAtOrAbove = nil
-        } else if let milliseconds = Int(text), (0...Self.maximumNoTimeMilliseconds).contains(milliseconds) {
+        } else if let milliseconds = Int(trimmed), (0...Self.maximumNoTimeMilliseconds).contains(milliseconds) {
+            acceptInput("noTimeAtOrAbove")
             draft.noTimeAtOrAbove = milliseconds * 1000
         } else {
-            inputErrors["noTimeAtOrAbove"] =
-                "Enter a whole number of milliseconds, at most \(Self.maximumNoTimeMilliseconds)."
+            rejectInput(
+                "noTimeAtOrAbove", text,
+                "Enter a whole number of milliseconds, at most \(Self.maximumNoTimeMilliseconds).")
         }
+    }
+
+    func integerText(_ field: String, _ value: Int?) -> String {
+        inputDrafts[field] ?? value.map(String.init) ?? ""
+    }
+
+    func setInteger(_ field: String, _ text: String, apply: (Int) -> Void) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let number = Int(trimmed) else {
+            rejectInput(field, text, "Enter a whole number.")
+            return
+        }
+        acceptInput(field)
+        apply(number)
+    }
+
+    func setOptionalInteger(_ field: String, _ text: String, apply: (Int?) -> Void) {
+        if text.trimmingCharacters(in: .whitespaces).isEmpty {
+            acceptInput(field)
+            apply(nil)
+        } else {
+            setInteger(field, text) { apply($0) }
+        }
+    }
+
+    private func acceptInput(_ field: String) {
+        inputErrors[field] = nil
+        inputDrafts[field] = nil
+    }
+
+    private func rejectInput(_ field: String, _ text: String, _ message: String) {
+        inputDrafts[field] = text
+        inputErrors[field] = message
     }
 
     func startCapture() async {
