@@ -86,7 +86,7 @@ final class UpNextModelTests: XCTestCase {
     func testComingUpSkipsEmptyLanesAndCarsWithoutNumbers() {
         var unnumbered = sceneEntry(7)
         unnumbered.carNumber = nil
-        let roster = entries.filter { $0.id != EntryID(7) } + [unnumbered, sceneEntry(8, withdrawn: true)]
+        let roster = entries.filter { ![EntryID(7), EntryID(8)].contains($0.id) } + [unnumbered, sceneEntry(8, withdrawn: true)]
         let heats = [sceneHeat(1), sceneHeat(2, lanes: [5, 6, 7, 8]), sceneHeat(3, lanes: [9, nil, nil, nil])]
         let m = model(heats, entries: roster)
         XCTAssertEqual(m.coming[0].carNumbers, ["#45", "#46"])
