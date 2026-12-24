@@ -26,7 +26,20 @@ final class RosterModel {
         case unavailable(String)
     }
 
+    enum PendingChange: Equatable {
+        case newRacer
+        case edit(EntryID, focus: Focus?)
+        case leave
+    }
+
     let engine: RaceEngine
+    private(set) var pendingChange: PendingChange?
+    var isDirty: Bool { false }
+    var canSaveBeforeLeaving: Bool { false }
+    func saveAndContinue() async {}
+    func discardAndContinue() {}
+    func cancelPendingChange() {}
+    func requestLeave(_ completion: @escaping (Bool) -> Void) { completion(true) }
     var draft: RosterDraft {
         didSet { releaseCapturedPhotoIfReplaced() }
     }
