@@ -30,7 +30,7 @@ struct CarNumberMigrationTests {
                 try db.columns(in: "entry").map(\.name)
             )
         }
-        try migrator.migrate(queue)
+        try migrator.migrate(queue, upTo: "car-number-nullable")
         try queue.write { db in try body(db, before, columns) }
     }
 
