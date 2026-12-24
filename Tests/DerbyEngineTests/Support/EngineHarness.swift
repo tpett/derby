@@ -59,6 +59,15 @@ struct EngineHarness {
         }
     }
 
+    func setStoredLogoPath(_ path: String) throws {
+        try store.perform("seed", at: at(1)) { tx in
+            var event = EventRecord(title: "T")
+            event.logoFile = path
+            try tx.update(
+                event, changes: [FieldChange(field: "logo_file", old: nil, new: path)], reason: nil)
+        }
+    }
+
     func startRacing() throws {
         let entry = try addEntry(number: 900)
         try addRun(entryID: entry, accepted: true)
@@ -75,8 +84,8 @@ struct EngineHarness {
 @discardableResult
 func withEngine<T>(
     now: Timestamp = at(5_000),
-    _ body: (EngineHarness) throws -> T
-) throws -> T {
+    _ body: (EngineHarness) async throws -> T
+) async throws -> T {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("derby-engine-tests-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -86,13 +95,5 @@ func withEngine<T>(
     let scratch = root.appendingPathComponent("scratch", isDirectory: true)
     try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
     let engine = try RaceEngine(store: store, clock: { now })
-    return try body(EngineHarness(engine: engine, store: store, scratch: scratch))
-}
-
-func pngData(totalBytes: Int = 64) -> Data {
-    var bytes: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-    bytes += [0, 0, 0, 13] + Array("IHDR".utf8)
-    bytes += [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0, 0, 0, 0]
-    if bytes.count < totalBytes { bytes += [UInt8](repeating: 0, count: totalBytes - bytes.count) }
-    return Data(bytes)
+    return try await body(EngineHarness(engine: engine, store: store, scratch: scratch))
 }

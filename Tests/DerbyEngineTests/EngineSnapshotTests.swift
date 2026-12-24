@@ -7,10 +7,10 @@ import Testing
 
 @MainActor
 struct EngineSnapshotTests {
-    @Test func startsWithTheStoredEvent() throws {
-        try withEngine { h in
+    @Test func startsWithTheStoredEvent() async throws {
+        try await withEngine { h in
             let snapshot = h.engine.snapshot
-            #expect(snapshot.event.troopLine == nil)
+            #expect(snapshot.event.troopLine == "Troop TX-2456")
             #expect(snapshot.event.logoURL == nil)
             #expect(snapshot.display == DisplayStateSnapshot(scene: "welcome"))
             #expect(snapshot.settings == Settings())
@@ -20,16 +20,16 @@ struct EngineSnapshotTests {
         }
     }
 
-    @Test func aReopenedEngineSeesWhatAnEarlierOneCommitted() throws {
-        try withEngine { h in
+    @Test func aReopenedEngineSeesWhatAnEarlierOneCommitted() async throws {
+        try await withEngine { h in
             try h.engine.setTitle("Persisted")
             let reopened = try RaceEngine(store: h.store)
             #expect(reopened.snapshot == h.engine.snapshot)
         }
     }
 
-    @Test func reloadPicksUpChangesMadeThroughTheStore() throws {
-        try withEngine { h in
+    @Test func reloadPicksUpChangesMadeThroughTheStore() async throws {
+        try await withEngine { h in
             try h.store.perform("outside", at: at(1)) { tx in
                 try tx.update(
                     EventRecord(title: "Outside"),
@@ -41,8 +41,8 @@ struct EngineSnapshotTests {
         }
     }
 
-    @Test func aFailedCommandLeavesTheSnapshotUntouched() throws {
-        try withEngine { h in
+    @Test func aFailedCommandLeavesTheSnapshotUntouched() async throws {
+        try await withEngine { h in
             let before = h.engine.snapshot
             #expect(throws: EngineError.titleTooLong(length: 41)) {
                 try h.engine.setTitle(String(repeating: "x", count: 41))
@@ -51,8 +51,8 @@ struct EngineSnapshotTests {
         }
     }
 
-    @Test func theSnapshotIsAnImmutableSendableValue() throws {
-        try withEngine { h in
+    @Test func theSnapshotIsAnImmutableSendableValue() async throws {
+        try await withEngine { h in
             let held = h.engine.snapshot
             try h.engine.setTitle("Changed")
             #expect(held.event.title == "Worthy Derby")

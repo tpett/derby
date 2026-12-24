@@ -7,24 +7,24 @@ import Testing
 
 @MainActor
 struct TitleCommandTests {
-    @Test func storesTheTrimmedTitleAndPublishesItInTheSnapshot() throws {
-        try withEngine { h in
+    @Test func storesTheTrimmedTitleAndPublishesItInTheSnapshot() async throws {
+        try await withEngine { h in
             try h.engine.setTitle("  Spring Derby \n")
             #expect(h.engine.snapshot.event.title == "Spring Derby")
             #expect(try h.eventRecord().title == "Spring Derby")
         }
     }
 
-    @Test(arguments: [1, 40]) func acceptsTitlesOfTheLegalLengths(length: Int) throws {
-        try withEngine { h in
+    @Test(arguments: [1, 40]) func acceptsTitlesOfTheLegalLengths(length: Int) async throws {
+        try await withEngine { h in
             let title = String(repeating: "x", count: length)
             try h.engine.setTitle(title)
             #expect(h.engine.snapshot.event.title == title)
         }
     }
 
-    @Test func rejectsATitleOverFortyCharactersAndChangesNothing() throws {
-        try withEngine { h in
+    @Test func rejectsATitleOverFortyCharactersAndChangesNothing() async throws {
+        try await withEngine { h in
             try h.engine.setTitle("Keep me")
             let before = try h.auditRows().count
             #expect(throws: EngineError.titleTooLong(length: 41)) {
@@ -36,8 +36,8 @@ struct TitleCommandTests {
         }
     }
 
-    @Test func countsCharactersNotBytesAndTrimsBeforeCounting() throws {
-        try withEngine { h in
+    @Test func countsCharactersNotBytesAndTrimsBeforeCounting() async throws {
+        try await withEngine { h in
             let padded = "  " + String(repeating: "é", count: 40) + "  "
             try h.engine.setTitle(padded)
             #expect(h.engine.snapshot.event.title.count == 40)
@@ -49,8 +49,8 @@ struct TitleCommandTests {
 
     @Test(arguments: ["", "   ", " \n\t "]) func aClearedTitleReturnsToTheDefault(
         cleared: String
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             try h.engine.setTitle("Custom")
             try h.engine.setTitle(cleared)
             #expect(h.engine.snapshot.event.title == "Worthy Derby")
@@ -58,14 +58,14 @@ struct TitleCommandTests {
         }
     }
 
-    @Test func aFreshEventShowsTheDefaultTitle() throws {
-        try withEngine { h in
+    @Test func aFreshEventShowsTheDefaultTitle() async throws {
+        try await withEngine { h in
             #expect(h.engine.snapshot.event.title == "Worthy Derby")
         }
     }
 
-    @Test func auditsTheChangeWithCommandTimeAndOldAndNewValue() throws {
-        try withEngine(now: at(777)) { h in
+    @Test func auditsTheChangeWithCommandTimeAndOldAndNewValue() async throws {
+        try await withEngine(now: at(777)) { h in
             try h.engine.setTitle("First")
             try h.engine.setTitle("Second")
             let rows = try h.auditRows()
@@ -79,8 +79,8 @@ struct TitleCommandTests {
         }
     }
 
-    @Test func settingTheSameTitleWritesNoAuditRow() throws {
-        try withEngine { h in
+    @Test func settingTheSameTitleWritesNoAuditRow() async throws {
+        try await withEngine { h in
             try h.engine.setTitle("Same")
             try h.engine.setTitle("  Same ")
             #expect(try h.auditRows().count == 1)
@@ -90,24 +90,24 @@ struct TitleCommandTests {
 
 @MainActor
 struct TroopLineCommandTests {
-    @Test func storesTheTrimmedLineAndPublishesIt() throws {
-        try withEngine { h in
+    @Test func storesTheTrimmedLineAndPublishesIt() async throws {
+        try await withEngine { h in
             try h.engine.setTroopLine("  Troop TX-2456 ")
             #expect(h.engine.snapshot.event.troopLine == "Troop TX-2456")
             #expect(try h.eventRecord().troopLine == "Troop TX-2456")
         }
     }
 
-    @Test(arguments: [1, 40]) func acceptsLinesOfTheLegalLengths(length: Int) throws {
-        try withEngine { h in
+    @Test(arguments: [1, 40]) func acceptsLinesOfTheLegalLengths(length: Int) async throws {
+        try await withEngine { h in
             let line = String(repeating: "t", count: length)
             try h.engine.setTroopLine(line)
             #expect(h.engine.snapshot.event.troopLine == line)
         }
     }
 
-    @Test func rejectsALineOverFortyCharactersAndChangesNothing() throws {
-        try withEngine { h in
+    @Test func rejectsALineOverFortyCharactersAndChangesNothing() async throws {
+        try await withEngine { h in
             try h.engine.setTroopLine("Keep")
             #expect(throws: EngineError.troopLineTooLong(length: 41)) {
                 try h.engine.setTroopLine(String(repeating: "t", count: 41))
@@ -117,8 +117,8 @@ struct TroopLineCommandTests {
         }
     }
 
-    @Test(arguments: ["", "  ", "\n"]) func anEmptyLineIsStoredAsNoLine(empty: String) throws {
-        try withEngine { h in
+    @Test(arguments: ["", "  ", "\n"]) func anEmptyLineIsStoredAsNoLine(empty: String) async throws {
+        try await withEngine { h in
             try h.engine.setTroopLine("Troop 1")
             try h.engine.setTroopLine(empty)
             #expect(h.engine.snapshot.event.troopLine == nil)
@@ -126,15 +126,25 @@ struct TroopLineCommandTests {
         }
     }
 
-    @Test func clearingAnAlreadyEmptyLineWritesNoAuditRow() throws {
-        try withEngine { h in
+    @Test func clearingAnAlreadyEmptyLineWritesNoAuditRow() async throws {
+        try await withEngine { h in
             try h.engine.setTroopLine("")
-            #expect(try h.auditRows().isEmpty)
+            let before = try h.auditRows().count
+            try h.engine.setTroopLine("  ")
+            #expect(try h.auditRows().count == before)
         }
     }
 
-    @Test func auditsTheChange() throws {
-        try withEngine { h in
+    @Test func aFreshEventKeepsTheDefaultTroopLineUntilItIsCleared() async throws {
+        try await withEngine { h in
+            #expect(h.engine.snapshot.event.troopLine == "Troop TX-2456")
+            try h.engine.setTroopLine("")
+            #expect(h.engine.snapshot.event.troopLine == nil)
+        }
+    }
+
+    @Test func auditsTheChange() async throws {
+        try await withEngine { h in
             try h.engine.setTroopLine("Troop 1")
             try h.engine.setTroopLine("")
             let rows = try h.auditRows()
@@ -146,14 +156,17 @@ struct TroopLineCommandTests {
     }
 }
 
+private struct Boom: Error {}
+
 @MainActor
 struct LogoCommandTests {
-    @Test func copiesThePNGIntoBrandingAndPublishesItsURL() throws {
-        try withEngine { h in
-            let data = pngData()
+    @Test func copiesThePNGIntoBrandingAndPublishesItsURL() async throws {
+        try await withEngine { h in
+            let data = try PNGFixture.png()
             let source = try h.writeFile("troop.png", data)
-            try h.engine.setLogo(from: source)
+            let result = try await h.engine.setLogo(from: source)
 
+            #expect(result.cleanupIssues.isEmpty)
             let files = try h.brandingFiles()
             #expect(files.count == 1)
             let stored = try #require(h.engine.snapshot.event.logoURL)
@@ -166,84 +179,134 @@ struct LogoCommandTests {
         }
     }
 
-    @Test func eachLogoGetsANewNameAndTheSupersededFileIsRemoved() throws {
-        try withEngine { h in
-            let source = try h.writeFile("troop.png", pngData())
-            try h.engine.setLogo(from: source)
+    @Test func eachLogoGetsANewNameAndTheSupersededFileIsRemoved() async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("troop.png", try PNGFixture.png())
+            try await h.engine.setLogo(from: source)
             let first = try h.brandingFiles()
-            try h.engine.setLogo(from: source)
+            try await h.engine.setLogo(from: source)
             let second = try h.brandingFiles()
             #expect(first.count == 1 && second.count == 1)
             #expect(first != second)
         }
     }
 
-    @Test func aFileThatIsNotAPNGIsRejectedAndChangesNothing() throws {
-        try withEngine { h in
-            let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0] + [UInt8](repeating: 0, count: 60))
-            let source = try h.writeFile("logo.png", jpeg)
-            #expect(throws: EngineError.logoNotPNG) { try h.engine.setLogo(from: source) }
-            #expect(try h.brandingFiles().isEmpty)
+    @Test func aJPEGIsRejectedAndChangesNothing() async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("logo.png", try PNGFixture.jpeg())
+            await #expect(throws: EngineError.logoNotPNG) { try await h.engine.setLogo(from: source) }
+            let files = try h.brandingFiles()
+            let rows = try h.auditRows()
+            #expect(files.isEmpty)
             #expect(h.engine.snapshot.event.logoURL == nil)
-            #expect(try h.auditRows().isEmpty)
+            #expect(rows.isEmpty)
         }
     }
 
-    @Test func aPNGSignatureWithoutAHeaderChunkIsRejected() throws {
-        try withEngine { h in
-            let source = try h.writeFile(
-                "short.png", Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
-            #expect(throws: EngineError.logoNotPNG) { try h.engine.setLogo(from: source) }
+    @Test func nonImageBytesAreRejected() async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("logo.png", Data("not an image at all".utf8))
+            await #expect(throws: EngineError.logoNotPNG) { try await h.engine.setLogo(from: source) }
         }
     }
 
-    @Test func aLogoOverTenMegabytesIsRejected() throws {
-        try withEngine { h in
-            let limit = 10 * 1024 * 1024
-            let big = try h.writeFile("big.png", pngData(totalBytes: limit + 1))
-            #expect(throws: EngineError.logoTooLarge(bytes: limit + 1)) {
-                try h.engine.setLogo(from: big)
-            }
-            #expect(try h.brandingFiles().isEmpty)
-            #expect(try h.auditRows().isEmpty)
+    @Test func aPNGSignatureOverGarbageIsRejectedAsCorrupt() async throws {
+        try await withEngine { h in
+            let bytes = PNGFixture.signature + [UInt8](repeating: 0x41, count: 200)
+            let source = try h.writeFile("logo.png", Data(bytes))
+            await #expect(throws: EngineError.logoCorrupt) { try await h.engine.setLogo(from: source) }
+            let files = try h.brandingFiles()
+            #expect(files.isEmpty)
         }
     }
 
-    @Test func aLogoOfExactlyTenMegabytesIsAccepted() throws {
-        try withEngine { h in
-            let exact = try h.writeFile("exact.png", pngData(totalBytes: 10 * 1024 * 1024))
-            try h.engine.setLogo(from: exact)
+    @Test func aTruncatedPNGIsRejectedAsCorrupt() async throws {
+        try await withEngine { h in
+            let whole = try PNGFixture.png(width: 64, height: 64, noisy: true)
+            let source = try h.writeFile("logo.png", whole.prefix(whole.count / 2))
+            await #expect(throws: EngineError.logoCorrupt) { try await h.engine.setLogo(from: source) }
+            let files = try h.brandingFiles()
+            #expect(files.isEmpty)
+        }
+    }
+
+    @Test(arguments: [(4097, 1), (1, 4097)]) func anImageOver4096PixelsOnASideIsRejected(
+        width: Int, height: Int
+    ) async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("wide.png", try PNGFixture.png(width: width, height: height))
+            await #expect(
+                throws: EngineError.logoDimensionsTooLarge(width: width, height: height)
+            ) { try await h.engine.setLogo(from: source) }
+            let files = try h.brandingFiles()
+            #expect(files.isEmpty)
+        }
+    }
+
+    @Test(arguments: [(4096, 1), (1, 4096)]) func anImageOf4096PixelsOnASideIsAccepted(
+        width: Int, height: Int
+    ) async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("edge.png", try PNGFixture.png(width: width, height: height))
+            try await h.engine.setLogo(from: source)
             #expect(h.engine.snapshot.event.logoURL != nil)
         }
     }
 
-    @Test func aMissingSourceIsReportedAsUnreadable() throws {
-        try withEngine { h in
-            let missing = h.scratch.appendingPathComponent("nope.png")
-            #expect(throws: EngineError.logoUnreadable) { try h.engine.setLogo(from: missing) }
+    @Test func aLogoOverTenMegabytesIsRejected() async throws {
+        try await withEngine { h in
+            let limit = 10 * 1024 * 1024
+            let big = try h.writeFile("big.png", try PNGFixture.png(paddedTo: limit + 1))
+            await #expect(throws: EngineError.logoTooLarge(bytes: limit + 1)) {
+                try await h.engine.setLogo(from: big)
+            }
+            let files = try h.brandingFiles()
+            let rows = try h.auditRows()
+            #expect(files.isEmpty)
+            #expect(rows.isEmpty)
         }
     }
 
-    @Test func removingTheLogoClearsItAndDeletesTheFile() throws {
-        try withEngine { h in
-            try h.engine.setLogo(from: try h.writeFile("troop.png", pngData()))
-            try h.engine.removeLogo()
+    @Test func aLogoOfExactlyTenMegabytesIsAccepted() async throws {
+        try await withEngine { h in
+            let exact = try h.writeFile(
+                "exact.png", try PNGFixture.png(paddedTo: 10 * 1024 * 1024))
+            try await h.engine.setLogo(from: exact)
+            #expect(h.engine.snapshot.event.logoURL != nil)
+        }
+    }
+
+    @Test func aMissingSourceIsReportedAsUnreadable() async throws {
+        try await withEngine { h in
+            let missing = h.scratch.appendingPathComponent("nope.png")
+            await #expect(throws: EngineError.logoUnreadable) {
+                try await h.engine.setLogo(from: missing)
+            }
+        }
+    }
+
+    @Test func removingTheLogoClearsItAndDeletesTheFile() async throws {
+        try await withEngine { h in
+            try await h.engine.setLogo(from: try h.writeFile("troop.png", try PNGFixture.png()))
+            let result = try h.engine.removeLogo()
+            #expect(result.cleanupIssues.isEmpty)
             #expect(h.engine.snapshot.event.logoURL == nil)
             #expect(try h.eventRecord().logoFile == nil)
             #expect(try h.brandingFiles().isEmpty)
         }
     }
 
-    @Test func removingWhenThereIsNoLogoWritesNothing() throws {
-        try withEngine { h in
+    @Test func removingWhenThereIsNoLogoWritesNothing() async throws {
+        try await withEngine { h in
             try h.engine.removeLogo()
-            #expect(try h.auditRows().isEmpty)
+            let rows = try h.auditRows()
+            #expect(rows.isEmpty)
         }
     }
 
-    @Test func auditsSettingAndRemovingTheLogo() throws {
-        try withEngine { h in
-            try h.engine.setLogo(from: try h.writeFile("troop.png", pngData()))
+    @Test func auditsSettingAndRemovingTheLogo() async throws {
+        try await withEngine { h in
+            try await h.engine.setLogo(from: try h.writeFile("troop.png", try PNGFixture.png()))
             let name = try #require(try h.eventRecord().logoFile)
             try h.engine.removeLogo()
             let rows = try h.auditRows()
@@ -256,35 +319,87 @@ struct LogoCommandTests {
         }
     }
 
-    @Test(arguments: ["../outside.png", "/etc/hosts", "photos/1.jpg", "branding/../../x.png"])
-    func aStoredLogoPathOutsideBrandingIsNeverPublished(path: String) throws {
-        try withEngine { h in
-            try h.store.perform("seed", at: at(1)) { tx in
-                var event = EventRecord(title: "T")
-                event.logoFile = path
-                try tx.update(
-                    event, changes: [FieldChange(field: "logo_file", old: nil, new: path)],
-                    reason: nil)
+    @Test func aFailureRemovingTheSupersededFileIsReportedAfterTheCommit() async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("troop.png", try PNGFixture.png())
+            try await h.engine.setLogo(from: source)
+            let old = try #require(try h.eventRecord().logoFile)
+            h.engine.logoFiles.remove = { _ in throw Boom() }
+
+            let result = try await h.engine.setLogo(from: source)
+
+            let new = try #require(try h.eventRecord().logoFile)
+            #expect(new != old)
+            #expect(result.cleanupIssues.count == 1)
+            #expect(result.cleanupIssues.first?.path == old)
+            guard case .removalFailed = result.cleanupIssues.first?.reason else {
+                Issue.record("expected removalFailed")
+                return
             }
+            #expect(try h.brandingFiles().count == 2)
+        }
+    }
+
+    @Test func aFailureRemovingTheClearedFileIsReported() async throws {
+        try await withEngine { h in
+            try await h.engine.setLogo(from: try h.writeFile("troop.png", try PNGFixture.png()))
+            let old = try #require(try h.eventRecord().logoFile)
+            h.engine.logoFiles.remove = { _ in throw Boom() }
+            let result = try h.engine.removeLogo()
+            #expect(try h.eventRecord().logoFile == nil)
+            #expect(result.cleanupIssues.map(\.path) == [old])
+        }
+    }
+
+    @Test func aSupersededPathOutsideBrandingIsReportedAndLeftAlone() async throws {
+        try await withEngine { h in
+            let outside = h.store.photosFolder.appendingPathComponent("keep.jpg")
+            try Data([1]).write(to: outside)
+            try h.setStoredLogoPath("photos/keep.jpg")
+            let result = try await h.engine.setLogo(
+                from: try h.writeFile("troop.png", try PNGFixture.png()))
+            #expect(
+                result.cleanupIssues == [
+                    LogoCleanupIssue(path: "photos/keep.jpg", reason: .outsideBranding)
+                ])
+            #expect(FileManager.default.fileExists(atPath: outside.path))
+        }
+    }
+
+    @Test func aFailedTransactionRemovesTheNewFileAndKeepsTheOldLogo() async throws {
+        try await withEngine { h in
+            let source = try h.writeFile("troop.png", try PNGFixture.png())
+            try await h.engine.setLogo(from: source)
+            let old = try #require(try h.eventRecord().logoFile)
+            let before = h.engine.snapshot
+            let auditBefore = try h.auditRows().count
+            h.engine.logoFiles.beforeCommit = { throw Boom() }
+
+            await #expect(throws: Boom.self) { try await h.engine.setLogo(from: source) }
+
+            #expect(try h.brandingFiles() == [String(old.dropFirst("branding/".count))])
+            #expect(try h.eventRecord().logoFile == old)
+            #expect(h.engine.snapshot == before)
+            #expect(try h.auditRows().count == auditBefore)
+        }
+    }
+
+    @Test(arguments: ["../outside.png", "/etc/hosts", "photos/1.jpg", "branding/../../x.png"])
+    func aStoredLogoPathOutsideBrandingIsNeverPublished(path: String) async throws {
+        try await withEngine { h in
+            try h.setStoredLogoPath(path)
             try h.engine.reload()
             #expect(h.engine.snapshot.event.logoURL == nil)
         }
     }
 
-    @Test func aLogoSymlinkEscapingBrandingIsNeverPublished() throws {
-        try withEngine { h in
-            let target = try h.writeFile("elsewhere.png", pngData())
+    @Test func aLogoSymlinkEscapingBrandingIsNeverPublished() async throws {
+        try await withEngine { h in
+            let target = try h.writeFile("elsewhere.png", try PNGFixture.png())
             try FileManager.default.createSymbolicLink(
                 at: h.store.brandingFolder.appendingPathComponent("link.png"),
                 withDestinationURL: target)
-            try h.store.perform("seed", at: at(1)) { tx in
-                var event = EventRecord(title: "T")
-                event.logoFile = "branding/link.png"
-                try tx.update(
-                    event,
-                    changes: [FieldChange(field: "logo_file", old: nil, new: "branding/link.png")],
-                    reason: nil)
-            }
+            try h.setStoredLogoPath("branding/link.png")
             try h.engine.reload()
             #expect(h.engine.snapshot.event.logoURL == nil)
         }

@@ -24,6 +24,14 @@ struct EventPackageTests {
         }
     }
 
+    @Test func createSeedsTheDefaultTroopLine() throws {
+        try withStore { store in
+            let event = try store.database.read { try EventRecord.fetchOne($0) }
+            #expect(EventStore.defaultTroopLine == "Troop TX-2456")
+            #expect(event?.troopLine == EventStore.defaultTroopLine)
+        }
+    }
+
     @Test func databaseRunsInWALMode() throws {
         try withStore { store in
             let mode = try store.database.read { try String.fetchOne($0, sql: "PRAGMA journal_mode") }

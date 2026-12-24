@@ -28,9 +28,21 @@ private let nonScoringEdits: [(SettingsField, @Sendable (inout Settings) -> Void
 ]
 
 @MainActor
+private func proposal(
+    _ h: EngineHarness, _ edit: @Sendable (inout Settings) -> Void
+) throws -> ScoringProposal {
+    guard case .needsConfirmation(let proposal) = try h.engine.updateSettings(edit) else {
+        throw ExpectedProposal()
+    }
+    return proposal
+}
+
+private struct ExpectedProposal: Error {}
+
+@MainActor
 struct SettingsCommandTests {
-    @Test func appliesTheEditAndPublishesTheNewSettings() throws {
-        try withEngine { h in
+    @Test func appliesTheEditAndPublishesTheNewSettings() async throws {
+        try await withEngine { h in
             let result = try h.engine.updateSettings {
                 $0.dropSlowest = false
                 $0.awardsPerLevel = 2
@@ -42,8 +54,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func oneAuditRowPerChangedFieldSharingOneGroup() throws {
-        try withEngine(now: at(900)) { h in
+    @Test func oneAuditRowPerChangedFieldSharingOneGroup() async throws {
+        try await withEngine(now: at(900)) { h in
             try h.engine.updateSettings {
                 $0.dropSlowest = false
                 $0.weightLimit = Weight(hundredths: 450)
@@ -61,8 +73,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func anEditThatChangesNothingWritesNoAuditRow() throws {
-        try withEngine { h in
+    @Test func anEditThatChangesNothingWritesNoAuditRow() async throws {
+        try await withEngine { h in
             let result = try h.engine.updateSettings { $0.laneCount = 4 }
             let rows = try h.auditRows()
             #expect(result == .applied)
@@ -72,8 +84,8 @@ struct SettingsCommandTests {
 
     @Test(arguments: scoringEdits.map(\.0)) func scoringChangesApplyFreelyBeforeRacingStarts(
         field: SettingsField
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             let edit = scoringEdits.first { $0.0 == field }!.1
             let result = try h.engine.updateSettings(edit)
             let fields = try h.auditRows().map(\.field)
@@ -84,8 +96,8 @@ struct SettingsCommandTests {
 
     @Test(arguments: scoringEdits.map(\.0)) func scoringChangesNeedConfirmationOnceRacingStarted(
         field: SettingsField
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             try h.startRacing()
             let before = h.engine.snapshot.settings
             let auditBefore = try h.auditRows().count
@@ -93,41 +105,103 @@ struct SettingsCommandTests {
 
             let result = try h.engine.updateSettings(edit)
 
-            #expect(result == .needsConfirmation(ScoringChange(fields: [field])))
+            guard case .needsConfirmation(let proposal) = result else {
+                Issue.record("expected a proposal")
+                return
+            }
+            #expect(proposal.scoringFields == [field])
+            #expect(proposal.before == before)
             #expect(h.engine.snapshot.settings == before)
             #expect(try h.settingsRecord().settings == before)
             #expect(try h.auditRows().count == auditBefore)
         }
     }
 
-    @Test func confirmingAppliesTheScoringChange() throws {
-        try withEngine { h in
+    @Test func confirmingAppliesExactlyTheProposedChange() async throws {
+        try await withEngine { h in
             try h.startRacing()
-            let result = try h.engine.updateSettings(confirmingScoringChange: true) {
+            let pending = try proposal(h) {
                 $0.dropSlowest = false
+                $0.showPhotos = false
             }
-            #expect(result == .applied)
+            try h.engine.confirm(pending)
+            #expect(h.engine.snapshot.settings == pending.after)
             #expect(h.engine.snapshot.settings.dropSlowest == false)
+            let rows = try h.auditRows().filter { $0.command == "update-settings" }
+            #expect(Set(rows.compactMap(\.field)) == ["drop_slowest", "show_photos"])
+            #expect(Set(rows.map(\.groupID)).count == 1)
         }
     }
 
-    @Test func theConfirmationListsEveryScoringFieldTheEditTouches() throws {
-        try withEngine { h in
+    @Test func theProposalListsBeforeAndAfterOfEveryChangedFieldAndFlagsScoringOnes() async throws {
+        try await withEngine { h in
             try h.startRacing()
-            let result = try h.engine.updateSettings {
+            let pending = try proposal(h) {
                 $0.dropSlowest = false
                 $0.awardsPerLevel = 2
                 $0.showPhotos = false
             }
             #expect(
-                result == .needsConfirmation(ScoringChange(fields: [.dropSlowest, .awardsPerLevel])))
+                pending.changes == [
+                    SettingsChange(field: .dropSlowest, old: "1", new: "0"),
+                    SettingsChange(field: .awardsPerLevel, old: "3", new: "2"),
+                    SettingsChange(field: .showPhotos, old: "1", new: "0"),
+                ])
+            #expect(pending.scoringFields == [.dropSlowest, .awardsPerLevel])
+        }
+    }
+
+    @Test func aProposalGoesStaleWhenTheStoredSettingsChangeAfterItWasMade() async throws {
+        try await withEngine { h in
+            try h.startRacing()
+            let pending = try proposal(h) { $0.dropSlowest = false }
+            try h.engine.updateSettings { $0.showPhotos = false }
+            let afterOther = h.engine.snapshot.settings
+
+            #expect(throws: EngineError.staleProposal) { try h.engine.confirm(pending) }
+
+            #expect(h.engine.snapshot.settings == afterOther)
+            #expect(h.engine.snapshot.settings.dropSlowest == true)
+        }
+    }
+
+    @Test func aProposalCannotBeConfirmedTwice() async throws {
+        try await withEngine { h in
+            try h.startRacing()
+            let pending = try proposal(h) { $0.dropSlowest = false }
+            try h.engine.confirm(pending)
+            #expect(throws: EngineError.staleProposal) { try h.engine.confirm(pending) }
+        }
+    }
+
+    @Test func confirmingOneProposalNeverAppliesAnother() async throws {
+        try await withEngine { h in
+            try h.startRacing()
+            let drop = try proposal(h) { $0.dropSlowest = false }
+            let awards = try proposal(h) { $0.awardsPerLevel = 2 }
+            try h.engine.confirm(drop)
+            #expect(h.engine.snapshot.settings.awardsPerLevel == 3)
+            #expect(throws: EngineError.staleProposal) { try h.engine.confirm(awards) }
+            #expect(h.engine.snapshot.settings.awardsPerLevel == 3)
+        }
+    }
+
+    @Test func confirmingRechecksTheOpenClassRuleAgainstTheCarsThatExistNow() async throws {
+        try await withEngine { h in
+            try h.startRacing()
+            let pending = try proposal(h) { $0.openClassEnabled = false }
+            try h.addEntry(number: 1, class: .open)
+            #expect(throws: EngineError.openClassHasCars(count: 1)) {
+                try h.engine.confirm(pending)
+            }
+            #expect(h.engine.snapshot.settings.openClassEnabled == true)
         }
     }
 
     @Test(arguments: nonScoringEdits.map(\.0)) func otherChangesNeverNeedConfirmation(
         field: SettingsField
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             try h.startRacing()
             let edit = nonScoringEdits.first { $0.0 == field }!.1
             #expect(try h.engine.updateSettings(edit) == .applied)
@@ -135,8 +209,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func aPendingResultDoesNotCountAsRacingStarted() throws {
-        try withEngine { h in
+    @Test func aPendingResultDoesNotCountAsRacingStarted() async throws {
+        try await withEngine { h in
             let entry = try h.addEntry(number: 1)
             try h.addRun(entryID: entry, accepted: false)
             #expect(h.engine.snapshot.racingStarted == false)
@@ -144,8 +218,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func racingStartedFollowsTheFirstAcceptedRun() throws {
-        try withEngine { h in
+    @Test func racingStartedFollowsTheFirstAcceptedRun() async throws {
+        try await withEngine { h in
             #expect(h.engine.snapshot.racingStarted == false)
             try h.startRacing()
             try h.engine.reload()
@@ -158,21 +232,21 @@ struct SettingsCommandTests {
         (SettingsField.grouping, { @Sendable (s: inout Settings) in s.grouping = .separate }),
     ]) func laneCountAndGroupingLockOnceRacingStarted(
         field: SettingsField, edit: @Sendable (inout Settings) -> Void
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             let before = h.engine.snapshot.settings
             #expect(try h.engine.updateSettings(edit) == .applied)
             try h.engine.updateSettings { $0 = before }
             try h.startRacing()
             #expect(throws: EngineError.settingLockedAfterRacing(field)) {
-                try h.engine.updateSettings(confirmingScoringChange: true, edit)
+                try h.engine.updateSettings(edit)
             }
             #expect(h.engine.snapshot.settings == before)
         }
     }
 
-    @Test(arguments: [2, 3, 4]) func acceptsSupportedLaneCounts(lanes: Int) throws {
-        try withEngine { h in
+    @Test(arguments: [2, 3, 4]) func acceptsSupportedLaneCounts(lanes: Int) async throws {
+        try await withEngine { h in
             try h.engine.updateSettings { $0.laneCount = lanes }
             #expect(h.engine.snapshot.settings.laneCount == lanes)
         }
@@ -182,6 +256,7 @@ struct SettingsCommandTests {
         (SettingsField.laneCount, { @Sendable (s: inout Settings) in s.laneCount = 1 }),
         (SettingsField.laneCount, { @Sendable (s: inout Settings) in s.laneCount = 5 }),
         (SettingsField.awardsPerLevel, { @Sendable (s: inout Settings) in s.awardsPerLevel = 0 }),
+        (SettingsField.awardsPerLevel, { @Sendable (s: inout Settings) in s.awardsPerLevel = 4 }),
         (SettingsField.finalistsPerLevel, { @Sendable (s: inout Settings) in s.finalistsPerLevel = 0 }),
         (SettingsField.finalistsPerLevel, { @Sendable (s: inout Settings) in s.finalistsPerLevel = 4 }),
         (SettingsField.standingsTopN, { @Sendable (s: inout Settings) in s.standingsTopN = 0 }),
@@ -190,8 +265,8 @@ struct SettingsCommandTests {
         (SettingsField.weightLimit, { @Sendable (s: inout Settings) in s.weightLimit = Weight(hundredths: -1) }),
     ]) func rejectsOutOfRangeValuesAndChangesNothing(
         field: SettingsField, edit: @Sendable (inout Settings) -> Void
-    ) throws {
-        try withEngine { h in
+    ) async throws {
+        try await withEngine { h in
             let before = h.engine.snapshot.settings
             #expect(throws: EngineError.invalidSetting(field)) { try h.engine.updateSettings(edit) }
             #expect(h.engine.snapshot.settings == before)
@@ -200,8 +275,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func openClassCannotBeTurnedOffWhileItHasCars() throws {
-        try withEngine { h in
+    @Test func openClassCannotBeTurnedOffWhileItHasCars() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, class: .open)
             #expect(throws: EngineError.openClassHasCars(count: 1)) {
                 try h.engine.updateSettings { $0.openClassEnabled = false }
@@ -212,8 +287,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func aBlockedOpenClassChangeAppliesNothingElseFromTheSameEdit() throws {
-        try withEngine { h in
+    @Test func aBlockedOpenClassChangeAppliesNothingElseFromTheSameEdit() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, class: .open)
             #expect(throws: EngineError.openClassHasCars(count: 1)) {
                 try h.engine.updateSettings {
@@ -225,8 +300,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func openClassCanBeTurnedOffWithOnlyOfficialOrRemovedCars() throws {
-        try withEngine { h in
+    @Test func openClassCanBeTurnedOffWithOnlyOfficialOrRemovedCars() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, level: 1)
             try h.addEntry(number: 2, class: .open, removed: true)
             try h.engine.updateSettings { $0.openClassEnabled = false }
@@ -234,8 +309,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func withdrawnOpenCarsStillBlockTurningOffOpenClass() throws {
-        try withEngine { h in
+    @Test func withdrawnOpenCarsStillBlockTurningOffOpenClass() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, class: .open, withdrawn: true)
             #expect(throws: EngineError.openClassHasCars(count: 1)) {
                 try h.engine.updateSettings { $0.openClassEnabled = false }
@@ -243,8 +318,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func theOpenClassBlockComesBeforeTheScoringConfirmation() throws {
-        try withEngine { h in
+    @Test func theOpenClassBlockComesBeforeTheScoringConfirmation() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, class: .open)
             try h.startRacing()
             #expect(throws: EngineError.openClassHasCars(count: 1)) {
@@ -253,8 +328,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func openClassCanBeTurnedOnAgainWithCars() throws {
-        try withEngine { h in
+    @Test func openClassCanBeTurnedOnAgainWithCars() async throws {
+        try await withEngine { h in
             try h.engine.updateSettings { $0.openClassEnabled = false }
             try h.addEntry(number: 1, class: .open)
             try h.engine.updateSettings { $0.openClassEnabled = true }
@@ -262,8 +337,8 @@ struct SettingsCommandTests {
         }
     }
 
-    @Test func settingsNotInTheEditAreKeptEvenWhenTheStoreDiffersFromTheSnapshot() throws {
-        try withEngine { h in
+    @Test func settingsNotInTheEditAreKeptEvenWhenTheStoreDiffersFromTheSnapshot() async throws {
+        try await withEngine { h in
             try h.store.perform("outside", at: at(1)) { tx in
                 var record = SettingsRecord(settings: Settings())
                 record.settings.cameraDevice = "USB Cam"
@@ -279,8 +354,8 @@ struct SettingsCommandTests {
 
 @MainActor
 struct LevelCommandTests {
-    @Test func aLevelWithCarsCannotBeTurnedOff() throws {
-        try withEngine { h in
+    @Test func aLevelWithCarsCannotBeTurnedOff() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, level: 2)
             try h.addEntry(number: 2, level: 2)
             #expect(throws: EngineError.levelHasCars(LevelID(2), count: 2)) {
@@ -292,8 +367,8 @@ struct LevelCommandTests {
         }
     }
 
-    @Test func carsInOtherLevelsAndRemovedCarsDoNotBlock() throws {
-        try withEngine { h in
+    @Test func carsInOtherLevelsAndRemovedCarsDoNotBlock() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, level: 1)
             try h.addEntry(number: 2, level: 2, removed: true)
             try h.engine.setLevelEnabled(LevelID(2), enabled: false)
@@ -301,8 +376,8 @@ struct LevelCommandTests {
         }
     }
 
-    @Test func withdrawnCarsStillBlock() throws {
-        try withEngine { h in
+    @Test func withdrawnCarsStillBlock() async throws {
+        try await withEngine { h in
             try h.addEntry(number: 1, level: 3, withdrawn: true)
             #expect(throws: EngineError.levelHasCars(LevelID(3), count: 1)) {
                 try h.engine.setLevelEnabled(LevelID(3), enabled: false)
@@ -310,8 +385,8 @@ struct LevelCommandTests {
         }
     }
 
-    @Test func anEmptyLevelCanBeTurnedOffAndOnAndEachChangeIsAudited() throws {
-        try withEngine { h in
+    @Test func anEmptyLevelCanBeTurnedOffAndOnAndEachChangeIsAudited() async throws {
+        try await withEngine { h in
             try h.engine.setLevelEnabled(LevelID(4), enabled: false)
             try h.engine.setLevelEnabled(LevelID(4), enabled: true)
             let rows = try h.auditRows()
@@ -324,8 +399,8 @@ struct LevelCommandTests {
         }
     }
 
-    @Test func aLevelWithCarsCanBeTurnedOnAgain() throws {
-        try withEngine { h in
+    @Test func aLevelWithCarsCanBeTurnedOnAgain() async throws {
+        try await withEngine { h in
             try h.engine.setLevelEnabled(LevelID(2), enabled: false)
             try h.addEntry(number: 1, level: 2)
             try h.engine.setLevelEnabled(LevelID(2), enabled: true)
@@ -333,16 +408,16 @@ struct LevelCommandTests {
         }
     }
 
-    @Test func settingTheCurrentValueWritesNothing() throws {
-        try withEngine { h in
+    @Test func settingTheCurrentValueWritesNothing() async throws {
+        try await withEngine { h in
             try h.engine.setLevelEnabled(LevelID(1), enabled: true)
             let rows = try h.auditRows()
             #expect(rows.isEmpty)
         }
     }
 
-    @Test func anUnknownLevelIsRejected() throws {
-        try withEngine { h in
+    @Test func anUnknownLevelIsRejected() async throws {
+        try await withEngine { h in
             #expect(throws: EngineError.levelNotFound(LevelID(99))) {
                 try h.engine.setLevelEnabled(LevelID(99), enabled: false)
             }
