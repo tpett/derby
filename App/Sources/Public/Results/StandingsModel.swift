@@ -58,7 +58,6 @@ struct StandingsPanels: Equatable {
     var fieldCount: Int
     var note: String
 
-    /// Whole percent of heats done, capped at 100.
     var progress: Int {
         guard heatsTotal > 0 else { return 0 }
         return min(100, max(0, heatsComplete) * 100 / heatsTotal)
@@ -106,8 +105,9 @@ struct StandingsModel: Equatable {
                 carNumber: entry?.carNumber)
         }
 
-        let visible = DisplayPaging.visibleRows(rows: all.count, topN: input.topN)
-        let pageCount = DisplayPaging.pageCount(rows: all.count, topN: input.topN)
+        let places = input.standings.rows.map(\.place)
+        let visible = DisplayPaging.visibleRows(places: places, topN: input.topN)
+        let pageCount = DisplayPaging.pageCount(places: places, topN: input.topN)
         let page = ((input.page % pageCount) + pageCount) % pageCount
         let start = page * DisplayPaging.rowsPerPage
         let rows = Array(all[start..<min(visible, start + DisplayPaging.rowsPerPage)])

@@ -16,7 +16,6 @@ struct HeatResultRow: Equatable {
 
     var lane: Int
     var car: PodiumCar
-    /// `nil` for a car that did not finish.
     var place: Int?
     var timeText: String
     var trailing: Trailing
@@ -42,8 +41,10 @@ struct HeatResultModel: Equatable {
         .sorted { ($0.time, $0.lane.lane) < ($1.time, $1.lane.lane) }
         let fastest = finished.first?.shown ?? 0
 
+        let places = Scoring.places(
+            in: finished.map { LaneResult(lane: $0.lane.lane, timeUs: $0.time, outcome: .finished) })
         let ranked = finished.map { entry -> HeatResultRow in
-            let place = 1 + finished.filter { $0.shown < entry.shown }.count
+            let place = places[entry.lane.lane] ?? 1
             return HeatResultRow(
                 lane: entry.lane.lane, car: entry.lane.car, place: place,
                 timeText: RaceTimeText.fourDecimals(microseconds: entry.time),

@@ -48,6 +48,7 @@ struct StandingsScene: View {
                     .foregroundStyle(Theme.color(.tan))
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, CGFloat(StandingsLayout.rowPadding))
+                    .frame(height: CGFloat(StandingsLayout.footerHeight))
             }
         }
         .frame(maxWidth: .infinity)
@@ -144,30 +145,21 @@ private struct StandingsRowView: View {
 private struct StandingsPanelsView: View {
     let panels: StandingsPanels
 
+    private var value: Font { CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)) }
+
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: CGFloat(StandingsLayout.panelGap)) {
             panel("Fastest single run") {
                 if let fastest = panels.fastest {
-                    Text(fastest.timeText)
-                        .font(CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)))
-                        .foregroundStyle(Theme.color(.orange))
-                    HStack(spacing: 8) {
-                        Text(fastest.racerName).lineLimit(1)
-                        if let caption = fastest.caption {
-                            Text("· \(caption)").foregroundStyle(Theme.color(.tan)).lineLimit(1).fixedSize()
-                        }
-                    }
-                    .font(.custom(Theme.fontFamily, size: 32).weight(.medium))
+                    Text(fastest.timeText).font(value).foregroundStyle(Theme.color(.orange))
+                    fastestName(fastest)
                 } else {
-                    Text(StandingsModel.dash)
-                        .font(CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)))
-                        .foregroundStyle(Theme.color(.tan))
+                    Text(StandingsModel.dash).font(value).foregroundStyle(Theme.color(.tan))
                 }
             }
             panel("Heats complete") {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(panels.heatsComplete)")
-                        .font(CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)))
+                    Text("\(panels.heatsComplete)").font(value)
                     Text("of \(panels.heatsTotal)")
                         .font(.custom(Theme.fontFamily, size: 36).weight(.medium))
                         .foregroundStyle(Theme.color(.tan))
@@ -179,28 +171,49 @@ private struct StandingsPanelsView: View {
                             .frame(width: proxy.size.width * CGFloat(panels.progress) / 100)
                     }
                 }
-                .frame(height: 16)
+                .frame(height: CGFloat(StandingsLayout.panelBarHeight))
                 .accessibilityHidden(true)
             }
             panel("Racers in the field") {
-                Text("\(panels.fieldCount)")
-                    .font(CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)))
+                Text("\(panels.fieldCount)").font(value)
                 Text(panels.note)
                     .font(.custom(Theme.fontFamily, size: CGFloat(StandingsLayout.panelDetailSize)))
                     .foregroundStyle(Theme.color(.tan))
+                    .lineLimit(3)
+                    .frame(height: CGFloat(StandingsLayout.panelNoteHeight), alignment: .topLeading)
             }
         }
     }
 
+    private func fastestName(_ fastest: FastestRun) -> some View {
+        let base = NameSize.standings
+        let fit = StandingsLayout.fastestNameFit(
+            naturalWidth: CondensedFont.measuredWidth(of: fastest.racerName, size: CGFloat(base), weight: 700))
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(fastest.racerName)
+                .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: CGFloat(StandingsLayout.panelNameLine), alignment: .leading)
+            Text(fastest.caption ?? " ")
+                .font(.custom(Theme.fontFamily, size: CGFloat(StandingsLayout.panelDetailSize)))
+                .foregroundStyle(Theme.color(.tan))
+                .lineLimit(1)
+                .frame(height: CGFloat(StandingsLayout.panelCaptionLine), alignment: .leading)
+        }
+    }
+
     private func panel<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: CGFloat(StandingsLayout.panelSpacing)) {
             Text(label.uppercased())
                 .font(.custom(Theme.fontFamily, size: CGFloat(StandingsLayout.panelLabelSize)).weight(.semibold))
                 .tracking(3)
                 .foregroundStyle(Theme.color(.tan))
+                .frame(height: CGFloat(StandingsLayout.panelLabelLine), alignment: .leading)
             content()
         }
-        .padding(32)
+        .padding(.horizontal, CGFloat(StandingsLayout.panelHorizontalPadding))
+        .padding(.vertical, CGFloat(StandingsLayout.panelPadding))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.color(.navy), in: RoundedRectangle(cornerRadius: 20))
         .accessibilityElement(children: .combine)
