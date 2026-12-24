@@ -51,6 +51,7 @@ extension RaceEngine {
 
     public func abort(heat id: Int) throws {
         try applyTransition("abort-heat", .abort(heat: id), heat: id, clearPending: true)
+        if timerState.noResultHeat == Int64(id) { timerState.noResultHeat = nil }
     }
 
     public func discardPending(heat id: Int) throws {
