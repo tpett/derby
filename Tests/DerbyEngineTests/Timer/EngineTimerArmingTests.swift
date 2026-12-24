@@ -38,11 +38,11 @@ struct EngineTimerArmingTests {
     }
 
     @Test(arguments: HeatStatus.allCases)
-    func onlyAStagedOrArmedHeatCanBeArmed(status: HeatStatus) async throws {
+    func onlyAStagedHeatCanBeArmed(status: HeatStatus) async throws {
         try await withTimerRig { rig in
             let seeded = try rig.h.addHeat(status: status)
             await rig.adapter.clearCalls()
-            if status == .staged || status == .armed {
+            if status == .staged {
                 try await rig.engine.armTimer(heat: seeded.heat)
                 #expect(await rig.adapter.calls == [.reset, .arm([1, 2, 3, 4])])
             } else {

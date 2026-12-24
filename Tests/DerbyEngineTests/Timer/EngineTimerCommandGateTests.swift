@@ -1,0 +1,61 @@
+import DerbyTimer
+import Testing
+
+@testable import DerbyEngine
+
+@MainActor
+@Suite("EngineTimerCommandGate")
+struct EngineTimerCommandGateTests {
+    @Test func aTestRunIsRefusedWhenAHeatBecomesArmedWhileItsResetIsInFlight() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged)
+            let latch = Latch()
+            rig.timer.resetLatch = latch
+            let starting = Task { try await rig.engine.startTestRun() }
+            #expect(await until { rig.timer.calls.contains(.reset) })
+            try rig.h.setHeatStatus(seeded.heat, .armed)
+            latch.open()
+            let outcome = await starting.result
+            #expect(throws: EngineError.testRunBlocked(heat: seeded.heat)) { try outcome.get() }
+            #expect(!rig.engine.timerState.testRunActive)
+        }
+    }
+
+    @Test func timerCommandsRunOneAtATime() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged, lanes: [1, 2])
+            let latch = Latch()
+            rig.timer.resetLatch = latch
+            let starting = Task { try await rig.engine.startTestRun() }
+            #expect(await until { rig.timer.calls.contains(.reset) })
+            let arming = Task { try await rig.engine.armTimer(heat: seeded.heat) }
+            await flush()
+            #expect(rig.timer.calls == [.connect, .reset])
+            latch.open()
+            try await starting.value
+            try await arming.value
+            #expect(
+                rig.timer.calls == [
+                    .connect, .reset, .arm([1, 2, 3, 4]), .reset, .arm([1, 2]),
+                ])
+            #expect(!rig.engine.timerState.testRunActive)
+        }
+    }
+
+    @Test func aHeatThatArmedDuringAQueuedCommandIsNotReArmed() async throws {
+        try await withControlledRig { rig in
+            let seeded = try rig.h.addHeat(status: .staged)
+            let latch = Latch()
+            rig.timer.resetLatch = latch
+            let starting = Task { try await rig.engine.startTestRun() }
+            #expect(await until { rig.timer.calls.contains(.reset) })
+            let arming = Task { try await rig.engine.armTimer(heat: seeded.heat) }
+            await flush()
+            try rig.h.setHeatStatus(seeded.heat, .armed)
+            latch.open()
+            _ = await starting.result
+            let outcome = await arming.result
+            #expect(throws: EngineError.heatNotArmable(.armed)) { try outcome.get() }
+        }
+    }
+}

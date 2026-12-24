@@ -73,6 +73,7 @@ final class ManualScheduler: TimerScheduler {
     private var now = 0
     private var nextID = 0
     private var entries: [Entry] = []
+    private(set) var cancelCount = 0
 
     /// Seconds until each scheduled task is due, soonest first.
     var pendingDelays: [Int] { entries.map { $0.due - now }.sorted() }
@@ -83,7 +84,10 @@ final class ManualScheduler: TimerScheduler {
         nextID += 1
         let id = nextID
         entries.append(Entry(id: id, due: now + seconds, action: action))
-        return TimerScheduledTask { [weak self] in self?.entries.removeAll { $0.id == id } }
+        return TimerScheduledTask { [weak self] in
+            self?.cancelCount += 1
+            self?.entries.removeAll { $0.id == id }
+        }
     }
 
     func advance(seconds: Int) async {
@@ -204,4 +208,137 @@ func withTimerRig<T>(
 
 func laneResults(_ times: [Int: Int?]) -> [DerbyTimer.LaneResult] {
     times.keys.sorted().map { DerbyTimer.LaneResult(lane: $0, time: times[$0]!, place: nil) }
+}
+
+@MainActor
+final class Latch {
+    private var opened = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        if opened { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        opened = true
+        let pending = waiters
+        waiters = []
+        for waiter in pending { waiter.resume() }
+    }
+}
+
+final class TerminationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
+/// An adapter on the main actor whose calls never hop, so a test decides when each one suspends.
+@MainActor
+final class ControlledTimer: TimerAdapter {
+    nonisolated let events: AsyncStream<TimerEvent>
+    nonisolated let supportsForceEnd = true
+    private let continuation: AsyncStream<TimerEvent>.Continuation
+    private let termination = TerminationFlag()
+    private(set) var calls: [TimerCall] = []
+    var resetHook: (@MainActor () -> Void)?
+    var connectLatch: Latch?
+    var resetLatch: Latch?
+    var connectError: (any Error)?
+
+    var eventsTerminated: Bool { termination.isSet }
+
+    init() {
+        let (stream, continuation) = AsyncStream<TimerEvent>.makeStream()
+        events = stream
+        self.continuation = continuation
+        let flag = termination
+        continuation.onTermination = { _ in flag.set() }
+    }
+
+    func emit(_ event: TimerEvent) { continuation.yield(event) }
+    func finish() { continuation.finish() }
+
+    func connect() async throws {
+        calls.append(.connect)
+        if let latch = connectLatch {
+            connectLatch = nil
+            await latch.wait()
+        }
+        if let error = connectError {
+            connectError = nil
+            throw error
+        }
+    }
+
+    func disconnect() async { calls.append(.disconnect) }
+
+    func reset() async throws {
+        calls.append(.reset)
+        resetHook?()
+        if let latch = resetLatch {
+            resetLatch = nil
+            await latch.wait()
+        }
+    }
+
+    func arm(lanes: Set<Int>) async throws { calls.append(.arm(lanes)) }
+
+    func forceEnd() async throws { calls.append(.forceEnd) }
+}
+
+@MainActor
+func flush() async {
+    for _ in 0..<20 { await Task.yield() }
+}
+
+@MainActor
+func until(_ condition: @MainActor () -> Bool) async -> Bool {
+    for _ in 0..<5_000 {
+        if condition() { return true }
+        await Task.yield()
+    }
+    return false
+}
+
+@MainActor
+struct ControlledRig {
+    let h: EngineHarness
+    let timer: ControlledTimer
+    let scheduler: ManualScheduler
+
+    var engine: RaceEngine { h.engine }
+    var warnings: [TimerWarning] { engine.timerState.notices.map(\.warning) }
+}
+
+@MainActor
+@discardableResult
+func withControlledRig<T>(
+    attach: Bool = true, _ body: (ControlledRig) async throws -> T
+) async throws -> T {
+    try await withEngine { h in
+        let rig = ControlledRig(h: h, timer: ControlledTimer(), scheduler: ManualScheduler())
+        if attach { try await h.engine.attachTimer(rig.timer, scheduler: rig.scheduler) }
+        return try await body(rig)
+    }
+}
+
+extension EngineHarness {
+    func retire(_ entry: Int64, removed: Bool) throws {
+        try store.database.write { db in
+            var record = try EntryRecord.fetchOne(db, key: entry)!
+            if removed { record.removedAt = at(2) } else { record.withdrawnAt = at(2) }
+            try record.update(db)
+        }
+    }
+
+    func storeTimerSettings(_ json: String) throws {
+        try store.database.write { db in
+            var record = try SettingsRecord.fetchOne(db)!
+            record.timerSettings = json
+            try record.update(db)
+        }
+    }
 }

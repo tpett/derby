@@ -101,4 +101,39 @@ struct EngineTimerSettingsTests {
             #expect(throws: EngineError.invalidTimerSettings) { _ = try h.engine.timerSettings() }
         }
     }
+
+    @Test(arguments: [
+        #"{"sensors":[1,1,3,4]}"#, #"{"sensors":[0,1]}"#, #"{"sensors":[-1,2]}"#,
+        #"{"resultTimeoutSeconds":0}"#, #"{"resultTimeoutSeconds":-5}"#, #"{"sensors":"x"}"#,
+        #"{"resultTimeoutSeconds":"30"}"#, "not json", "",
+    ])
+    func storedSettingsThatBreakTheRulesAreReported(json: String) async throws {
+        try await withEngine { h in
+            try h.storeTimerSettings(json)
+            #expect(throws: EngineError.invalidTimerSettings) { _ = try h.engine.timerSettings() }
+        }
+    }
+
+    @Test func aResultIsNotSavedWhileTheStoredSettingsAreInvalid() async throws {
+        try await withTimerRig { rig in
+            let seeded = try rig.h.addHeat(status: .armed)
+            try rig.h.storeTimerSettings(#"{"sensors":[1,1,3,4]}"#)
+            rig.engine.handleTimerEvent(.result(laneResults([1: 3_100_000, 2: 3_200_000])))
+            let runs = try rig.h.runs(heat: seeded.heat)
+            #expect(runs.isEmpty)
+            #expect(rig.warnings.count == 1)
+            guard case .storeFailure = rig.warnings.first else {
+                Issue.record("expected a store failure notice")
+                return
+            }
+        }
+    }
+
+    @Test func anEditReplacesInvalidStoredSettings() async throws {
+        try await withEngine { h in
+            try h.storeTimerSettings("not json")
+            try h.engine.updateTimerSettings { _ in }
+            #expect(try h.engine.timerSettings() == TimerSettings())
+        }
+    }
 }
