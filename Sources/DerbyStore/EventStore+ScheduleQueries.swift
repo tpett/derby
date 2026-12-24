@@ -25,10 +25,6 @@ extension EventStore {
 }
 
 extension AuditTransaction {
-    public func levelRecords() throws -> [LevelRecord] {
-        try fetchAll(LevelRecord.order(Column("sort_order"), Column("id")))
-    }
-
     public func scheduleRecords() throws -> [ScheduleRecord] {
         try fetchAll(ScheduleRecord.order(Column("id")))
     }

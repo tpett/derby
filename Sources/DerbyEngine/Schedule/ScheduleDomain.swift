@@ -1,14 +1,6 @@
 import DerbyCore
 import DerbyStore
 
-extension Level {
-    init(record: LevelRecord) {
-        self.init(
-            id: record.id.map(LevelID.init), name: record.name, sortOrder: record.sortOrder,
-            enabled: record.enabled)
-    }
-}
-
 extension Run {
     init(record: RunRecord) {
         self.init(
