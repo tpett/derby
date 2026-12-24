@@ -45,6 +45,7 @@ extension RaceControlModel {
         case .level(let id): snapshot.levels.first { $0.id == id }?.name ?? "Level \(id.rawValue)"
         case .open: "Open class"
         case .allLevels: "All levels"
+        case .champion: "Champion race"
         }
     }
 
