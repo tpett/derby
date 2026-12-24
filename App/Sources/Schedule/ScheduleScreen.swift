@@ -17,7 +17,7 @@ struct ScheduleScreen: View {
                 header
                 if let message = model.message {
                     Text(message.text)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(Theme.font(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
                         .accessibilityLabel(message.isError ? "Error: \(message.text)" : message.text)
                 }
@@ -47,7 +47,7 @@ struct ScheduleScreen: View {
             Spacer()
             if let seed = model.seedText {
                 Text(seed)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.font(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
                     .help("The shuffle seed that built this schedule")
             }
@@ -90,7 +90,7 @@ struct ScheduleSetupCard: View {
             HStack {
                 Text("Total heats").foregroundStyle(Theme.color(.inkMuted))
                 Spacer()
-                Text("\(model.totalHeats)").font(.system(size: 20, weight: .bold))
+                Text("\(model.totalHeats)").font(Theme.font(size: 20, weight: .bold))
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Total heats: \(model.totalHeats)")
@@ -98,12 +98,12 @@ struct ScheduleSetupCard: View {
                 Text(
                     "\(model.leftOutCount) \(model.leftOutCount == 1 ? "car is" : "cars are") not ready and left out."
                 )
-                .font(.system(size: 14))
+                .font(Theme.font(size: 14))
                 .foregroundStyle(Theme.color(.chipAttentionText))
             }
             if let overridden = model.overriddenText {
                 Text(overridden)
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.chipAttentionText))
                     .accessibilityLabel(overridden)
             }
@@ -117,7 +117,7 @@ struct ScheduleSetupCard: View {
                 )
             if let blocker = model.buildBlocker {
                 Text(blocker)
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
@@ -158,13 +158,13 @@ struct LaneField: View {
     var body: some View {
         RosterFieldLabel(label: label) {
             TextField("#", text: $text)
-                .font(.system(size: 17))
+                .font(Theme.font(size: 17))
                 .rosterField(invalid: invalid)
                 .onSubmit(submit)
                 .accessibilityLabel(label)
             if let note {
                 Text(note)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(invalid ? .red : .inkMuted))
             }
         }
@@ -190,11 +190,11 @@ struct MakeUpCard: View {
         RosterCard {
             Text("MAKE-UP HEATS").font(CondensedFont.font(size: 28, weight: 800))
             Text("A late arrival or a car that needs a lane gets counting heats at the end.")
-                .font(.system(size: 14))
+                .font(Theme.font(size: 14))
                 .foregroundStyle(Theme.color(.inkMuted))
             RosterFieldLabel(label: "Car number") {
                 TextField("#", text: $model.makeUpText)
-                    .font(.system(size: 17))
+                    .font(Theme.font(size: 17))
                     .rosterField()
                     .onSubmit { model.scheduleMakeUps() }
                     .accessibilityLabel("Car number for make-up heats")

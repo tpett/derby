@@ -12,7 +12,7 @@ enum SimulatorLabel {
 struct SimulatorBanner: View {
     var body: some View {
         Text(SimulatorLabel.text)
-            .font(.system(size: 14, weight: .heavy))
+            .font(Theme.font(size: 14, weight: .heavy))
             .tracking(2)
             .foregroundStyle(Theme.color(.navyDeep))
             .frame(maxWidth: .infinity, minHeight: 28)

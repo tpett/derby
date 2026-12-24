@@ -13,12 +13,12 @@ struct TiesCard: View {
                 ForEach(ties) { tie in
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(tie.title): tied for place \(tie.place)")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(Theme.font(size: 16, weight: .bold))
                         Text(tie.cars.joined(separator: ", "))
-                            .font(.system(size: 14))
+                            .font(Theme.font(size: 14))
                             .foregroundStyle(Theme.color(.inkMuted))
                         if let status = tie.progress {
-                            Text(status).font(.system(size: 14, weight: .semibold))
+                            Text(status).font(Theme.font(size: 14, weight: .semibold))
                         }
                         Button("Build run-off") { model.buildRunOff(tie) }
                             .buttonStyle(RosterButtonStyle(kind: .primary))
@@ -50,7 +50,7 @@ struct TiesCard: View {
                 .help(blocker ?? "Build the run-off with the lanes chosen above; the choice is logged")
             if let blocker {
                 Text(blocker)
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.chipAttentionText))
             }
         }
@@ -58,7 +58,7 @@ struct TiesCard: View {
 
     private func laneRow(_ tie: TieRow, car: EntryID, label: String) -> some View {
         HStack {
-            Text(label).font(.system(size: 14))
+            Text(label).font(Theme.font(size: 14))
             Spacer()
             if model.judgeHeatCount(tie) > 1 {
                 Picker("Heat", selection: heat(tie, car)) {

@@ -11,7 +11,7 @@ struct CompletedHeatsCard: View {
             Text("COMPLETED HEATS").font(CondensedFont.font(size: 28, weight: 800))
             if rows.isEmpty {
                 Text("Accepted heats appear here, newest first.")
-                    .font(.system(size: 16))
+                    .font(Theme.font(size: 16))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             ForEach(rows) { row in
@@ -30,10 +30,10 @@ private struct CompletedRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(row.title).font(.system(size: 18, weight: .bold))
+                Text(row.title).font(Theme.font(size: 18, weight: .bold))
                 HeatStatusChip(status: row.status)
                 if !row.counts {
-                    Text("Does not count").font(.system(size: 13)).foregroundStyle(Theme.color(.inkMuted))
+                    Text("Does not count").font(Theme.font(size: 13)).foregroundStyle(Theme.color(.inkMuted))
                 }
             }
             let editing = model.editingHeat == row.id
@@ -48,7 +48,7 @@ private struct CompletedRow: View {
             }
             if editing {
                 if let blocker = model.editBlocker {
-                    Text(blocker).font(.system(size: 14)).foregroundStyle(Theme.color(.red))
+                    Text(blocker).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.red))
                 }
                 HStack {
                     Button("Save times") { model.saveEdit() }
@@ -96,8 +96,8 @@ private struct CompletedRow: View {
 
     private func cellView(_ cell: CompletedLaneCell, editing: Bool) -> some View {
         HStack(spacing: 10) {
-            Text("L\(cell.lane)").font(.system(size: 14, weight: .bold)).frame(width: 28)
-            Text(cell.car).font(.system(size: 15, weight: .semibold)).frame(width: 80, alignment: .leading)
+            Text("L\(cell.lane)").font(Theme.font(size: 14, weight: .bold)).frame(width: 28)
+            Text(cell.car).font(Theme.font(size: 15, weight: .semibold)).frame(width: 80, alignment: .leading)
             if editing, cell.hasRun {
                 TextField(
                     "Time",
@@ -125,10 +125,10 @@ private struct CompletedRow: View {
                 .frame(width: 130, height: RosterLayout.minControlHeight)
                 .accessibilityLabel("Lane \(cell.lane) outcome")
             } else {
-                Text(cell.time).font(.system(size: 15).monospacedDigit())
+                Text(cell.time).font(Theme.font(size: 15).monospacedDigit())
             }
             if let place = cell.place {
-                Text("place \(place)").font(.system(size: 13)).foregroundStyle(Theme.color(.inkMuted))
+                Text("place \(place)").font(Theme.font(size: 13)).foregroundStyle(Theme.color(.inkMuted))
             }
             Spacer(minLength: 0)
             if !editing, row.canRerun, let entry = cell.entry, cell.hasRun {

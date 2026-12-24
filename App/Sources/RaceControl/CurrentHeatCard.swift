@@ -15,7 +15,7 @@ struct CurrentHeatCard: View {
             }
             if let heat = model.current {
                 Text(model.name(of: heat).text)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(Theme.font(size: 18, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
                 ForEach(model.lanes) { lane in
                     LaneRow(model: model, lane: lane, focus: focus)
@@ -24,7 +24,7 @@ struct CurrentHeatCard: View {
                 actions(heat)
             } else {
                 Text("No heat is staged. Stage the next heat from Up next.")
-                    .font(.system(size: 16))
+                    .font(Theme.font(size: 16))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
@@ -69,7 +69,7 @@ struct CurrentHeatCard: View {
                     .help(model.forceEndBlocker ?? "End the running heat early")
             }
             if let blocker = model.acceptBlocker {
-                Text(blocker).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+                Text(blocker).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             }
         }
     }
@@ -90,7 +90,7 @@ struct HeatStatusChip: View {
     var body: some View {
         let colors = Self.colors(status)
         Text(status.rawValue.uppercased())
-            .font(.system(size: 14, weight: .bold))
+            .font(Theme.font(size: 14, weight: .bold))
             .foregroundStyle(Theme.color(colors.1))
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
@@ -117,21 +117,21 @@ private struct LaneRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text("\(lane.lane)")
-                .font(.system(size: 22, weight: .bold))
+                .font(Theme.font(size: 22, weight: .bold))
                 .frame(width: 32)
                 .accessibilityLabel("Lane \(lane.lane)")
             occupant
             Spacer(minLength: 8)
             if lane.isEditable {
                 Text(lane.place.map(String.init) ?? "–")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(Theme.font(size: 20, weight: .bold))
                     .frame(width: 32)
                     .accessibilityLabel(lane.place.map { "Place \($0)" } ?? "No place")
                 TextField(
                     "Time",
                     text: Binding(get: { lane.time }, set: { model.setTime(lane: lane.lane, $0) })
                 )
-                .font(.system(size: 18).monospacedDigit())
+                .font(Theme.font(size: 18).monospacedDigit())
                 .rosterField(invalid: lane.problem != nil && !lane.time.isEmpty)
                 .frame(width: 104)
                 .focused(focus, equals: .current(lane: lane.lane))
@@ -160,8 +160,8 @@ private struct LaneRow: View {
         switch lane.occupant {
         case .car(let number, let racer):
             VStack(alignment: .leading) {
-                Text(number).font(.system(size: 18, weight: .bold))
-                Text(racer).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted)).lineLimit(1)
+                Text(number).font(Theme.font(size: 18, weight: .bold))
+                Text(racer).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted)).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
         case .empty:
@@ -178,7 +178,7 @@ struct SwapPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Pick two lanes to swap").font(.system(size: 14, weight: .semibold))
+            Text("Pick two lanes to swap").font(Theme.font(size: 14, weight: .semibold))
             HStack {
                 ForEach(lanes, id: \.self) { lane in
                     Toggle(
@@ -193,7 +193,7 @@ struct SwapPicker: View {
             }
             if !model.swapWarningLines.isEmpty {
                 ForEach(model.swapWarningLines, id: \.self) { line in
-                    Text(line).font(.system(size: 14)).foregroundStyle(Theme.color(.chipAttentionText))
+                    Text(line).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.chipAttentionText))
                 }
                 HStack {
                     Button("Swap anyway") { model.confirmSwapWarnings() }

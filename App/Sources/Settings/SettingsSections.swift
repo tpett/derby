@@ -24,7 +24,7 @@ struct BrandingSection: View {
     private var logoControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Logo")
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             HStack {
                 Button("Choose logo file…", action: chooseLogo)
@@ -73,7 +73,7 @@ private struct BrandingPreviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Preview")
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             GeometryReader { proxy in
                 header(width: Int(proxy.size.width))
@@ -104,7 +104,7 @@ private struct BrandingPreviewView: View {
                     .truncationMode(.tail)
                 if let troop = preview.troopLine {
                     Text(troop)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Theme.font(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.color(.tan))
                 }
             }
@@ -153,7 +153,7 @@ struct RaceRulesSection: View {
         SettingsCard(title: "Race rules") {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Heat grouping")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
                 Picker(
                     "Heat grouping",
@@ -291,7 +291,7 @@ struct BackupsSection: View {
             backupStatus
             ForEach(model.backupWarnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.chipAttentionText))
             }
         }
@@ -302,7 +302,7 @@ struct BackupsSection: View {
         let blocker = model.backUpNowBlocker
         return VStack(alignment: .leading, spacing: 10) {
             Text(line.text)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(line.tone == .problem ? .chipFailedText : .inkMuted))
                 .accessibilityLabel("Backups: \(line.text)")
             Button("Back up now") { model.backUpNow() }

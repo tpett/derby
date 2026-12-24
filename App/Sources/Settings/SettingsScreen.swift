@@ -130,7 +130,7 @@ private struct StatusPill: View {
                 ("Waiting for your confirmation", .chipAttentionBackground, .chipAttentionText)
             }
         Text(text)
-            .font(.system(size: 15, weight: .semibold))
+            .font(Theme.font(size: 15, weight: .semibold))
             .foregroundStyle(Theme.color(foreground))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -147,7 +147,7 @@ struct SettingsButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(Theme.font(size: 16, weight: .semibold))
             .padding(.horizontal, 18)
             .frame(minHeight: SettingsLayout.minControlHeight)
             .foregroundStyle(Theme.color(.navy))
@@ -191,11 +191,11 @@ struct SettingsTextField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             TextField("", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 17))
+                .font(Theme.font(size: 17))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
                 .background(Theme.color(.inputWhite), in: RoundedRectangle(cornerRadius: 10))
@@ -222,7 +222,7 @@ struct FieldError: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(.system(size: 14))
+                .font(Theme.font(size: 14))
                 .foregroundStyle(Theme.color(.red))
         }
     }
@@ -243,7 +243,7 @@ struct SettingsToggle: View {
                 isOn: Binding(get: { isOn }, set: set)
             )
             .toggleStyle(.checkbox)
-            .font(.system(size: 16, weight: .medium))
+            .font(Theme.font(size: 16, weight: .medium))
             .frame(minHeight: SettingsLayout.minControlHeight, alignment: .leading)
             .contentShape(Rectangle())
             .disabled(disabledReason != nil)
@@ -258,7 +258,7 @@ struct SettingsNote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 14))
+            .font(Theme.font(size: 14))
             .foregroundStyle(Theme.color(.inkMuted))
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -47,7 +47,7 @@ struct ScheduleSectionView: View {
                 }
                 Spacer()
                 Text("Car numbers by lane · \(section.run) of \(section.total) heats run")
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             if !section.rows.isEmpty { headings(for: section) }
@@ -79,7 +79,7 @@ struct ScheduleSectionView: View {
             Text("Status").frame(width: ScheduleColumns.status, alignment: .trailing)
             Color.clear.frame(width: ScheduleColumns.actions, height: 1)
         }
-        .font(.system(size: 13, weight: .bold))
+        .font(Theme.font(size: 13, weight: .bold))
         .foregroundStyle(Theme.color(.inkMuted))
         .accessibilityHidden(true)
     }
@@ -116,7 +116,7 @@ struct ScheduleRowView: View {
                 } else {
                     ForEach(Array(row.cells.enumerated()), id: \.offset) { lane, cell in
                         Text(cell.text)
-                            .font(.system(size: 20, weight: .bold))
+                            .font(Theme.font(size: 20, weight: .bold))
                             .lineLimit(1)
                             .strikethrough(cell.isWithdrawn)
                             .foregroundStyle(Theme.color(cell.isWithdrawn ? .inkMuted : .ink))
@@ -139,13 +139,13 @@ struct ScheduleRowView: View {
     private var status: some View {
         VStack(alignment: .trailing, spacing: 2) {
             Text(statusText)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(Theme.color(.chipNeutralBackground), in: Capsule())
             if row.isOneOff {
                 Text(row.counts ? "One-off, counts" : "One-off, not counted")
-                    .font(.system(size: 12))
+                    .font(Theme.font(size: 12))
                     .foregroundStyle(Theme.color(.inkMuted))
                     .multilineTextAlignment(.trailing)
             }
@@ -204,13 +204,13 @@ struct ScheduleRowView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let blocker = model.editBlocker {
                 Text(blocker)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.red))
             }
             if !model.pendingEditWarnings.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(model.warningLines, id: \.self) { line in
-                        Text(line).font(.system(size: 15, weight: .semibold))
+                        Text(line).font(Theme.font(size: 15, weight: .semibold))
                     }
                 }
                 .foregroundStyle(Theme.color(.chipAttentionText))

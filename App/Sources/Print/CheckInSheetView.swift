@@ -33,7 +33,7 @@ struct CheckInSheetPageView: View {
             rule
             if let message = page.emptyMessage {
                 Text(message)
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .padding(.top, 24)
             }
             ForEach(Array(page.rows.enumerated()), id: \.offset) { _, row in

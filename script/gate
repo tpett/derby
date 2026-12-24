@@ -23,6 +23,9 @@ script/gate-selftest
 echo "==> import boundaries"
 script/check-boundaries
 
+echo "==> fonts"
+script/check-fonts
+
 echo "==> privacy"
 script/check-privacy
 

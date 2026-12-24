@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Fonts: app text uses Theme.font (Open Sans); only SF Symbol sizing and Theme.monoFont may use .system(size:).
+# Run from the repo root (or pass a root dir as $1).
+set -euo pipefail
+cd "${1:-$(dirname "$0")/..}"
+[ -d App/Sources ] || exit 0
+hits=$(grep -rnE --include='*.swift' '\.system\(size:' App/Sources | grep -vE 'systemName|^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Theme\.swift:[0-9]+:.*design: \.monospaced' || true)
+if [ -n "$hits" ]; then
+    echo "system font in app text (use Theme.font; allowed on lines with systemName and in Theme.monoFont):" >&2
+    echo "$hits" >&2
+    exit 1
+fi

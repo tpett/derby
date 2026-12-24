@@ -64,4 +64,13 @@ enum Theme {
     }
 
     static let fontFamily = "Open Sans"
+
+    static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(fontFamily, size: size).weight(weight)
+    }
+
+    /// The one exception to Open Sans: the raw timer log, whose hex and ASCII dumps need fixed columns.
+    static func monoFont(size: CGFloat) -> Font {
+        .system(size: size, design: .monospaced)
+    }
 }

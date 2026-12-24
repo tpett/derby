@@ -15,7 +15,7 @@ struct RosterButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let tint = Theme.color(kind == .destructive ? .red : kind == .onDark ? .cream : .navy)
         configuration.label
-            .font(.system(size: 16, weight: .bold))
+            .font(Theme.font(size: 16, weight: .bold))
             .padding(.horizontal, 20)
             .frame(minHeight: RosterLayout.minControlHeight)
             .foregroundStyle(kind == .primary ? Theme.color(.navyDeep) : tint)
@@ -51,7 +51,7 @@ struct RosterFieldLabel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             content
         }
@@ -76,7 +76,7 @@ struct StatusChipView: View {
     var body: some View {
         let (background, foreground) = Self.colors(chip)
         Text(chip.label)
-            .font(.system(size: 14, weight: .semibold))
+            .font(Theme.font(size: 14, weight: .semibold))
             .foregroundStyle(Theme.color(foreground))
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
