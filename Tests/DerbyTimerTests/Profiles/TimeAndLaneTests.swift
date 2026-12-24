@@ -30,7 +30,9 @@ func malformedOrOverflowingDecimalTextIsRejected(text: String) {
 }
 
 @Test func laneMapInverseGivesBackTheTimerLane() {
-    for map in [LaneMap(), LaneMap(reversed: true, laneCount: 6, offset: 0), LaneMap(reversed: true, laneCount: 6, offset: 2)] {
+    for map in [
+        LaneMap(), LaneMap(reversed: true, laneCount: 6, offset: 0), LaneMap(reversed: true, laneCount: 6, offset: 2),
+    ] {
         for lane in 1...6 {
             #expect(map.timerLane(forSensor: map.sensor(forTimerLane: lane)!) == lane)
         }

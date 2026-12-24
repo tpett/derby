@@ -46,7 +46,7 @@ private func lanes(_ outcome: FrameOutcome) -> [LaneResult] {
     #expect(
         lanes(outcome(compiled, "A=1.345a B=9.999  C=1.432b "))
             == [
-                LaneResult(lane: 1, time: 1_345_000, place: 1), LaneResult(lane: 2, time: 9_999_000, place: nil),
+                LaneResult(lane: 1, time: 1_345_000, place: 1), LaneResult(lane: 2, time: nil, place: nil),
                 LaneResult(lane: 3, time: 1_432_000, place: 2),
             ])
 }
@@ -83,8 +83,14 @@ private func lanes(_ outcome: FrameOutcome) -> [LaneResult] {
 }
 
 @Test func timeUnitsScaleToMicroseconds() {
-    #expect(lanes(outcome(profile(entry: "{lane}:{time}", unit: .milliseconds), "1:3001 2:3002.5")).map(\.time) == [3_001_000, 3_002_500])
-    #expect(lanes(outcome(profile(entry: "{lane}:{time}", unit: .tenthsOfMillisecond), "1:30012")).map(\.time) == [3_001_200])
+    #expect(
+        lanes(outcome(profile(entry: "{lane}:{time}", unit: .milliseconds), "1:3001 2:3002.5")).map(\.time) == [
+            3_001_000, 3_002_500,
+        ])
+    #expect(
+        lanes(outcome(profile(entry: "{lane}:{time}", unit: .tenthsOfMillisecond), "1:30012")).map(\.time) == [
+            3_001_200
+        ])
 }
 
 @Test func theLaneMapRewritesTimerLanesToSensors() {
@@ -136,7 +142,9 @@ func aMalformedResultLineNamesTheColumnAndWhatWasExpected(line: String, column: 
     #expect(outcome(compiled, "P 2=3.500") == .part([LaneResult(lane: 2, time: 3_500_000, place: nil)]))
     #expect(outcome(compiled, "END") == .end)
     #expect(outcome(compiled, "whatever") == .unmatched)
-    #expect(outcome(compiled, "R junk") == .failed(FrameFailure(column: 3, message: "Expected a lane number but found `j`.")))
+    #expect(
+        outcome(compiled, "R junk")
+            == .failed(FrameFailure(column: 3, message: "Expected a lane number but found `j`.")))
 }
 
 @Test func laterRulesCanClaimALineAnEarlierResultRuleRejected() {

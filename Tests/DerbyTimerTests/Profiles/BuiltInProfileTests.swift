@@ -98,7 +98,9 @@ private func lane(_ lane: Int, _ time: Int?, _ place: Int?) -> LaneResult {
     #expect(
         events == [
             .gateOpened,
-            .result([lane(3, 3_243_700, nil), lane(5, 3_678_200, nil), lane(1, 3_691_700, nil), lane(2, 3_836_100, nil)]),
+            .result([
+                lane(3, 3_243_700, nil), lane(5, 3_678_200, nil), lane(1, 3_691_700, nil), lane(2, 3_836_100, nil),
+            ]),
         ])
     #expect(parser.feed(Data("Race Over\r\n".utf8)).isEmpty)
 }

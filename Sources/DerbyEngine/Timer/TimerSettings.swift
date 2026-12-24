@@ -1,3 +1,4 @@
+import DerbyTimer
 import Foundation
 
 /// The timer's stored settings, kept as JSON in the settings row's `timer_settings` column.
@@ -12,8 +13,11 @@ public struct TimerSettings: Equatable, Sendable, Codable {
     /// Now Racing lists lanes from the highest to the lowest; nothing else changes.
     public var reverseLaneOrder = false
 
+    /// The timer profile chosen for this event, kept whole so the event is self-contained after a restore.
+    public var profile: TimerProfile?
+
     private enum CodingKeys: String, CodingKey {
-        case sensors, resultTimeoutSeconds, reverseLaneOrder
+        case sensors, resultTimeoutSeconds, reverseLaneOrder, profile
     }
 
     public init() {}
@@ -25,6 +29,7 @@ public struct TimerSettings: Equatable, Sendable, Codable {
             try values.decodeIfPresent(Int.self, forKey: .resultTimeoutSeconds)
             ?? Self.defaultResultTimeoutSeconds
         reverseLaneOrder = try values.decodeIfPresent(Bool.self, forKey: .reverseLaneOrder) ?? false
+        profile = try values.decodeIfPresent(TimerProfile.self, forKey: .profile)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -32,6 +37,7 @@ public struct TimerSettings: Equatable, Sendable, Codable {
         try values.encodeIfPresent(sensors, forKey: .sensors)
         try values.encode(resultTimeoutSeconds, forKey: .resultTimeoutSeconds)
         if reverseLaneOrder { try values.encode(true, forKey: .reverseLaneOrder) }
+        try values.encodeIfPresent(profile, forKey: .profile)
     }
 
     public func laneMapping(laneCount: Int) -> TimerLaneMapping {
@@ -41,6 +47,7 @@ public struct TimerSettings: Equatable, Sendable, Codable {
 
     var isValid: Bool {
         resultTimeoutSeconds >= 1 && (sensors.map { TimerLaneMapping(sensors: $0) != nil } ?? true)
+            && (profile?.validate().isEmpty ?? true)
     }
 
     static func decode(_ json: String?) throws -> TimerSettings {

@@ -51,8 +51,9 @@ struct EngineTimerProfileTests {
 
     @Test func anInvalidProfileIsRefusedAndWritesNothing() async throws {
         try await withEngine { h in
-            var broken = BuiltInTimerProfiles.dtx000
-            broken.serial.dataBits = 9
+            var edited = BuiltInTimerProfiles.dtx000
+            edited.serial.dataBits = 9
+            let broken = edited
             let before = try h.auditRows().count
             #expect(throws: EngineError.invalidTimerSettings) {
                 try h.engine.updateTimerSettings { $0.profile = broken }

@@ -38,7 +38,9 @@ func everyBuiltInProfileIsValidAndSurvivesAJSONRoundTrip(profile: TimerProfile) 
 @Test func aNewerFileVersionIsRefusedWithAClearMessage() {
     let json = #"{"version":2,"id":"x","name":"X","rules":[]}"#
     #expect(throws: ProfileFileError.unsupportedVersion(2)) { try TimerProfile.decode(Data(json.utf8)) }
-    #expect(ProfileFileError.unsupportedVersion(2).message == "This profile file is version 2; this app reads version 1. Update the app to use it.")
+    #expect(
+        ProfileFileError.unsupportedVersion(2).message
+            == "This profile file is version 2; this app reads version 1. Update the app to use it.")
 }
 
 @Test(arguments: ["not json", "[]", #"{"version":1}"#, #"{"version":1,"id":"x","name":"X","rules":[{"kind":"nope"}]}"#])

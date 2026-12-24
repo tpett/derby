@@ -9,6 +9,8 @@ public enum ParserEvent: Sendable, Hashable {
 public protocol TimerParser: Sendable {
     var resetCommand: Data? { get }
     var forceEndCommand: Data? { get }
+    /// Sent once each time the port opens.
+    var connectCommand: Data? { get }
     func armCommand(lanes: Set<Int>) -> Data?
     /// Return events in wire order. `LaneResult.time` is raw; callers use `feed(_:)`.
     mutating func consume(_ bytes: Data) -> [ParserEvent]
@@ -17,6 +19,8 @@ public protocol TimerParser: Sendable {
 }
 
 extension TimerParser {
+    public var connectCommand: Data? { nil }
+
     public mutating func feed(_ bytes: Data) -> [ParserEvent] {
         consume(bytes).map { event in
             guard case .result(let lanes) = event else { return event }

@@ -44,6 +44,15 @@ public actor SerialTimerAdapter: TimerAdapter {
         supportsForceEnd = parser.forceEndCommand != nil
     }
 
+    public init(
+        link: any SerialLink, profile: TimerProfile, log: (any TimerLogSink)? = nil,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) throws {
+        self.init(
+            link: link, parser: try ProfileTimerParser(profile: profile), baudRate: profile.serial.baudRate,
+            log: log, now: now)
+    }
+
     deinit { pump?.cancel() }
 
     public func connect() async throws {
@@ -98,12 +107,16 @@ public actor SerialTimerAdapter: TimerAdapter {
     private func transmit(_ data: Data?) throws {
         guard case .connected = state else { throw SerialAdapterError.notConnected }
         guard let data else { return }
-        let sent = link.send(data)
-        record(.outbound, data)
-        if !sent {
+        if !sendAndRecord(data) {
             drop(reason: "Write failed")
             throw SerialAdapterError.sendFailed
         }
+    }
+
+    private func sendAndRecord(_ data: Data) -> Bool {
+        let sent = link.send(data)
+        record(.outbound, data)
+        return sent
     }
 
     private func handle(_ event: SerialLinkEvent) {
@@ -134,6 +147,11 @@ public actor SerialTimerAdapter: TimerAdapter {
             parser.discardPartialInput()
             logEvent(TimerLog.openedEvent)
             continuation.yield(.connected(model: nil))
+            if let command = parser.connectCommand, !sendAndRecord(command) {
+                drop(reason: "Write failed")
+                pending.resume(throwing: SerialAdapterError.sendFailed)
+                return
+            }
             pending.resume()
         case (.connecting, .removed):
             failOpen(code: ENODEV)
