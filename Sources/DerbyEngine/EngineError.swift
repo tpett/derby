@@ -44,4 +44,7 @@ public enum EngineError: Error, Equatable, Sendable {
     case entryNotEligibleForAward(EntryID, AwardKey)
     /// The judges' votes already pick a winner, so no ruling or direct winner is recorded.
     case awardAlreadyDecided(AwardKey, winner: EntryID)
+    case photoUnreadable
+    case photoTooSmall
+    case photoTooLarge
 }

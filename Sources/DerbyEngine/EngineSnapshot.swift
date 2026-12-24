@@ -29,6 +29,8 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var settings: Settings
     public var levels: [Level]
     public var roster: [Entry]
+    /// The 4:3 crop of each car that has a photo.
+    public var photoURLs: [EntryID: URL]
     /// True once any accepted run exists.
     public var racingStarted: Bool
     /// Active cars per level; a level with none is absent.
@@ -56,6 +58,12 @@ public struct EngineSnapshot: Sendable, Equatable {
                     enabled: $0.enabled)
             },
             roster: state.entries.map(Entry.init(record:)),
+            photoURLs: Dictionary(
+                state.photos.compactMap { photo in
+                    photo.cropFile.flatMap { store.photoAssetURL($0) }.map {
+                        (EntryID(photo.entryID), $0)
+                    }
+                }, uniquingKeysWith: { $1 }),
             racingStarted: state.hasAcceptedRun,
             levelCarCounts: Dictionary(
                 uniqueKeysWithValues: state.levelEntryCounts.map { (LevelID($0.key), $0.value) }),

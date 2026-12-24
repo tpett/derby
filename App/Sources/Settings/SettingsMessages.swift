@@ -61,6 +61,9 @@ enum SettingsMessages {
         case .awardNotFound: "That award is no longer offered."
         case .awardAlreadyDecided: "The judges' votes already decided this award."
         case .entryNotEligibleForAward: "That car is not in this award's group."
+        case .photoUnreadable: "That file could not be read as a photo."
+        case .photoTooSmall: "That photo is too small. Use one at least 4×3 pixels."
+        case .photoTooLarge: "That photo is too large. Use a smaller image."
         }
     }
 

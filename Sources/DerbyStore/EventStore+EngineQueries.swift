@@ -7,6 +7,7 @@ public struct EngineState: Sendable {
     public var display: DisplayStateRecord
     public var levels: [LevelRecord]
     public var entries: [EntryRecord]
+    public var photos: [PhotoRecord]
     public var hasAcceptedRun: Bool
     /// Active cars per level id; withdrawn cars count, removed ones do not. Absent means none.
     public var levelEntryCounts: [Int64: Int]
@@ -25,6 +26,7 @@ extension EventStore {
                 event: event, settings: settings, display: display,
                 levels: try LevelRecord.order(Column("sort_order"), Column("id")).fetchAll(db),
                 entries: try EntryRecord.order(Column("id")).fetchAll(db),
+                photos: try PhotoRecord.order(Column("id")).fetchAll(db),
                 hasAcceptedRun: try RunRecord.filter(Column("accepted_at") != nil).fetchCount(db)
                     > 0,
                 levelEntryCounts: Dictionary(

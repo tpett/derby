@@ -100,7 +100,8 @@ extension EventStore {
         return issues
     }
 
-    private func photoAssetURL(_ path: String) -> URL? {
+    /// Nil when the stored path does not resolve inside the photos folder.
+    public func photoAssetURL(_ path: String) -> URL? {
         guard !path.hasPrefix("/") else { return nil }
         let root = photosFolder.resolvingSymlinksInPath().path
         let url = folder.appendingPathComponent(path).resolvingSymlinksInPath()
