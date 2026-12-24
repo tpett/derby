@@ -6,13 +6,13 @@ enum CheckInSheetPrinter {
     private final class PagedContainer: NSView {
         let pageCount: Int
 
-        init(pages: [CheckInSheetPage]) {
+        init(pages: [AnyView]) {
             pageCount = pages.count
             let size = CheckInSheetLayout.pageSize
             super.init(
                 frame: NSRect(x: 0, y: 0, width: size.width, height: size.height * CGFloat(pages.count)))
             for (index, page) in pages.enumerated() {
-                let host = NSHostingView(rootView: CheckInSheetPageView(page: page))
+                let host = NSHostingView(rootView: page)
                 host.frame = NSRect(
                     x: 0, y: CGFloat(index) * size.height, width: size.width, height: size.height)
                 addSubview(host)
@@ -35,6 +35,12 @@ enum CheckInSheetPrinter {
     }
 
     static func printSheet(_ pages: [CheckInSheetPage]) {
+        printViews(
+            pages.map { AnyView(CheckInSheetPageView(page: $0)) },
+            jobTitle: pages.first?.title ?? "Check-in sheet")
+    }
+
+    static func printViews(_ pages: [AnyView], jobTitle: String) {
         let info = NSPrintInfo()
         info.paperSize = CheckInSheetLayout.pageSize
         info.topMargin = 0
@@ -46,7 +52,7 @@ enum CheckInSheetPrinter {
         info.isHorizontallyCentered = false
         info.isVerticallyCentered = false
         let operation = NSPrintOperation(view: PagedContainer(pages: pages), printInfo: info)
-        operation.jobTitle = pages.first?.title ?? "Check-in sheet"
+        operation.jobTitle = jobTitle
         operation.run()
     }
 

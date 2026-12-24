@@ -163,7 +163,7 @@ The operator spends the day here.
 - Program level is optional when class is Open.
 - **Build schedule** lists cars that are not Ready and will be left out, then asks to continue.
 - Add filters for level and class to the ones drawn.
-- Also needed: "Print check-in sheet" (Command-P from any screen, also "Save sheet as PDF") and "Assign numbers", which fills in unused numbers from 1.
+- Also needed: "Print check-in sheet" (Command-P from any screen except Design Judging, also "Save sheet as PDF") and "Assign numbers", which fills in unused numbers from 1.
 - The check-in sheet is black and white on US Letter: event title (no logo), then one row per car by car number, unnumbered last, with columns No., Racer, Car, Level, a Here box and a Weight line to fill in by hand, and "Page x of y" on every page. Withdrawn and removed cars are left off, because the sheet lists cars expected to check in. An empty roster prints one page saying so.
 
 ### Heat Schedule
@@ -190,7 +190,7 @@ The operator spends the day here.
 - "Record winner directly" sets an award's winner without entering ballots.
 - Votes for a car whose level, body type or class has since changed are ignored and flagged.
 - Rules are in [race-rules.md](race-rules.md#design-awards).
-- "Print ballots" makes one sheet per judge per award group, listing the group's eligible cars.
+- "Print ballots" (also Command-P on this screen) makes one sheet per judge per award group, listing the group's eligible cars. It is disabled until there is a judge and at least one award. Each sheet is black and white on US Letter: event title (no logo), the judge's name, the group label and a blank box per car under each of the group's four award titles, with "Page x of y". Cars are by car number, unnumbered last. Withdrawn and removed Official cars stay listed, because they can still win. A group with many cars continues on further sheets for the same judge.
 - Removing a judge who has voted asks first and deletes those votes.
 
 ### Timer & Display

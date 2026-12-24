@@ -34,6 +34,13 @@ final class JudgingModel {
         selection.flatMap { board.group(level: $0.level, body: $0.body) }
     }
 
+    var ballotBlocker: String? {
+        let judging = engine.snapshot.judging
+        return BallotPaginator.blocker(judges: judging.judges, report: judging.report)
+    }
+
+    var ballotPages: [BallotPage] { BallotPaginator.pages(engine: engine) }
+
     var addJudgeBlocker: String? {
         newJudgeName.allSatisfy(\.isWhitespace) ? "Enter the judge's name." : nil
     }

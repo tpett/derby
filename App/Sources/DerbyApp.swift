@@ -27,15 +27,25 @@ struct DerbyApp: App {
                 .disabled(session.recents.urls.isEmpty)
             }
             CommandGroup(replacing: .printItem) {
+                let snapshot = session.engine?.snapshot
                 let command = PrintCommand.resolve(
-                    screen: navigation.selection, hasEvent: session.engine != nil)
+                    screen: navigation.selection, hasEvent: session.engine != nil,
+                    ballotBlocker: snapshot.flatMap {
+                        BallotPaginator.blocker(
+                            judges: $0.judging.judges, report: $0.judging.report)
+                    })
                 Button(PrintCommand.menuTitle(for: command)) {
-                    if let engine = session.engine {
+                    guard let engine = session.engine else { return }
+                    switch command {
+                    case .checkInSheet:
                         CheckInSheetPrinter.printSheet(CheckInSheetPaginator.pages(engine: engine))
+                    case .ballots:
+                        BallotPDF.printBallots(BallotPaginator.pages(engine: engine))
+                    case .unavailable: break
                     }
                 }
                 .keyboardShortcut("p")
-                .disabled(command != .checkInSheet)
+                .disabled({ if case .unavailable = command { true } else { false } }())
             }
             CommandMenu("Go") {
                 ForEach(SidebarScreen.allCases) { screen in
