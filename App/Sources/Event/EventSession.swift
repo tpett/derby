@@ -223,7 +223,6 @@ final class EventSession {
         EventLocationWarning.check(folder: folder, home: home)
     }
 
-    /// Replacing the open event retires its engine, so it is refused while a heat is armed or running.
     var replacementBlocker: EventSessionError? {
         guard let engine else { return nil }
         let racing = engine.snapshot.schedule.heats.contains { $0.status == .armed || $0.status == .running }
@@ -255,8 +254,11 @@ final class EventSession {
     func restoreLastEvent() {
         guard let path = openEventStorage.load(), !path.isEmpty else { return }
         let folder = URL(filePath: path, directoryHint: .isDirectory)
-        guard FileManager.default.fileExists(atPath: folder.path) else {
-            lastError = .missing(folder)
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: folder.path)
+        } catch {
+            let absent = (error as NSError).isAbsentFile
+            lastError = absent ? .missing(folder) : Self.sessionError(error, during: .open)
             return
         }
         if !attemptOpen(folder), case .notAnEvent = lastError { openEventStorage.save(nil) }
@@ -401,5 +403,12 @@ final class EventSession {
         } catch {
             throw EventSessionError.classify(error, during: operation)
         }
+    }
+}
+
+extension NSError {
+    fileprivate var isAbsentFile: Bool {
+        (domain == NSCocoaErrorDomain && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(code))
+            || (domain == NSPOSIXErrorDomain && code == Int(ENOENT))
     }
 }

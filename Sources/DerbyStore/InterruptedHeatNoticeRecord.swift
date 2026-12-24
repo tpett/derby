@@ -1,6 +1,5 @@
 import GRDB
 
-/// The single row that keeps the interrupted-heat notice until the operator acknowledges it.
 public struct InterruptedHeatNoticeRecord: Hashable, Sendable, Codable, FetchableRecord,
     MutablePersistableRecord
 {

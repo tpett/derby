@@ -1,6 +1,5 @@
 import GRDB
 
-/// Why SQLite refused an operation, in terms a caller can act on.
 public enum EventStoreFailure: Equatable, Sendable {
     case diskFull, readOnly, cannotOpen, corrupt, busy
 

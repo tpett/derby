@@ -19,7 +19,7 @@ struct InterruptedHeatNoticeStoreTests {
         try queue.write { db in
             try db.execute(
                 sql: """
-                    UPDATE event SET title = 'Kept';
+                    INSERT INTO event (id, title) VALUES (1, 'Kept');
                     INSERT INTO entry (id, racer_name, car_name, car_number, class, body_type)
                         VALUES (1, 'A', 'a', 7, 'open', 'wood');
                     INSERT INTO heat (id, stage, group_key, sequence, kind, counts, status)
@@ -27,12 +27,18 @@ struct InterruptedHeatNoticeStoreTests {
                     """)
         }
         try migrator.migrate(queue)
-        try queue.read { db in
-            #expect(try String.fetchOne(db, sql: "SELECT title FROM event") == "Kept")
-            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entry") == 1)
-            #expect(try String.fetchOne(db, sql: "SELECT status FROM heat") == "armed")
-            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM interrupted_heat_notice") == 0)
+        let counts = try queue.read { db in
+            (
+                try String.fetchOne(db, sql: "SELECT title FROM event"),
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entry"),
+                try String.fetchOne(db, sql: "SELECT status FROM heat"),
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM interrupted_heat_notice")
+            )
         }
+        #expect(counts.0 == "Kept")
+        #expect(counts.1 == 1)
+        #expect(counts.2 == "armed")
+        #expect(counts.3 == 0)
     }
 
     @Test func theNoticeTableHoldsOneRowOnly() throws {

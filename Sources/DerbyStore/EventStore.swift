@@ -61,8 +61,12 @@ public final class EventStore: Sendable {
         let file = folder.appendingPathComponent(databaseFileName)
         let fm = FileManager.default
         guard fm.fileExists(atPath: file.path) else {
-            // An unreadable folder also hides its database file; only a readable one proves it is not an event.
-            if fm.fileExists(atPath: folder.path) { _ = try fm.contentsOfDirectory(atPath: folder.path) }
+            do {
+                _ = try fm.attributesOfItem(atPath: folder.path)
+                _ = try fm.contentsOfDirectory(atPath: folder.path)
+            } catch let error as NSError where error.isAccessDenied {
+                throw error
+            } catch {}
             throw EventStoreError.notAnEvent(folder)
         }
         return EventStore(folder: folder, database: try openDatabase(at: folder, rejectingNewer: true))
@@ -92,5 +96,12 @@ public final class EventStore: Sendable {
         }
         try migrator.migrate(pool)
         return pool
+    }
+}
+
+extension NSError {
+    fileprivate var isAccessDenied: Bool {
+        (domain == NSCocoaErrorDomain && code == NSFileReadNoPermissionError)
+            || (domain == NSPOSIXErrorDomain && (code == Int(EACCES) || code == Int(EPERM)))
     }
 }
