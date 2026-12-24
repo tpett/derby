@@ -11,6 +11,8 @@
 | [screens.md](screens.md) | All 13 screens: image, behavior, states |
 | [branding.md](branding.md) | Configurable title and logo, colors, type |
 | [build-plan.md](build-plan.md) | Milestones and acceptance tests |
+| [rehearsal.md](rehearsal.md) | The rehearsal event kit and the script of deliberate mistakes |
+| [restore-drill.md](restore-drill.md) | Restoring a backup on a second Mac |
 
 ## If documents disagree
 

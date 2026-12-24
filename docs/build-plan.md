@@ -23,7 +23,7 @@ The event date, the feature-freeze date and the laptop's macOS version are unres
 | 8 | **Design judging** | Votes, direct winner entry, ties and Race Judge rulings work. Ballots print. Awards show on the projector. |
 | 9 | **CSV export and audit view** | Export opens in a spreadsheet. Audit view lists transactions by group. |
 | 10 | **Real timer** | Four lane times arrive from the actual track and map to the right lanes. Logs are saved as fixtures. |
-| 11 | **Rehearsal** | 24 cars, real projector, real track, with deliberate mistakes and corrections |
+| 11 | **Rehearsal** | 24 cars, real projector, real track, with deliberate mistakes and corrections. The kit and script are in [rehearsal.md](rehearsal.md) |
 
 The event can run on milestones 1 to 6 alone (core, storage, roster, adapter with simulator, schedule and Race Control, public window), with typed times. If time is short, protect those first.
 
@@ -35,7 +35,7 @@ The event can run on milestones 1 to 6 alone (core, storage, roster, adapter wit
 | The timer is not serial, or its protocol cannot be worked out | Typed times always work |
 | Camera capture is unreliable | Pick another camera, use the file picker, drag and drop, or a separate capture window |
 | AirPlay lags or drops | Wired connection. Bring the adapter and a spare cable. |
-| The laptop fails | Backups go to a configurable destination such as an external volume. Open the latest on a second Mac with the app installed. Test this at rehearsal. |
+| The laptop fails | Backups go to a configurable destination such as an external volume. Open the latest on a second Mac with the app installed. Test this at rehearsal with the [restore drill](restore-drill.md). |
 | A lane or sensor dies mid-event | Sensor failure only: enter that lane's time by hand (stopwatch or finish judge) and continue. Physical lane damage: pause racing and repair. The lane count stays locked, and no car is left without a run in a lane. |
 | First SwiftUI project for the owner | Logic lives in `DerbyCore`, testable from the command line |
 
