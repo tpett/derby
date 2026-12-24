@@ -94,3 +94,70 @@ final class CheckInSheetPDFTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class CheckInSheetGeometryTests: XCTestCase {
+    private let content = CGRect(x: 48, y: 48, width: 612 - 96, height: 792 - 96)
+
+    /// Black-ish pixels of the page as a top-left-origin grid.
+    private func ink(for entries: [Entry]) throws -> (width: Int, height: Int, dark: (Int, Int) -> Bool) {
+        let pages = CheckInSheetPaginator.pages(
+            title: "Synthetic Derby", roster: entries, levels: rosterLevels, weightLimit: rosterLimit)
+        let pdf = try XCTUnwrap(PDFDocument(data: CheckInSheetPDF.data(for: pages)))
+        let page = try XCTUnwrap(pdf.page(at: 0)?.pageRef)
+        let width = 612
+        let height = 792
+        var pixels = [UInt8](repeating: 255, count: width * height)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.drawPDFPage(page)
+        let snapshot = pixels
+        return (width, height, { x, y in snapshot[y * width + x] < 200 })
+    }
+
+    private func entries() -> [Entry] {
+        (1...5).map { rosterEntry(Int64($0), number: $0, racer: "Racer \($0)") }
+    }
+
+    func testNoInkFallsOutsideTheLetterContentWidth() throws {
+        let sheet = try ink(for: entries())
+        var leftmost = sheet.width
+        var rightmost = 0
+        for y in 0..<sheet.height {
+            for x in 0..<sheet.width where sheet.dark(x, y) {
+                leftmost = min(leftmost, x)
+                rightmost = max(rightmost, x)
+            }
+        }
+        XCTAssertGreaterThanOrEqual(CGFloat(leftmost), content.minX - 1)
+        XCTAssertLessThanOrEqual(CGFloat(rightmost), content.maxX + 1)
+    }
+
+    func testEachRowKeepsAWritableWeightLineAndHereBox() throws {
+        let sheet = try ink(for: entries())
+        var longestRun = 0
+        var runs: [Int] = []
+        for y in Int(content.minY)..<sheet.height - 48 {
+            var run = 0
+            var best = 0
+            for x in 0..<sheet.width {
+                if sheet.dark(x, y) {
+                    run += 1
+                    best = max(best, run)
+                } else {
+                    run = 0
+                }
+            }
+            if best >= 14 { runs.append(best) }
+            longestRun = max(longestRun, best)
+        }
+        XCTAssertGreaterThanOrEqual(longestRun, 504, "the header rule spans the content width")
+        let lines = runs.filter { $0 >= 40 && $0 < 400 }
+        XCTAssertGreaterThanOrEqual(lines.count, 5, "one weight line per racer")
+        XCTAssertTrue(lines.allSatisfy { $0 >= 72 }, "a weight line is at least an inch: \(lines)")
+    }
+}

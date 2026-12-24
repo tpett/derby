@@ -4,13 +4,13 @@ enum CheckInSheetLayout {
     static let pageSize = CGSize(width: 612, height: 792)
     static let margin: CGFloat = 48
     static let rowHeight: CGFloat = 30
-    static let numberWidth: CGFloat = 44
-    static let racerWidth: CGFloat = 140
-    static let carWidth: CGFloat = 120
-    static let levelWidth: CGFloat = 76
+    static let numberWidth: CGFloat = 36
+    static let racerWidth: CGFloat = 112
+    static let carWidth: CGFloat = 100
+    static let levelWidth: CGFloat = 84
     static let hereWidth: CGFloat = 36
-    static let weightWidth: CGFloat = 56
-    static let columnSpacing: CGFloat = 8
+    static let weightWidth: CGFloat = 104
+    static let columnSpacing: CGFloat = 6
 }
 
 struct CheckInSheetPageView: View {

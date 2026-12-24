@@ -102,6 +102,8 @@ struct EventSidebar: View {
     var body: some View {
         List(SidebarScreen.allCases, selection: $navigation.selection) { screen in
             Label(screen.title, systemImage: screen.systemImage)
+                .frame(maxWidth: .infinity, minHeight: TargetControl.minHeight, alignment: .leading)
+                .contentShape(Rectangle())
                 .tag(screen)
         }
         .safeAreaInset(edge: .top) { EventSidebarHeader(branding: branding) }

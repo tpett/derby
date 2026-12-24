@@ -130,14 +130,26 @@ private struct UpNextCard: View {
 struct UpNextCardInfo: View {
     let card: UpNextModel.Card
 
+    private var laneBadge: some View {
+        Text("\(card.lane)")
+            .font(CondensedFont.font(size: CGFloat(UpNextLayout.laneNumberSize)))
+            .foregroundStyle(Theme.color(.navyDeep))
+            .frame(width: CGFloat(UpNextLayout.laneCircle), height: CGFloat(UpNextLayout.laneCircle))
+            .background(Theme.color(SceneLane.color(forLane: card.lane)), in: Circle())
+            .accessibilityLabel("Lane \(card.lane)")
+    }
+
     var body: some View {
+        if !card.showsPhoto, let racer = card.racerName {
+            photoFree(racer: racer)
+        } else {
+            standard
+        }
+    }
+
+    private var standard: some View {
         HStack(spacing: CGFloat(UpNextLayout.cardGap)) {
-            Text("\(card.lane)")
-                .font(CondensedFont.font(size: CGFloat(UpNextLayout.laneNumberSize)))
-                .foregroundStyle(Theme.color(.navyDeep))
-                .frame(width: CGFloat(UpNextLayout.laneCircle), height: CGFloat(UpNextLayout.laneCircle))
-                .background(Theme.color(SceneLane.color(forLane: card.lane)), in: Circle())
-                .accessibilityLabel("Lane \(card.lane)")
+            laneBadge
             if let racer = card.racerName {
                 occupied(racer: racer)
             } else {
@@ -147,6 +159,41 @@ struct UpNextCardInfo: View {
                 Spacer(minLength: 0)
             }
         }
+        .padding(.horizontal, CGFloat(UpNextLayout.cardPadding))
+        .padding(.vertical, 20)
+    }
+
+    private func photoFree(racer: String) -> some View {
+        let fit = PublicFit.name(
+            baseSize: UpNextLayout.nameSize,
+            naturalWidth: CondensedFont.measuredWidth(
+                of: racer, size: CGFloat(UpNextLayout.nameSize), weight: 700),
+            boxWidth: UpNextLayout.photoFreeNameBoxWidth)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                laneBadge
+                Spacer(minLength: CGFloat(UpNextLayout.cardGap))
+                if let number = card.carNumberText {
+                    Text(number)
+                        .font(CondensedFont.font(size: CGFloat(UpNextLayout.numberSize)))
+                        .foregroundStyle(Theme.color(.tan))
+                        .fixedSize()
+                }
+            }
+            Text(racer)
+                .font(CondensedFont.font(size: CGFloat(fit.size), weight: 700))
+                .lineLimit(fit.truncates ? UpNextLayout.photoFreeNameLines : 1)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+            if let car = card.carName {
+                Text(car)
+                    .font(.custom(Theme.fontFamily, size: CGFloat(UpNextLayout.carNameSize)))
+                    .foregroundStyle(Theme.color(.tan))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, CGFloat(UpNextLayout.cardPadding))
         .padding(.vertical, 20)
     }
