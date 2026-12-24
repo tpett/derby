@@ -54,4 +54,29 @@ final class EventFolderTests: XCTestCase {
         XCTAssertEqual(EventFolder.url(in: parent, title: "A/B")?.path, "/tmp/events/A-B.derby")
         XCTAssertNil(EventFolder.url(in: parent, title: "  "))
     }
+
+    private let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+
+    func testFolderNameNeverExceedsTheFilesystemLimitInBytes() {
+        let name = EventFolder.folderName(for: String(repeating: family, count: 40))
+        XCTAssertNotNil(name)
+        XCTAssertLessThanOrEqual(name?.utf8.count ?? 0, EventFolder.maxFileNameBytes)
+    }
+
+    func testTruncationKeepsWholeGraphemes() throws {
+        let name = try XCTUnwrap(EventFolder.folderName(for: String(repeating: family, count: 40)))
+        let stem = String(name.dropLast(".derby".count))
+        XCTAssertEqual(stem, String(repeating: family, count: stem.count))
+        XCTAssertEqual(stem.count, (EventFolder.maxFileNameBytes - 6) / family.utf8.count)
+    }
+
+    func testMultiByteTextWithinTheLimitIsKept() {
+        XCTAssertEqual(EventFolder.folderName(for: "Course Été"), "Course Été.derby")
+    }
+
+    func testASingleGraphemeLargerThanTheLimitIsRejected() {
+        let zalgo = "a" + String(repeating: "\u{0301}", count: 200)
+        XCTAssertNil(EventFolder.folderName(for: zalgo))
+        XCTAssertNil(EventFolder.folderName(for: "ok " + zalgo))
+    }
 }

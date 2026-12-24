@@ -172,4 +172,26 @@ struct EventPackageTests {
             }
         }
     }
+
+    @Test func openRefusesAnEventMigratedByANewerVersion() throws {
+        try withTemporaryFolder { root in
+            let folder = root.appendingPathComponent("newer.derby")
+            try EventStore.create(at: folder).close()
+            let pool = try DatabasePool(path: folder.appendingPathComponent("event.sqlite").path)
+            try pool.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v999')") }
+            try pool.close()
+            #expect(throws: EventStoreError.newerSchema(folder, unknown: ["v999"])) {
+                try EventStore.open(at: folder)
+            }
+        }
+    }
+
+    @Test func openStillAcceptsAnEventAtTheCurrentSchema() throws {
+        try withTemporaryFolder { root in
+            let folder = root.appendingPathComponent("current.derby")
+            try EventStore.create(at: folder).close()
+            let store = try EventStore.open(at: folder)
+            try store.close()
+        }
+    }
 }

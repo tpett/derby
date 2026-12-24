@@ -1,5 +1,6 @@
 import DerbyEngine
 import DerbyStore
+import SQLite3
 import XCTest
 
 @testable import DerbyApp
@@ -27,7 +28,79 @@ final class EventSessionTests: XCTestCase {
     }
 
     private func makeSession() -> EventSession {
-        EventSession(recents: RecentEvents(storage: storage))
+        EventSession(recents: RecentEvents(storage: storage), home: root)
+    }
+
+    private func makeEvent(at folder: URL, title: String = "Seed") throws {
+        let store = try EventStore.create(at: folder)
+        try RaceEngine(store: store).setTitle(title)
+        try store.close()
+    }
+
+    private func markAsNewerSchema(_ folder: URL) {
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(folder.appending(path: "event.sqlite").path, &db), SQLITE_OK)
+        XCTAssertEqual(
+            sqlite3_exec(db, "INSERT INTO grdb_migrations (identifier) VALUES ('v999')", nil, nil, nil),
+            SQLITE_OK)
+        sqlite3_close(db)
+    }
+
+    func testOpeningASyncedFolderWaitsForConfirmation() throws {
+        let documents = root.appending(path: "Documents", directoryHint: .isDirectory)
+        let folder = documents.appending(path: "Synced.derby")
+        try makeEvent(at: folder)
+        let session = makeSession()
+        session.requestOpen(folder)
+        XCTAssertNil(session.engine)
+        XCTAssertEqual(session.pendingOpen?.folder, folder)
+        XCTAssertEqual(session.pendingOpen?.warning.location, .documents)
+    }
+
+    func testConfirmingThePendingOpenOpensTheEvent() throws {
+        let folder = root.appending(path: "Desktop/Synced.derby")
+        try makeEvent(at: folder, title: "Synced")
+        let session = makeSession()
+        session.requestOpen(folder)
+        session.confirmPendingOpen()
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Synced")
+        XCTAssertNil(session.pendingOpen)
+    }
+
+    func testCancellingThePendingOpenLeavesTheCurrentEventAlone() throws {
+        let folder = root.appending(path: "Documents/Synced.derby")
+        try makeEvent(at: folder)
+        let session = makeSession()
+        try session.create(CreateEventForm(title: "Current", parent: root, home: root))
+        let current = session.engine
+        session.requestOpen(folder)
+        session.cancelPendingOpen()
+        XCTAssertNil(session.pendingOpen)
+        XCTAssertTrue(session.engine === current)
+    }
+
+    func testOpeningAnUnsyncedFolderNeedsNoConfirmation() throws {
+        let folder = root.appending(path: "Local.derby")
+        try makeEvent(at: folder, title: "Local")
+        let session = makeSession()
+        session.requestOpen(folder)
+        XCTAssertNil(session.pendingOpen)
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Local")
+    }
+
+    func testEventFromANewerVersionIsRefusedAndTheOpenEventSurvives() throws {
+        let newer = root.appending(path: "Newer.derby")
+        try makeEvent(at: newer)
+        markAsNewerSchema(newer)
+        let session = makeSession()
+        try session.create(CreateEventForm(title: "Current", parent: root, home: root))
+        let current = session.engine
+        XCTAssertFalse(session.attemptOpen(newer))
+        XCTAssertEqual(session.lastError, .newerSchema(newer))
+        XCTAssertTrue(session.lastError?.message.contains("newer version") ?? false)
+        XCTAssertTrue(session.engine === current)
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Current")
+        XCTAssertTrue(session.recents.urls.map(\.path).contains(newer.path) == false)
     }
 
     func testStartsWithNoEventOpenSoWelcomeShows() {
