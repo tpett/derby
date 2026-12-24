@@ -54,3 +54,25 @@ final class TestPatternLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(TestPatternLayout.sampleNameSize, PublicFit.minimumNameSize)
     }
 }
+
+final class TestPatternCaptionTests: XCTestCase {
+    private func screen(_ width: CGFloat, _ height: CGFloat, scale: CGFloat = 1, name: String = "Living Room TV")
+        -> ProjectorScreen
+    {
+        ProjectorScreen(
+            uuid: "AAA", name: name, frame: CGRect(x: 0, y: 0, width: width, height: height), isMain: false,
+            scale: scale)
+    }
+
+    func testNamesTheDisplayAndItsSizeInPointsAndPixels() {
+        let lines = TestPatternLayout.displayLines(for: screen(1920, 1080))
+        XCTAssertEqual(lines.name, "Living Room TV")
+        XCTAssertEqual(lines.detail, "1920 × 1080 points at 1x = 1920 × 1080 pixels · scenes drawn at 100%")
+    }
+
+    func testAScaledDisplayReportsItsPixelSizeAndTheSceneScale() {
+        let lines = TestPatternLayout.displayLines(for: screen(1920, 1080, scale: 2))
+        XCTAssertEqual(lines.detail, "1920 × 1080 points at 2x = 3840 × 2160 pixels · scenes drawn at 100%")
+        XCTAssertTrue(TestPatternLayout.displayLines(for: screen(1280, 720)).detail.hasSuffix("scenes drawn at 67%"))
+    }
+}

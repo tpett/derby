@@ -18,6 +18,7 @@ final class ProjectorHostTests: XCTestCase {
         var driver: FakeDriver
         var sleep: FakeSleep
         var storage: MemoryProjectorStorage
+        var settle: FakeSettleScheduler
     }
 
     private func rig(_ screens: [ProjectorScreen], remembered: String? = nil) -> Rig {
@@ -26,10 +27,11 @@ final class ProjectorHostTests: XCTestCase {
         let environment = FakeEnvironment(screens)
         let driver = FakeDriver()
         let sleep = FakeSleep()
+        let settle = FakeSettleScheduler()
         let host = ProjectorHost(
             environment: environment, store: ProjectorDisplayStore(storage: storage), sleep: sleep,
-            driver: driver)
-        return Rig(host: host, environment: environment, driver: driver, sleep: sleep, storage: storage)
+            driver: driver, settle: settle)
+        return Rig(host: host, environment: environment, driver: driver, sleep: sleep, storage: storage, settle: settle)
     }
 
     func testOpeningUsesAndRemembersTheFirstExternalDisplay() {
@@ -160,6 +162,94 @@ final class ProjectorHostTests: XCTestCase {
         XCTAssertEqual(r.sleep.begun, 2)
     }
 
+    func testALostDisplayHidesTheWindowAtOnceWithoutWaitingForTheScreenChangesToSettle() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        r.environment.current = [laptop]
+        r.host.screenParametersChanged()
+        XCTAssertEqual(r.driver.calls.last, .hide)
+        XCTAssertEqual(r.host.warning, .displayLost)
+    }
+
+    func testAReturningDisplayWaitsForTheBurstToSettleThenShowsOnce() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        r.environment.current = [laptop]
+        r.host.screenParametersChanged()
+        r.environment.current = [laptop, projector]
+        r.host.screenParametersChanged()
+        r.host.screenParametersChanged()
+        r.host.screenParametersChanged()
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide])
+        XCTAssertEqual(r.settle.live.count, 1)
+        XCTAssertEqual(r.settle.live.first?.delay, ProjectorHost.settleInterval)
+        r.settle.fire()
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide, .show("BBB", projector.frame)])
+        XCTAssertNil(r.host.warning)
+    }
+
+    func testAResolutionChangeIsAppliedOnlyAfterTheScreenSettles() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        let resized = ProjectorScreen(
+            uuid: "BBB", name: "Projector", frame: CGRect(x: 1512, y: 0, width: 3840, height: 2160), isMain: false,
+            scale: 1)
+        r.environment.current = [laptop, resized]
+        r.host.screenParametersChanged()
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame)])
+        r.settle.fire()
+        XCTAssertEqual(r.driver.calls.last, .show("BBB", resized.frame))
+    }
+
+    func testClosingCancelsAPendingSettle() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        r.environment.current = [laptop, projector, spare]
+        r.host.screenParametersChanged()
+        r.host.close()
+        XCTAssertTrue(r.settle.live.isEmpty)
+    }
+
+    func testAReconnectUnderANewUUIDWaitsForTheOperatorInsteadOfUsingAnyScreen() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        let returned = ProjectorScreen(
+            uuid: "NEW", name: "Projector", frame: projector.frame, isMain: false)
+        r.environment.current = [laptop]
+        r.host.screenParametersChanged()
+        r.environment.current = [laptop, returned]
+        r.host.screenParametersChanged()
+        r.settle.fire()
+        XCTAssertEqual(r.host.warning, .displayIdentityChanged(returned))
+        XCTAssertEqual(r.driver.calls, [.show("BBB", projector.frame), .hide])
+        r.host.choose("NEW")
+        XCTAssertEqual(r.driver.calls.last, .show("NEW", returned.frame))
+        XCTAssertEqual(r.storage.values[ProjectorDisplayStore.key], "NEW")
+        XCTAssertNil(r.host.warning)
+    }
+
+    func testTheRememberedLookFollowsAResolutionChange() {
+        let r = rig([laptop, projector])
+        r.host.open()
+        let resized = ProjectorScreen(
+            uuid: "BBB", name: "Projector", frame: CGRect(x: 1512, y: 0, width: 1280, height: 720), isMain: false)
+        r.environment.current = [laptop, resized]
+        r.host.screensChanged()
+        XCTAssertEqual(
+            ProjectorDisplayStore(storage: r.storage).rememberedLook,
+            ProjectorDisplayLook(name: "Projector", size: CGSize(width: 1280, height: 720)))
+    }
+
+    func testTheShownScreenIsTheOneTheWindowIsOn() {
+        let r = rig([laptop, projector])
+        XCTAssertNil(r.host.shownScreen)
+        r.host.open()
+        XCTAssertEqual(r.host.shownScreen, projector)
+        r.environment.current = [laptop]
+        r.host.screensChanged()
+        XCTAssertNil(r.host.shownScreen)
+    }
+
     func testTheMenuListsEveryConnectedDisplayAndMarksTheChosenOne() {
         let r = rig([laptop, projector, spare], remembered: "CCC")
         r.host.screensChanged()
@@ -169,15 +259,28 @@ final class ProjectorHostTests: XCTestCase {
 }
 
 final class ProjectorDisplayStoreTests: XCTestCase {
-    func testRoundTripsAnUppercasedUUID() {
+    private let airplay = ProjectorScreen(
+        uuid: " ab-12 ", name: "AirPlay TV", frame: CGRect(x: 0, y: 0, width: 1920.4, height: 1080), isMain: false)
+
+    func testRoundTripsAnUppercasedUUIDAndTheDisplayLook() {
         let storage = MemoryProjectorStorage()
         let store = ProjectorDisplayStore(storage: storage)
         XCTAssertNil(store.remembered)
-        store.remember(" ab-12 ")
+        XCTAssertNil(store.rememberedLook)
+        store.remember(airplay)
         XCTAssertEqual(store.remembered, "AB-12")
         XCTAssertEqual(storage.values["projectorDisplayUUID"], "AB-12")
+        XCTAssertEqual(
+            store.rememberedLook, ProjectorDisplayLook(name: "AirPlay TV", size: CGSize(width: 1921, height: 1080)))
         store.forget()
         XCTAssertNil(store.remembered)
+        XCTAssertNil(store.rememberedLook)
+    }
+
+    func testAUUIDRememberedBeforeLooksWereStoredHasNoLook() {
+        let storage = MemoryProjectorStorage()
+        storage.values["projectorDisplayUUID"] = "AB-12"
+        XCTAssertNil(ProjectorDisplayStore(storage: storage).rememberedLook)
     }
 
     func testABlankStoredValueReadsAsNothingRemembered() {

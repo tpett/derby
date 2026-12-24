@@ -271,4 +271,28 @@ final class ProjectorPanelModelTests: XCTestCase {
             XCTAssertEqual(model.displayTitle, "First external display")
         }
     }
+
+    func testAReconnectedDisplayGetsAVisibleUseButtonThatRemembersIt() async throws {
+        try await withSettingsFixture { f in
+            let host = hostRig([laptop, projector])
+            host.host.open()
+            let returned = ProjectorScreen(uuid: "NEW", name: "Epson", frame: projector.frame, isMain: false)
+            host.environment.current = [laptop, returned]
+            host.host.screensChanged()
+            let model = panel(try ControllerRig(f), host)
+            let action = try XCTUnwrap(model.warningAction)
+            XCTAssertEqual(action.title, "Use \u{201C}Epson\u{201D}")
+            action.perform()
+            XCTAssertEqual(host.driver.calls.last, .show("NEW", returned.frame))
+            XCTAssertNil(model.warningAction)
+        }
+    }
+
+    func testOtherWarningsOfferNoButton() async throws {
+        try await withSettingsFixture { f in
+            let host = hostRig([laptop])
+            host.host.open()
+            XCTAssertNil(panel(try ControllerRig(f), host).warningAction)
+        }
+    }
 }
