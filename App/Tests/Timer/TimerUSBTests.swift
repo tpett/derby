@@ -78,7 +78,10 @@ final class TimerUSBTests: XCTestCase {
             await model.testConnection()
             await waitUntil { f.engine.timerState.connection == .connected(model: nil) }
             source.latest?.inject(wire)
-            await waitUntil { ((try? f.engine.store.timerBytesReceived(after: 0)) ?? 0) == self.wire.utf8.count }
+            let stored = await eventually {
+                ((try? f.engine.store.timerBytesReceived(after: 0)) ?? 0) == self.wire.utf8.count
+            }
+            XCTAssertTrue(stored)
             await scheduler.advance(seconds: TimerScreenModel.connectionTestSeconds)
             XCTAssertEqual(
                 model.connectionTest,
@@ -86,17 +89,19 @@ final class TimerUSBTests: XCTestCase {
         }
     }
 
-    func testDisconnectingClosesThePortAndTheNextChoiceOpensItAgain() async throws {
+    func testDisconnectingClosesThePortAndChoosingAgainOpensAFreshLink() async throws {
         try await withSettingsFixture { f in
             let source = LinkSource()
             let hub = try makeUSBHub(f, source: source)
             try await hub.select(.usb)
             let link = try XCTUnwrap(source.latest)
             try await hub.select(.manual)
-            await waitUntil { link.closes == 1 }
+            let closed = await eventually { link.closes == 1 }
+            XCTAssertTrue(closed)
             XCTAssertEqual(f.engine.timerState.connection, .detached)
             try await hub.select(.usb)
-            XCTAssertEqual(link.opens.count, 2)
+            XCTAssertEqual(source.paths.count, 2)
+            XCTAssertEqual(source.latest?.opens.count, 1)
         }
     }
 
@@ -231,7 +236,7 @@ final class TimerUSBTests: XCTestCase {
             XCTAssertEqual(source.paths, ["/dev/cu.usbserial-1"])
             XCTAssertEqual(source.latest?.opens, [lab.draft.serial])
             source.latest?.inject(wire)
-            while lab.capturedBytes.isEmpty {
+            for _ in 0..<50_000 where lab.capturedBytes.isEmpty {
                 await lab.refreshCapture()
                 await Task.yield()
             }
