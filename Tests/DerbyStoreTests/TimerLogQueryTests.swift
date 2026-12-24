@@ -64,4 +64,28 @@ struct TimerLogQueryTests {
             #expect(rows.map(\.bytes) == [Data(), Data([0, 255])])
         }
     }
+
+    @Test func inboundBytesAfterABaselineAreSummedInTheDatabase() throws {
+        try withStore { store in
+            try store.appendTimerLog(at: at(1), direction: .rx, bytes: Data([1, 2, 3]))
+            let baseline = try store.timerLog(newest: 1).last?.id ?? 0
+            try store.appendTimerLog(at: at(2), direction: .rx, bytes: Data([1, 2]))
+            try store.appendTimerLog(at: at(3), direction: .tx, bytes: Data([9, 9, 9, 9]))
+            try store.appendTimerLog(at: at(4), direction: .rx, bytes: Data())
+            try store.appendTimerLog(at: at(5), direction: .rx, bytes: Data([0, 0, 0, 0]))
+            let after = try store.timerBytesReceived(after: baseline)
+            let everything = try store.timerBytesReceived(after: 0)
+            let past = try store.timerBytesReceived(after: baseline + 100)
+            #expect(after == 6)
+            #expect(everything == 9)
+            #expect(past == 0)
+        }
+    }
+
+    @Test func anEmptyLogReceivedNothing() throws {
+        try withStore { store in
+            let received = try store.timerBytesReceived(after: 0)
+            #expect(received == 0)
+        }
+    }
 }

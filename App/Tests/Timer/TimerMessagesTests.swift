@@ -1,5 +1,6 @@
 import DerbyCore
 import DerbyEngine
+import DerbyTimer
 import XCTest
 
 @testable import DerbyApp
@@ -40,6 +41,14 @@ final class TimerMessagesTests: XCTestCase {
         XCTAssertEqual(
             TimerMessages.text(for: EngineError.testRunBlocked(heat: 1)),
             "Finish or abort the current heat before a test run.")
+    }
+
+    func testSimulatorErrorsExplainThemselves() {
+        XCTAssertEqual(
+            TimerMessages.text(for: SimulatorError.notArmed), "Start a test run before simulating a run.")
+        XCTAssertEqual(TimerMessages.text(for: SimulatorError.notConnected), "The simulator is not connected.")
+        XCTAssertEqual(
+            TimerMessages.text(for: TimerSwitchError.noSimulator), "The simulator is not the active timer.")
     }
 
     func testAnUnknownErrorGetsAGenericSentence() {

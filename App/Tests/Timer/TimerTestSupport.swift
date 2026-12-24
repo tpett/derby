@@ -41,13 +41,18 @@ actor StubTimer: TimerAdapter {
     private let continuation: AsyncStream<TimerEvent>.Continuation
     private var connectError: (any Error)?
     private let latch: Latch?
+    private let resetLatch: Latch?
     private let onConnect: [TimerEvent]
     private(set) var calls: [String] = []
 
-    init(connectError: (any Error)? = nil, latch: Latch? = nil, onConnect: [TimerEvent] = []) {
+    init(
+        connectError: (any Error)? = nil, latch: Latch? = nil, resetLatch: Latch? = nil,
+        onConnect: [TimerEvent] = []
+    ) {
         (events, continuation) = AsyncStream.makeStream()
         self.connectError = connectError
         self.latch = latch
+        self.resetLatch = resetLatch
         self.onConnect = onConnect
     }
 
@@ -59,7 +64,10 @@ actor StubTimer: TimerAdapter {
     }
 
     func disconnect() async { calls.append("disconnect") }
-    func reset() async throws { calls.append("reset") }
+    func reset() async throws {
+        calls.append("reset")
+        if let resetLatch { await resetLatch.enter() }
+    }
     func arm(lanes: Set<Int>) async throws { calls.append("arm") }
     func forceEnd() async throws { calls.append("forceEnd") }
 

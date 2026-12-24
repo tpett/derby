@@ -73,4 +73,11 @@ final class SimulatorLabelTests: XCTestCase {
         XCTAssertEqual(SimulatorLabel.text, "SIMULATOR")
         XCTAssertFalse(SimulatorLabel.accessibilityText.isEmpty)
     }
+
+    func testTheBannerShowsOnEveryManagementScreenWhileTheSimulatorIsActive() {
+        for screen in SidebarScreen.allCases {
+            XCTAssertTrue(SimulatorLabel.isShown(on: screen, simulatorActive: true), "\(screen)")
+            XCTAssertFalse(SimulatorLabel.isShown(on: screen, simulatorActive: false), "\(screen)")
+        }
+    }
 }
