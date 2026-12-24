@@ -108,29 +108,31 @@ struct ScheduleRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: ScheduleColumns.spacing) {
-                Text("\(row.sequence)")
-                    .font(CondensedFont.font(size: 28, weight: 800))
-                    .frame(width: ScheduleColumns.sequence, alignment: .leading)
-                if model.editingHeat == row.id {
-                    editFields
-                } else {
-                    ForEach(Array(row.cells.enumerated()), id: \.offset) { lane, cell in
-                        Text(cell.text)
-                            .font(Theme.font(size: 20, weight: .bold))
-                            .lineLimit(1)
-                            .strikethrough(cell.isWithdrawn)
-                            .foregroundStyle(Theme.color(cell.isWithdrawn ? .inkMuted : .ink))
-                            .frame(minWidth: ScheduleColumns.minLane, maxWidth: .infinity, alignment: .leading)
-                            .accessibilityLabel(
-                                "Lane \(lane + 1) \(cell.text)\(cell.isWithdrawn ? ", withdrawn" : "")"
-                            )
+                Group {
+                    Text("\(row.sequence)")
+                        .font(CondensedFont.font(size: 28, weight: 800))
+                        .frame(width: ScheduleColumns.sequence, alignment: .leading)
+                    if model.editingHeat == row.id {
+                        editFields
+                    } else {
+                        ForEach(Array(row.cells.enumerated()), id: \.offset) { lane, cell in
+                            Text(cell.text)
+                                .font(Theme.font(size: 20, weight: .bold))
+                                .lineLimit(1)
+                                .strikethrough(cell.isWithdrawn)
+                                .foregroundStyle(Theme.color(cell.isWithdrawn ? .inkMuted : .ink))
+                                .frame(minWidth: ScheduleColumns.minLane, maxWidth: .infinity, alignment: .leading)
+                                .accessibilityLabel(
+                                    "Lane \(lane + 1) \(cell.text)\(cell.isWithdrawn ? ", withdrawn" : "")"
+                                )
+                        }
                     }
+                    status
                 }
-                status
+                .opacity(row.status == .voided ? 0.5 : 1)
                 HStack(spacing: ScheduleColumns.spacing) { actions }
                     .frame(width: ScheduleColumns.actions, alignment: .trailing)
             }
-            .opacity(row.status == .voided ? 0.5 : 1)
             if model.editingHeat == row.id { editFooter }
         }
         .padding(.vertical, 6)
@@ -165,7 +167,12 @@ struct ScheduleRowView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if model.editingHeat != row.id {
+        if row.canRestore {
+            Button("Restore") { model.restore(row.id) }
+                .buttonStyle(RosterButtonStyle())
+                .fixedSize()
+                .help("Restore this heat: back to Queued, or to Done if it has results")
+        } else if model.editingHeat != row.id {
             let reason = "Only a queued heat can be changed."
             Button("Edit lanes") { model.beginEdit(row.id) }
                 .buttonStyle(RosterButtonStyle())

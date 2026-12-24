@@ -15,6 +15,7 @@ struct ScheduleRow: Identifiable, Equatable {
     var counts: Bool
 
     var isQueued: Bool { status == .queued }
+    var canRestore: Bool { status == .voided }
 }
 
 struct ScheduleSection: Identifiable, Equatable {

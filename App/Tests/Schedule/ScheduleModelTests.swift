@@ -329,6 +329,159 @@ final class ScheduleModelTests: XCTestCase {
         }
     }
 
+    @discardableResult
+    private func lateCar(_ f: SettingsFixture, number: Int = 50, name: String = "Late") throws -> EntryID {
+        try f.engine.addEntry(
+            EntryDetails(
+                racerName: name, carName: "\(name) car", levelID: LevelID(1), class: .official,
+                bodyType: .wood), carNumber: number)
+    }
+
+    func testBuildingWithCarsLeftOutAsksFirstAndWritesNothing() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            try lateCar(f)
+            m.build()
+            let review = try XCTUnwrap(m.buildReview)
+            XCTAssertEqual(review.leftOut.map(\.number), [50])
+            XCTAssertEqual(review.leftOut.map(\.racerName), ["Late"])
+            XCTAssertEqual(review.leftOut.map(\.carName), ["Late car"])
+            XCTAssertEqual(review.leftOut.map(\.reason), ["Not here"])
+            XCTAssertTrue(f.engine.snapshot.schedule.heats.isEmpty)
+            XCTAssertNil(f.engine.snapshot.schedule.seed)
+        }
+    }
+
+    func testWithdrawnAndRemovedCarsAreNotOfferedAsLeftOut() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            try f.engine.withdraw(try f.readyCar(60))
+            try f.engine.remove(try f.readyCar(61), reason: nil)
+            m.build()
+            XCTAssertNil(m.buildReview)
+            XCTAssertFalse(f.engine.snapshot.schedule.heats.isEmpty)
+        }
+    }
+
+    func testCancellingTheReviewLeavesAnExistingScheduleUntouched() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            m.build()
+            let before = f.engine.snapshot.schedule
+            try lateCar(f)
+            m.build()
+            XCTAssertNotNil(m.buildReview)
+            m.cancelBuild()
+            XCTAssertNil(m.buildReview)
+            XCTAssertEqual(f.engine.snapshot.schedule, before)
+        }
+    }
+
+    func testContinuingBuildsOnlyTheCarsThatAreReady() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            let late = try lateCar(f)
+            m.build()
+            m.continueBuild()
+            XCTAssertNil(m.buildReview)
+            let heats = f.engine.snapshot.schedule.heats
+            XCTAssertFalse(heats.isEmpty)
+            XCTAssertFalse(heats.flatMap(\.lanes).contains(late))
+            XCTAssertNotNil(f.engine.snapshot.schedule.seed)
+            XCTAssertEqual(m.message?.isError, false)
+        }
+    }
+
+    func testACarMadeReadyWhileReviewingIsNotBuiltUntilTheListIsReviewedAgain() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            let late = try lateCar(f)
+            m.build()
+            try f.engine.setOverrideReady(late, true, reason: "Judge")
+            m.continueBuild()
+            XCTAssertNil(m.buildReview)
+            XCTAssertTrue(f.engine.snapshot.schedule.heats.isEmpty)
+            XCTAssertEqual(m.message?.isError, true)
+        }
+    }
+
+    func testAnotherCarLeftOutWhileReviewingRefreshesTheListInsteadOfBuilding() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            try lateCar(f)
+            m.build()
+            try lateCar(f, number: 51, name: "Later")
+            m.continueBuild()
+            XCTAssertEqual(m.buildReview?.leftOut.map(\.number), [50, 51])
+            XCTAssertEqual(m.buildReview?.notice, ScheduleModel.leftOutChanged)
+            XCTAssertTrue(f.engine.snapshot.schedule.heats.isEmpty)
+            m.continueBuild()
+            XCTAssertNil(m.buildReview)
+            XCTAssertFalse(f.engine.snapshot.schedule.heats.isEmpty)
+        }
+    }
+
+    func testRacingStartingWhileReviewingStopsTheBuild() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            try f.readyCars(4)
+            m.build()
+            try lateCar(f)
+            m.build()
+            XCTAssertNotNil(m.buildReview)
+            try f.startRacing()
+            let before = f.engine.snapshot.schedule
+            m.continueBuild()
+            XCTAssertNil(m.buildReview)
+            XCTAssertEqual(f.engine.snapshot.schedule, before)
+            XCTAssertEqual(m.message?.text, "Locked once the first heat is accepted.")
+        }
+    }
+
+    func testARestoredUnracedHeatReturnsToTheQueueWithItsLanesAndCountingFlag() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(8)
+            let m = ScheduleModel(engine: f.engine)
+            m.oneOffCounts = true
+            m.setOneOff(lane: 0, text: "1")
+            m.setOneOff(lane: 1, text: "2")
+            m.addOneOff()
+            let heat = try XCTUnwrap(
+                f.engine.snapshot.schedule.heats.first { $0.kind == .oneOff })
+            m.skip(heat.id)
+            let voided = try XCTUnwrap(m.sections.flatMap(\.rows).first { $0.id == heat.id })
+            XCTAssertEqual(voided.status, .voided)
+            XCTAssertTrue(voided.canRestore)
+            m.restore(heat.id)
+            let restored = try XCTUnwrap(
+                f.engine.snapshot.schedule.heats.first { $0.id == heat.id })
+            XCTAssertEqual(restored.status, .queued)
+            XCTAssertEqual(restored.lanes, heat.lanes)
+            XCTAssertTrue(restored.counts)
+            XCTAssertEqual(m.message?.text, "Heat restored.")
+            XCTAssertFalse(
+                try XCTUnwrap(m.sections.flatMap(\.rows).first { $0.id == heat.id }).canRestore)
+        }
+    }
+
+    func testRestoringAHeatThatIsNotVoidedIsRefusedWithAMessage() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(8)
+            let m = ScheduleModel(engine: f.engine)
+            m.build()
+            let heat = try XCTUnwrap(f.engine.snapshot.schedule.heats.first)
+            m.restore(heat.id)
+            XCTAssertEqual(m.message?.isError, true)
+            XCTAssertEqual(f.engine.snapshot.schedule.heats.first?.status, .queued)
+        }
+    }
+
     func testEditingLanesLoadsCarNumbersAndAppliesACleanEdit() async throws {
         try await withSettingsFixture { f in
             try f.readyCars(5)

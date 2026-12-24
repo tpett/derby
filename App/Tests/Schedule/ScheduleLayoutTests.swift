@@ -17,4 +17,16 @@ final class ScheduleLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(width, tableWidthAt1440)
         }
     }
+
+    func testAVoidedHeatRowStillFitsTheTable() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(8)
+            let model = ScheduleModel(engine: f.engine)
+            model.build()
+            model.skip(try XCTUnwrap(f.engine.snapshot.schedule.heats.first).id)
+            let card = ScheduleTableCard(model: model)
+            let width = try await LayoutProbe.narrowestWidth(of: card)
+            XCTAssertLessThanOrEqual(width, tableWidthAt1440)
+        }
+    }
 }
