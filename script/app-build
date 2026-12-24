@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Generate the Xcode project from project.yml, then build the app and run its unit tests.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+xcodegen generate --quiet
+xcodebuild -project Derby.xcodeproj -scheme DerbyApp -destination 'platform=macOS' \
+    -derivedDataPath .build/xcode \
+    test | { command -v xcbeautify >/dev/null && xcbeautify || cat; }

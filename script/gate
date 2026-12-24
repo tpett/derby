@@ -11,6 +11,9 @@ swift build --build-tests -Xswiftc -warnings-as-errors
 echo "==> test"
 swift test --parallel
 
+echo "==> app build and tests"
+script/app-build
+
 echo "==> format lint"
 script/check-format
 

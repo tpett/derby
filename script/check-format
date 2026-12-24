@@ -9,4 +9,4 @@ if ! "$swift_bin" format --version >/dev/null 2>&1; then
     echo "error: 'swift format' is unavailable. Install Xcode (Swift 6 toolchain) at /Applications/Xcode.app or set DEVELOPER_DIR to a toolchain that ships it." >&2
     exit 1
 fi
-exec "$swift_bin" format lint --strict -r Sources Tests
+exec "$swift_bin" format lint --strict -r Sources Tests App
