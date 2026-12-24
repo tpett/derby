@@ -45,8 +45,9 @@ enum NameSize {
     static let designAwards = 84
     static let upNext = 64
     static let standings = 56
+    static let welcome = 64
 
-    static let all = [nowRacing, heatResult, podium, podiumWinner, designAwards, upNext, standings]
+    static let all = [nowRacing, heatResult, podium, podiumWinner, designAwards, upNext, standings, welcome]
 }
 
 enum PublicFit {
