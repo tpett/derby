@@ -676,4 +676,32 @@ final class RosterModelTests: XCTestCase {
             XCTAssertEqual(m.overrideOffer, .unavailable("Reinstate this car first."))
         }
     }
+
+    func testUnsavedEditsBlockTheOverrideUntilTheyAreSaved() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            XCTAssertEqual(m.overrideOffer, .mark)
+            m.draft.weight = "4.50"
+            XCTAssertEqual(m.overrideOffer, .unavailable("Save changes before overriding."))
+            m.setOverrideReady(true, reason: "Judge")
+            XCTAssertFalse(entry(f, number: 7).overrideReady)
+            XCTAssertEqual(m.message?.isError, true)
+            m.edit(id)
+            XCTAssertEqual(m.overrideOffer, .mark)
+        }
+    }
+
+    func testUnsavedEditsAlsoBlockClearingAnOverride() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 7)
+            try f.engine.setOverrideReady(id, true, reason: "Judge")
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            XCTAssertEqual(m.overrideOffer, .clear)
+            m.draft.carName = "Changed"
+            XCTAssertEqual(m.overrideOffer, .unavailable("Save changes before overriding."))
+        }
+    }
 }
