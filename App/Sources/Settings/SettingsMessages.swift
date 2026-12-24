@@ -38,7 +38,7 @@ enum SettingsMessages {
             "\(levelName ?? "This level") has \(cars(count)). Move or remove"
                 + " \(count == 1 ? "it" : "them") before turning the level off."
         case .levelNotFound: "That level no longer exists."
-        case .staleProposal: "Settings changed while you were deciding. Make the change again."
+        case .staleProposal: "This change was based on out-of-date information. Review it and try again."
         case .entryNotFound, .entryRemoved: "That car is no longer in the roster."
         case .racerNameRequired: "Enter the racer's name."
         case .invalidCarNumber, .duplicateCarNumber: "Choose a car number that no other car uses."
@@ -88,6 +88,8 @@ enum SettingsMessages {
         case .runOffAlreadyBuilt: "A run-off for these cars is already waiting to be raced."
         case .runOffPlanRefused:
             "Those lanes do not fit this run-off. Put every tied car in a lane of the track, once."
+        case .championDisabled: "The champion race is turned off in Event Settings."
+        case .championHasNoFinalists: "No car has finished a run yet, so there is nobody to race."
         }
     }
 

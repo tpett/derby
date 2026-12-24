@@ -241,7 +241,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func deleteHeats(_ heats: [HeatRecord], in tx: AuditTransaction)
+    nonisolated static func deleteHeats(_ heats: [HeatRecord], in tx: AuditTransaction)
         throws
     {
         let ids = Set(heats.compactMap(\.id))
@@ -256,12 +256,13 @@ extension RaceEngine {
 
     @discardableResult
     nonisolated static func insert(
-        _ planned: PlannedHeat, sequence: Int, scheduleID: Int64?, in tx: AuditTransaction
+        _ planned: PlannedHeat, sequence: Int, scheduleID: Int64?, reason: String? = nil,
+        in tx: AuditTransaction
     ) throws -> Int64 {
         var heat = HeatRecord(
             stage: planned.stage, groupKey: planned.groupKey, sequence: sequence,
             kind: planned.kind, counts: planned.counts, status: .queued, scheduleID: scheduleID)
-        let heatID = try tx.insert(&heat)
+        let heatID = try tx.insert(&heat, reason: reason)
         for (index, entry) in planned.lanes.enumerated() {
             guard let entry else { continue }
             try tx.insertLane(

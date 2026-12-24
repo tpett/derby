@@ -39,6 +39,7 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var judging: JudgingSnapshot
     public var schedule: ScheduleSnapshot
     public var runOffs: RunOffSnapshot
+    public var champion: ChampionSnapshot
     /// Now Racing lists lanes from the highest to the lowest.
     public var reverseLaneOrder = false
 
@@ -47,6 +48,11 @@ public struct EngineSnapshot: Sendable, Equatable {
         let schedule = try store.loadScheduleState()
         let levels = state.levels.map(Level.init(record:))
         let roster = state.entries.map(Entry.init(record:))
+        let runs = try store.loadRunRecords()
+        let rounds = try store.loadRunOffRounds()
+        let champion = ChampionFacts(
+            levels: levels, entries: roster, runs: runs, heats: schedule.heats,
+            lanes: schedule.lanes, rounds: rounds.map(\.round), settings: state.settings.settings)
         return EngineSnapshot(
             event: EventSnapshot(
                 title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
@@ -77,10 +83,10 @@ public struct EngineSnapshot: Sendable, Equatable {
             schedule: ScheduleSnapshot(
                 state: schedule, laneCount: state.settings.settings.laneCount),
             runOffs: RunOffSnapshot.make(
-                levels: levels, entries: roster,
-                runs: try store.loadRunRecords().map(Run.init(record:)),
-                heats: schedule.heats.map(Heat.init(record:)),
-                stored: try store.loadRunOffRounds(), settings: state.settings.settings),
+                levels: levels, entries: roster, runs: runs.map(Run.init(record:)),
+                heats: schedule.heats.map(Heat.init(record:)), stored: rounds,
+                champion: champion.entrants, settings: state.settings.settings),
+            champion: champion.snapshot(),
             reverseLaneOrder: (try? TimerSettings.decode(state.settings.timerSettings))?.reverseLaneOrder
                 ?? false)
     }

@@ -135,6 +135,8 @@ Enabled in Event Settings. Building it asks for confirmation when a level is uns
 - Uses the same rotation, scoring and tie rules, as one group with fresh times.
 - Has its own standings and a top-three podium titled "Champion race".
 - Five finalists on four lanes is five heats.
+- Building again asks for confirmation. It deletes unraced champion heats and voids raced ones, keeping their runs; voided heats leave the champion standings. It is never blocked, except while a champion heat is staged, armed or running.
+- A finalist later corrected to Open leaves the champion standings and run-offs. If a correction changes who should be a finalist, the app warns and changes nothing.
 
 ## Design awards
 

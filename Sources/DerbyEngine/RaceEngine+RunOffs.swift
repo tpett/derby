@@ -53,7 +53,11 @@ extension RaceEngine {
 
             let entries = try tx.entryRecords().map(Entry.init(record:))
             let first = entries.first { $0.id == live.entries[0] }!
-            let groupKey = Corrections.groupKey(for: first, grouping: settings.grouping) ?? "official"
+            let isChampion = live.group == .champion
+            let groupKey =
+                isChampion
+                ? Champion.groupKey
+                : Corrections.groupKey(for: first, grouping: settings.grouping) ?? "official"
             var sequence = try Self.makeRoomForNextHeat(in: tx, count: plan.heats.count)
 
             var round = RunOffRoundRecord(method: plan.method, seed: drawSeed, createdAt: tx.at)
@@ -67,7 +71,8 @@ extension RaceEngine {
                 for slot in heat.slots { lanesRow[slot.lane - 1] = slot.entry }
                 let id = try Self.insert(
                     PlannedHeat(
-                        groupKey: groupKey, stage: .runoff, kind: .oneOff, sequence: sequence,
+                        groupKey: groupKey, stage: isChampion ? .championRunoff : .runoff,
+                        kind: .oneOff, sequence: sequence,
                         counts: false, lanes: lanesRow),
                     sequence: sequence, scheduleID: nil, in: tx)
                 try tx.insertRunOffHeat(RunOffRoundHeatRecord(roundID: roundID, heatID: id))
@@ -89,12 +94,15 @@ extension RaceEngine {
     }
 
     private nonisolated static func currentTies(in tx: AuditTransaction) throws -> [RunOffTie] {
-        let heats = try tx.heatRecords().map(Heat.init(record:))
+        let heatRecords = try tx.heatRecords()
+        let heats = heatRecords.map(Heat.init(record:))
+        let champion = ChampionFacts.entrants(heats: heatRecords, lanes: try tx.heatLaneRecords())
         return RunOffReport.make(
             levels: try tx.levelRecords().map(Level.init(record:)),
             entries: try tx.entryRecords().map(Entry.init(record:)),
             runs: try tx.runRecords().map(Run.init(record:)), heats: heats,
-            rounds: try tx.runOffRounds().map(\.round), settings: try tx.settingsRecord().settings
+            rounds: try tx.runOffRounds().map(\.round), champion: champion,
+            settings: try tx.settingsRecord().settings
         ).ties
     }
 }

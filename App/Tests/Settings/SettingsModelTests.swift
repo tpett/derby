@@ -256,7 +256,7 @@ final class SettingsModelTests: XCTestCase {
             XCTAssertNil(m.pending)
             XCTAssertEqual(
                 m.errors[.setting(.dropSlowest)],
-                "Settings changed while you were deciding. Make the change again.")
+                "This change was based on out-of-date information. Review it and try again.")
         }
     }
 

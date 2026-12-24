@@ -3,6 +3,8 @@ public enum RankingGroup: Hashable, Sendable {
     case open
     /// An audience view across Official levels. No award comes from it.
     case allLevels
+    /// The finalists of the champion race; ranked by `Ranking.championStandings`.
+    case champion
 }
 
 public struct RankedCar: Sendable, Hashable {
@@ -50,12 +52,39 @@ public enum Ranking {
         group: RankingGroup, entries: [Entry], runs: [Run], heats: [Heat],
         runOffs: [RunOffRound] = [], settings: Settings
     ) -> Standings {
-        let rounds = RunOff.chronological(runOffs, runs: runs)
-        let scored = entries.filter { isMember($0, of: group) }
+        rank(
+            group: group, members: entries.filter { isMember($0, of: group) }, stage: .main,
+            awardPlaces: settings.awardsPerLevel, runs: runs, heats: heats, runOffs: runOffs,
+            settings: settings)
+    }
+
+    /// Ranks `finalists` by their champion-stage runs alone; main-stage runs never count.
+    public static func championStandings(
+        finalists: Set<EntryID>, entries: [Entry], runs: [Run], heats: [Heat],
+        runOffs: [RunOffRound] = [], settings: Settings
+    ) -> Standings {
+        rank(
+            group: .champion,
+            members: entries.filter {
+                finalists.contains($0.id) && $0.class == .official && !$0.isWithdrawn
+                    && !$0.isRemoved
+            }, stage: .champion, awardPlaces: Champion.podiumPlaces, runs: runs, heats: heats,
+            runOffs: runOffs, settings: settings)
+    }
+
+    private static func rank(
+        group: RankingGroup, members: [Entry], stage: HeatStage, awardPlaces: Int, runs: [Run],
+        heats: [Heat], runOffs: [RunOffRound], settings: Settings
+    ) -> Standings {
+        let runOffStage: HeatStage = stage == .champion ? .championRunoff : .runoff
+        let rounds = RunOff.chronological(
+            runOffs.filter { RunOff.stage(of: $0, heats: heats) == runOffStage }, runs: runs)
+        let scored =
+            members
             .compactMap { entry -> Candidate? in
                 let score = Scoring.score(
-                    entry: entry.id, runs: runs, heats: heats, laneCount: settings.laneCount,
-                    dropSlowest: settings.dropSlowest)
+                    entry: entry.id, runs: runs, heats: heats, stage: stage,
+                    laneCount: settings.laneCount, dropSlowest: settings.dropSlowest)
                 let candidate = Candidate(entry: entry.id, score: score)
                 if group == .open, candidate.isProvisional { return nil }
                 return candidate
@@ -91,7 +120,7 @@ public enum Ranking {
                             entry: id, place: next, score: candidate.score,
                             isProvisional: candidate.isProvisional, settledByRunOff: bySplit))
                 }
-                if ids.count > 1, settled, group != .allLevels, next <= settings.awardsPerLevel {
+                if ids.count > 1, settled, group != .allLevels, next <= awardPlaces {
                     awardTies.append(Tie(place: next, entries: ids))
                 }
                 next += ids.count
@@ -108,6 +137,7 @@ public enum Ranking {
         case .level(let id): return entry.class == .official && entry.levelID == id
         case .open: return entry.class == .open
         case .allLevels: return entry.class == .official && entry.levelID != nil
+        case .champion: return false
         }
     }
 
@@ -160,11 +190,18 @@ private struct Candidate {
 }
 
 enum RunOff {
+    /// A round is a champion run-off when its heats are; a round with no stored heat is a level one.
+    static func stage(of round: RunOffRound, heats: [Heat]) -> HeatStage {
+        let champion = heats.contains { $0.stage == .championRunoff && round.heatIDs.contains($0.id) }
+        return champion ? .championRunoff : .runoff
+    }
+
     /// Groups of equal finish, best first. `nil` until every tied car has an accepted result.
     static func order(_ round: RunOffRound, runs: [Run], heats: [Heat]) -> [[EntryID]]? {
         let eligible = Set(
             heats.filter {
-                round.heatIDs.contains($0.id) && $0.stage == .runoff && $0.status != .voided
+                round.heatIDs.contains($0.id) && $0.stage == stage(of: round, heats: heats)
+                    && $0.status != .voided
             }.map(\.id))
         var latest: [EntryID: Run] = [:]
         for run in runs where run.acceptedAt != nil && eligible.contains(run.heatID) {

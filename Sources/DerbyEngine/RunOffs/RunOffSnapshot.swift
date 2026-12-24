@@ -19,11 +19,11 @@ public struct RunOffSnapshot: Sendable, Equatable {
 
     static func make(
         levels: [Level], entries: [Entry], runs: [Run], heats: [Heat],
-        stored: [StoredRunOffRound], settings: Settings
+        stored: [StoredRunOffRound], champion: Set<EntryID>, settings: Settings
     ) -> RunOffSnapshot {
         let report = RunOffReport.make(
             levels: levels, entries: entries, runs: runs, heats: heats,
-            rounds: stored.map(\.round), settings: settings)
+            rounds: stored.map(\.round), champion: champion, settings: settings)
         return RunOffSnapshot(
             ties: report.ties,
             rounds: zip(stored, report.rounds).map { round, report in
