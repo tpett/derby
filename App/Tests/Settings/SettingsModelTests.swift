@@ -637,7 +637,9 @@ final class SettingsMessagesTests: XCTestCase {
             .logoTooLarge(bytes: 11_000_000), .logoDimensionsTooLarge(width: 5000, height: 10),
             .invalidSetting(.weightLimit), .settingLockedAfterRacing(.laneCount),
             .openClassHasCars(count: 1), .levelHasCars(LevelID(1), count: 3), .levelNotFound(LevelID(1)),
-            .staleProposal,
+            .staleProposal, .timerNotAttached, .timerSessionEnded, .timerCommandFailed("x"),
+            .invalidTimerSettings, .heatNotFound(1), .heatNotArmable(.armed), .testRunBlocked(heat: 1),
+            .noRunningHeat, .forceEndUnavailable,
         ]
         for error in errors {
             XCTAssertFalse(SettingsMessages.message(for: error, levelName: "Hawks").isEmpty, "\(error)")

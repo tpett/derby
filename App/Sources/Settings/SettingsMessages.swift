@@ -47,6 +47,15 @@ enum SettingsMessages {
         case .openClassDisabled: "The Open class is turned off."
         case .invalidWeight: "Enter a weight such as 5.00."
         case .overrideReasonRequired: "Enter a reason for the override."
+        case .timerNotAttached: "No timer is connected."
+        case .timerSessionEnded: "The timer was disconnected."
+        case .timerCommandFailed: "The timer did not respond."
+        case .invalidTimerSettings: "The timer settings are not valid."
+        case .heatNotFound: "That heat no longer exists."
+        case .heatNotArmable: "Only a staged heat can be armed."
+        case .testRunBlocked: "Finish or abort the current heat before a test run."
+        case .noRunningHeat: "No heat is running."
+        case .forceEndUnavailable: "This timer cannot be force ended."
         }
     }
 
