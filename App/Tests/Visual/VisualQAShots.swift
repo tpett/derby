@@ -69,6 +69,9 @@ extension VisualQAScenario {
             Shot(
                 "sheet-audit-log", width: 760, height: 600,
                 AuditView(provider: InMemoryAuditProvider(entries: audit))),
+            Shot(
+                "print-check-in-sheet", width: 612, height: 792,
+                CheckInSheetPageView(page: CheckInSheetPaginator.pages(engine: midEngine)[0])),
             Shot("sheet-timer-lab", width: 1240, height: 900, TimerLabView(model: labModel(custom: false))),
             Shot("sheet-timer-lab-custom", width: 1240, height: 3300, TimerLabView(model: labModel(custom: true))),
             Shot(

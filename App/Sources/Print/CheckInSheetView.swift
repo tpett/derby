@@ -5,11 +5,11 @@ enum CheckInSheetLayout {
     static let margin: CGFloat = 48
     static let rowHeight: CGFloat = 30
     static let numberWidth: CGFloat = 36
-    static let racerWidth: CGFloat = 124
-    static let carWidth: CGFloat = 104
-    static let levelWidth: CGFloat = 64
+    static let racerWidth: CGFloat = 112
+    static let carWidth: CGFloat = 100
+    static let levelWidth: CGFloat = 84
     static let hereWidth: CGFloat = 36
-    static let weightWidth: CGFloat = 112
+    static let weightWidth: CGFloat = 104
     static let columnSpacing: CGFloat = 6
 }
 
