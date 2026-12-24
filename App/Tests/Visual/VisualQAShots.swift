@@ -32,6 +32,29 @@ extension VisualQAScenario {
         managementShots() + sheetShots() + cameraShots() + publicShots()
     }
 
+    enum ShotError: Error, CustomStringConvertible {
+        case unknown([String])
+        case notPrepared(shot: String, needs: VisualQANeeds)
+
+        var description: String {
+            switch self {
+            case .unknown(let names): "no shot named \(names)"
+            case .notPrepared(let shot, let needs): "shot \(shot) needs a scenario made with \(needs)"
+            }
+        }
+    }
+
+    func shots(named names: [String]) throws -> [Shot] {
+        let all = shots()
+        let missing = names.filter { name in !all.contains { $0.name == name } }
+        if !missing.isEmpty { throw ShotError.unknown(missing) }
+        let chosen = all.filter { names.contains($0.name) }
+        if let short = chosen.first(where: { !needs.isSuperset(of: $0.needs) }) {
+            throw ShotError.notPrepared(shot: short.name, needs: short.needs)
+        }
+        return chosen
+    }
+
     private func managementShots() -> [Shot] {
         var shots: [Shot] = []
         let screens: [(String, SidebarScreen, Int)] = [
@@ -40,24 +63,26 @@ extension VisualQAScenario {
             ("admin-timer", .timerDisplay, 1100), ("admin-event-settings", .settings, 2300),
         ]
         for (name, screen, tall) in screens {
-            shots.append(Shot(name, width: 1440, height: 900, management(screen, midRace)))
-            shots.append(Shot("\(name)-tall", width: 1440, height: CGFloat(tall), management(screen, midRace)))
+            shots.append(Shot(name, needs: .midRace, width: 1440, height: 900, self.management(screen, self.midRace)))
+            shots.append(
+                Shot("\(name)-tall", needs: .midRace, width: 1440, height: CGFloat(tall), self.management(screen, self.midRace)))
         }
         shots.append(
             Shot(
-                "admin-sidebar", width: 248, height: 900,
-                EventSidebar(navigation: AppNavigation(), branding: midRace.branding)))
-        shots.append(Shot("admin-race-control-finished", width: 1440, height: 2200, management(.raceControl, finished)))
-        shots.append(Shot("admin-schedule-finished", width: 1440, height: 2300, management(.schedule, finished)))
+                "admin-sidebar", needs: .midRace, width: 248, height: 900,
+                EventSidebar(navigation: AppNavigation(), branding: self.midRace.branding)))
+        shots.append(Shot("admin-race-control-finished", needs: .finished, width: 1440, height: 2200, self.management(.raceControl, self.finished)))
+        shots.append(Shot("admin-schedule-finished", needs: .finished, width: 1440, height: 2300, self.management(.schedule, self.finished)))
         return shots
     }
 
     private func sheetShots() -> [Shot] {
         [
             Shot(
-                "admin-welcome", width: 1440, height: 900, ManagementView(navigation: AppNavigation(), session: empty)),
+                "admin-welcome", needs: .welcome, width: 1440, height: 900,
+                ManagementView(navigation: AppNavigation(), session: self.empty)),
             Shot("window-help", width: 720, height: 900, HelpView()),
-            Shot("sheet-create-event", width: 520, height: 700, CreateEventView(session: empty)),
+            Shot("sheet-create-event", needs: .welcome, width: 520, height: 700, CreateEventView(session: self.empty)),
             Shot(
                 "card-interrupted-heat", width: 900, height: 190,
                 InterruptedHeatCard(
@@ -66,18 +91,18 @@ extension VisualQAScenario {
                         heatName: "Heat 7"),
                     dismiss: {}
                 ).padding(20)),
-            Shot("sheet-restore-backup", width: 688, height: 640, RestoreBackupView(session: empty)),
+            Shot("sheet-restore-backup", needs: .welcome, width: 688, height: 640, RestoreBackupView(session: self.empty)),
             Shot(
                 "sheet-audit-log", width: 760, height: 600,
-                AuditView(provider: InMemoryAuditProvider(entries: audit))),
+                AuditView(provider: InMemoryAuditProvider(entries: self.audit))),
             Shot(
-                "print-check-in-sheet", width: 612, height: 792,
-                CheckInSheetPageView(page: CheckInSheetPaginator.pages(engine: midEngine)[0])),
-            Shot("sheet-timer-lab", width: 1240, height: 900, TimerLabView(model: labModel(custom: false))),
-            Shot("sheet-timer-lab-custom", width: 1240, height: 3300, TimerLabView(model: labModel(custom: true))),
+                "print-check-in-sheet", needs: .midRace, width: 612, height: 792,
+                CheckInSheetPageView(page: CheckInSheetPaginator.pages(engine: self.midEngine)[0])),
+            Shot("sheet-timer-lab", needs: .midRace, width: 1240, height: 900, TimerLabView(model: self.labModel(custom: false))),
+            Shot("sheet-timer-lab-custom", needs: .midRace, width: 1240, height: 3300, TimerLabView(model: self.labModel(custom: true))),
             Shot(
-                "sheet-timer-lab-invalid-number", width: 1240, height: 3300,
-                TimerLabView(model: labModel(custom: true, laneCount: "12x"))),
+                "sheet-timer-lab-invalid-number", needs: .midRace, width: 1240, height: 3300,
+                TimerLabView(model: self.labModel(custom: true, laneCount: "12x"))),
         ]
     }
 
@@ -115,26 +140,26 @@ extension VisualQAScenario {
     }
 
     private func publicShots() -> [Shot] {
-        let mid = PublicSceneData(engine: midEngine)
-        let end = PublicSceneData(engine: finishedEngine)
+        func mid() -> PublicSceneData { PublicSceneData(engine: self.midEngine) }
+        func end() -> PublicSceneData { PublicSceneData(engine: self.finishedEngine) }
         return [
-            Shot("public-welcome", width: 1920, height: 1080, mid.welcome(showPhotos: true)),
-            Shot("public-welcome-no-photos", width: 1920, height: 1080, mid.welcome(showPhotos: false)),
-            Shot("public-now-racing", width: 1920, height: 1080, mid.nowRacing(showPhotos: true)),
-            Shot("public-now-racing-no-photos", width: 1920, height: 1080, mid.nowRacing(showPhotos: false)),
-            Shot("public-up-next", width: 1920, height: 1080, mid.upNext(showPhotos: true)),
-            Shot("public-up-next-no-photos", width: 1920, height: 1080, mid.upNext(showPhotos: false)),
-            Shot("public-heat-result", width: 1920, height: 1080, mid.heatResult(sequence: 6)),
-            Shot("public-standings", width: 1920, height: 1080, mid.standings()),
-            Shot("public-standings-final", width: 1920, height: 1080, end.standings()),
-            Shot("public-podium", width: 1920, height: 1080, end.podium(level: 0)),
-            Shot("public-podium-champion", width: 1920, height: 1080, end.championPodium()),
-            Shot("public-design-awards", width: 1920, height: 1080, mid.designAwards()),
+            Shot("public-welcome", needs: .midRace, width: 1920, height: 1080, mid().welcome(showPhotos: true)),
+            Shot("public-welcome-no-photos", needs: .midRace, width: 1920, height: 1080, mid().welcome(showPhotos: false)),
+            Shot("public-now-racing", needs: .midRace, width: 1920, height: 1080, mid().nowRacing(showPhotos: true)),
+            Shot("public-now-racing-no-photos", needs: .midRace, width: 1920, height: 1080, mid().nowRacing(showPhotos: false)),
+            Shot("public-up-next", needs: .midRace, width: 1920, height: 1080, mid().upNext(showPhotos: true)),
+            Shot("public-up-next-no-photos", needs: .midRace, width: 1920, height: 1080, mid().upNext(showPhotos: false)),
+            Shot("public-heat-result", needs: .midRace, width: 1920, height: 1080, mid().heatResult(sequence: 6)),
+            Shot("public-standings", needs: .midRace, width: 1920, height: 1080, mid().standings()),
+            Shot("public-standings-final", needs: .finished, width: 1920, height: 1080, end().standings()),
+            Shot("public-podium", needs: .finished, width: 1920, height: 1080, end().podium(level: 0)),
+            Shot("public-podium-champion", needs: .finished, width: 1920, height: 1080, end().championPodium()),
+            Shot("public-design-awards", needs: .midRace, width: 1920, height: 1080, mid().designAwards()),
             Shot(
                 "public-test-pattern", width: 1920, height: 1080,
                 TestPatternView(laneCount: 4, screen: Self.airPlayScreen)),
-            Shot("public-window-letterbox", width: 1280, height: 1024, publicWindow(testPattern: false)),
-            Shot("public-window-test-pattern-wide", width: 2560, height: 1080, publicWindow(testPattern: true)),
+            Shot("public-window-letterbox", needs: .midRace, width: 1280, height: 1024, self.publicWindow(testPattern: false)),
+            Shot("public-window-test-pattern-wide", needs: .midRace, width: 2560, height: 1080, self.publicWindow(testPattern: true)),
         ]
     }
 }

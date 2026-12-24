@@ -62,68 +62,160 @@ struct TimePlan {
     }
 }
 
+struct VisualQANeeds: OptionSet {
+    let rawValue: Int
+
+    static let midRace = VisualQANeeds(rawValue: 1)
+    static let finished = VisualQANeeds(rawValue: 2)
+    static let welcome = VisualQANeeds(rawValue: 4)
+}
+
+/// The two rehearsal events, raced once per test process and then closed. Scenarios copy a closed
+/// event folder into their own root and open that copy, so no test shares a live engine or a live database.
+@MainActor
+final class PreparedVisualEvents {
+    let root: URL
+    let midFolder: URL
+    let finishedFolder: URL
+    let audit: [AuditEntryRecord]
+
+    private static var pending: Task<PreparedVisualEvents, Error>?
+    private nonisolated static let rootPath = FileManager.default.temporaryDirectory
+        .appendingPathComponent("derby-visual-qa-prepared-\(ProcessInfo.processInfo.processIdentifier)").path
+
+    private init(root: URL, mid: URL, finished: URL, audit: [AuditEntryRecord]) {
+        self.root = root
+        midFolder = mid
+        finishedFolder = finished
+        self.audit = audit
+    }
+
+    static func shared() async throws -> PreparedVisualEvents {
+        if pending == nil {
+            atexit { try? FileManager.default.removeItem(atPath: PreparedVisualEvents.rootPath) }
+            pending = Task { try await build() }
+        }
+        return try await pending!.value
+    }
+
+    private static func build() async throws -> PreparedVisualEvents {
+        let root = URL(fileURLWithPath: rootPath, isDirectory: true)
+        try? FileManager.default.removeItem(at: root)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let mid = root.appendingPathComponent("Rehearsal Derby.derby", isDirectory: true)
+        let finished = root.appendingPathComponent("Finished Derby.derby", isDirectory: true)
+        let audit = try await VisualQAScenario.prepare(mid) { engine in
+            try VisualQAScenario.fill(engine)
+            try VisualQAScenario.addBallots(engine)
+            try await VisualQAScenario.accept(engine, through: 6)
+        }
+        try await VisualQAScenario.prepare(finished) { engine in
+            try VisualQAScenario.fill(engine)
+            try await VisualQAScenario.accept(engine, through: Int.max)
+            try await VisualQAScenario.raceChampions(engine)
+        }
+        return PreparedVisualEvents(root: root, mid: mid, finished: finished, audit: audit)
+    }
+}
+
 @MainActor
 final class VisualQAScenario {
     let root: URL
-    let midRace: EventSession
-    let finished: EventSession
-    let empty: EventSession
+    let needs: VisualQANeeds
     let audit: [AuditEntryRecord]
-    let stub: StubTimer
+    private let midRaceSession: EventSession?
+    private let finishedSession: EventSession?
+    private let welcomeSession: EventSession?
+    private let timer: StubTimer?
 
     private init(
-        root: URL, midRace: EventSession, finished: EventSession, empty: EventSession,
-        audit: [AuditEntryRecord], stub: StubTimer
+        root: URL, needs: VisualQANeeds, audit: [AuditEntryRecord], mid: EventSession?, finished: EventSession?,
+        welcome: EventSession?, timer: StubTimer?
     ) {
         self.root = root
-        self.midRace = midRace
-        self.finished = finished
-        self.empty = empty
+        self.needs = needs
         self.audit = audit
-        self.stub = stub
+        midRaceSession = mid
+        finishedSession = finished
+        welcomeSession = welcome
+        self.timer = timer
     }
 
+    var midRace: EventSession { requiring(midRaceSession, .midRace) }
+    var finished: EventSession { requiring(finishedSession, .finished) }
+    var empty: EventSession { requiring(welcomeSession, .welcome) }
+    var stub: StubTimer { requiring(timer, .midRace) }
     var midEngine: RaceEngine { midRace.engine! }
     var finishedEngine: RaceEngine { finished.engine! }
 
+    private func requiring<T>(_ value: T?, _ need: VisualQANeeds) -> T {
+        guard let value else { preconditionFailure("this scenario was made without \(need)") }
+        return value
+    }
+
     func close() async {
-        midRace.close()
-        finished.close()
-        await midRace.waitForRetirement()
-        await finished.waitForRetirement()
+        midRaceSession?.close()
+        finishedSession?.close()
+        await midRaceSession?.waitForRetirement()
+        await finishedSession?.waitForRetirement()
         try? FileManager.default.removeItem(at: root)
     }
 
-    static func make() async throws -> VisualQAScenario {
+    static func with<R>(
+        needs: VisualQANeeds = [.midRace, .finished, .welcome], _ body: (VisualQAScenario) async throws -> R
+    ) async throws -> R {
+        let scenario = try await make(needs: needs)
+        do {
+            let result = try await body(scenario)
+            await scenario.close()
+            return result
+        } catch {
+            await scenario.close()
+            throw error
+        }
+    }
+
+    private static func make(needs: VisualQANeeds) async throws -> VisualQAScenario {
+        let prepared = try await PreparedVisualEvents.shared()
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("derby-visual-qa-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-
-        let midFolder = root.appendingPathComponent("Rehearsal Derby.derby", isDirectory: true)
-        let finishedFolder = root.appendingPathComponent("Finished Derby.derby", isDirectory: true)
-
-        let audit = try await prepare(midFolder) { engine in
-            try fill(engine)
-            try addBallots(engine)
-            try await accept(engine, through: 6)
+        var mid: EventSession?
+        var done: EventSession?
+        do {
+            var stub: StubTimer?
+            if needs.contains(.midRace) {
+                let folder = root.appendingPathComponent(prepared.midFolder.lastPathComponent, isDirectory: true)
+                try FileManager.default.copyItem(at: prepared.midFolder, to: folder)
+                let session = session(root: root, clock: reopenClock())
+                mid = session
+                try session.open(folder)
+                stub = try await stageWithTimerResult(session.engine!, heatSequence: 7)
+            }
+            if needs.contains(.finished) {
+                let folder = root.appendingPathComponent(prepared.finishedFolder.lastPathComponent, isDirectory: true)
+                try FileManager.default.copyItem(at: prepared.finishedFolder, to: folder)
+                let session = session(root: root, clock: reopenClock())
+                done = session
+                try session.open(folder)
+            }
+            let welcome = needs.contains(.welcome)
+                ? session(
+                    root: root,
+                    recents: ["Spring Derby 2027", "Fall Practice"].map { "/Users/example/Derby/\($0).derby" },
+                    clock: reopenClock())
+                : nil
+            return VisualQAScenario(
+                root: root, needs: needs, audit: prepared.audit, mid: mid, finished: done, welcome: welcome,
+                timer: stub)
+        } catch {
+            mid?.close()
+            done?.close()
+            await mid?.waitForRetirement()
+            await done?.waitForRetirement()
+            try? FileManager.default.removeItem(at: root)
+            throw error
         }
-        try await prepare(finishedFolder) { engine in
-            try fill(engine)
-            try await accept(engine, through: Int.max)
-            try await raceChampions(engine)
-        }
-
-        let mid = session(root: root, clock: reopenClock())
-        try mid.open(midFolder)
-        let stub = try await stageWithTimerResult(mid.engine!, heatSequence: 7)
-        let done = session(root: root, clock: reopenClock())
-        try done.open(finishedFolder)
-        let welcome = session(
-            root: root,
-            recents: ["Spring Derby 2027", "Fall Practice"].map { "/Users/example/Derby/\($0).derby" },
-            clock: reopenClock())
-        return VisualQAScenario(
-            root: root, midRace: mid, finished: done, empty: welcome, audit: audit, stub: stub)
     }
 
     private static func reopenClock() -> @Sendable () -> Timestamp {
@@ -142,7 +234,7 @@ final class VisualQAScenario {
     }
 
     @discardableResult
-    private static func prepare(
+    fileprivate static func prepare(
         _ folder: URL, _ body: (RaceEngine) async throws -> Void
     ) async throws -> [AuditEntryRecord] {
         let store = try EventStore.create(at: folder)
@@ -155,14 +247,14 @@ final class VisualQAScenario {
         return rows
     }
 
-    private static func fill(_ engine: RaceEngine) throws {
+    fileprivate static func fill(_ engine: RaceEngine) throws {
         try RehearsalEvent.fill(engine, seed: 2027)
         try engine.setWelcomeTimes(
             WelcomeTimes(checkin: "8:30 AM", racing: "10:00 AM", awards: "After lunch"))
         _ = try engine.buildSchedule(seed: 1)
     }
 
-    private static func accept(_ engine: RaceEngine, through sequence: Int) async throws {
+    fileprivate static func accept(_ engine: RaceEngine, through sequence: Int) async throws {
         let plan = TimePlan(racing: engine.snapshot.roster)
         let queued = engine.snapshot.schedule.heats
             .filter { $0.stage == .main && $0.status == .queued && $0.sequence <= sequence }
@@ -178,7 +270,7 @@ final class VisualQAScenario {
         try engine.accept(heat: heat.id, typed: typed)
     }
 
-    private static func raceChampions(_ engine: RaceEngine) async throws {
+    fileprivate static func raceChampions(_ engine: RaceEngine) async throws {
         let plan = TimePlan(racing: engine.snapshot.roster)
         switch try engine.buildChampionRace(seed: 3) {
         case .built: break
@@ -190,7 +282,7 @@ final class VisualQAScenario {
         for heat in heats.dropLast() { try await acceptHeat(engine, heat, plan: plan) }
     }
 
-    private static func addBallots(_ engine: RaceEngine) throws {
+    fileprivate static func addBallots(_ engine: RaceEngine) throws {
         let judges = try (1...3).map { try engine.addJudge("Judge \($0)") }
         let levels = engine.snapshot.levels.filter(\.enabled).sorted { $0.sortOrder < $1.sortOrder }
         for (index, level) in levels.enumerated() {
