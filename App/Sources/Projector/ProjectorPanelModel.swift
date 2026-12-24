@@ -80,6 +80,16 @@ final class ProjectorPanelModel {
         }
     }
 
+    var showPhotos: Bool { true }
+
+    func setShowPhotos(_ value: Bool) {}
+
+    func secondsText(_ field: SettingsField) -> String { "" }
+
+    func setSeconds(_ field: SettingsField, _ text: String) {}
+
+    func message(for field: SettingsField) -> String? { nil }
+
     var windowStatus: ProjectorStatus {
         guard let host else { return ProjectorStatus(text: "Public screen unavailable", tone: .neutral) }
         switch host.plan {

@@ -262,6 +262,8 @@ struct SettingsCommandTests {
         (SettingsField.standingsTopN, { @Sendable (s: inout Settings) in s.standingsTopN = 0 }),
         (SettingsField.resultSeconds, { @Sendable (s: inout Settings) in s.resultSeconds = 0 }),
         (SettingsField.standingsSeconds, { @Sendable (s: inout Settings) in s.standingsSeconds = 0 }),
+        (SettingsField.resultSeconds, { @Sendable (s: inout Settings) in s.resultSeconds = 601 }),
+        (SettingsField.standingsSeconds, { @Sendable (s: inout Settings) in s.standingsSeconds = 601 }),
         (SettingsField.weightLimit, { @Sendable (s: inout Settings) in s.weightLimit = Weight(hundredths: -1) }),
     ]) func rejectsOutOfRangeValuesAndChangesNothing(
         field: SettingsField, edit: @Sendable (inout Settings) -> Void
