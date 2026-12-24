@@ -5,7 +5,7 @@ import Testing
 @testable import DerbyEngine
 
 @MainActor
-struct LogoCancellationTests {
+struct BrandingCancellationTests {
     @Test func aCancelledSetLogoCommitsNothingAndLeavesNoFile() async throws {
         try await withEngine { h in
             let source = try h.writeFile("troop.png", try PNGFixture.png())
