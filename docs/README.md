@@ -25,6 +25,7 @@ The mockups are the reference for layout and look. They are not the reference fo
 
 - `screens/*.png` are the pictures. Public screens are 1920×1080. Management screens are 1440 wide and full height.
 - `screens/html/*.html` is the same markup, for exact sizes, spacing and colors. It is static: buttons do nothing. It loads Open Sans from Google Fonts; the app must bundle it.
+- Where a mockup size breaks a rule in the text (shrunk names under 56 px, labels under 24 px), the text wins.
 - Names, cars, times and weights are invented. The heat lineups were written by hand, so they will not match the scheduler's output.
 - `[Square brackets]` and dashed "Logo" boxes are placeholders.
 

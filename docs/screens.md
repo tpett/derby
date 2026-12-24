@@ -14,11 +14,11 @@ Read-only, 1920×1080, no controls, no scrolling.
 
 **Photos.** Cropped 4:3 everywhere except Up Next, where the owner laid the photo out to fill the top of the card (560×231). There, crop the 4:3 image to fill. If a car has no photo, or photos are off, remove the tile and let the text take the space. The audience never sees a placeholder.
 
-**Long text.** Shrink racer names to 70%, then truncate with an ellipsis. Truncate car names.
+**Long text.** Shrink racer names to 70%, but never below 56 px, then truncate with an ellipsis. Truncate car names. No label is smaller than 24 px; where a mockup draws one smaller (the "CAR" label on Now Racing is 20 px), use 24 px.
 
 **Scene changes.**
 
-- Staging a heat shows Now Racing.
+- Staging a heat shows Now Racing. Unstaging a heat returns to the previous scene.
 - Accepting shows Heat Result (20 s), then Standings (15 s), then Up Next. Both times are settings.
 - If the next heat is staged during that sequence, go to Now Racing at once.
 - If "Auto-show result" is off, accepting changes nothing.
@@ -62,7 +62,7 @@ Read-only, 1920×1080, no controls, no scrolling.
 ![Up Next](screens/public-up-next.png)
 [HTML](screens/html/public-up-next.html)
 
-- Left: the next heat as four cards. Right: car numbers for the five heats after it.
+- Left: the next heat as one card per lane (four on a 4-lane track; the count follows the lane count setting). Right: car numbers for the five heats after it.
 - Fewer than five left: show what remains.
 - **The owner arranged this layout by hand. Match it.**
 
@@ -74,6 +74,7 @@ Read-only, 1920×1080, no controls, no scrolling.
 - Rank, car, racer, level, average, best run. No photos, to fit ten rows.
 - Shows one level, the Open class, the champion race, or "All levels".
 - With mixed heats, the automatic view is "All levels". With separate levels, it is the level that just raced.
+- A "Top N only" setting limits the public view to the first N ranks (default: all). Management views always show everyone.
 - More than ten cars: page every 8 seconds. In the automatic sequence, stay for one full pass even if that is longer than the setting.
 - The level label is hidden when only one level is shown.
 - Incomplete cars show "Incomplete" for the average once their runs are done.
@@ -87,7 +88,7 @@ Read-only, 1920×1080, no controls, no scrolling.
 
 - The operator picks a level, the Open class or the champion race.
 - Heading: "Hawks · Champions". The champion race reads "Champion race · Champions".
-- Three steps by default. "Reveal" on Race Control shows third, second, then first.
+- One step per award place, 1 to 3 as set by awards per level (default 3). "Reveal" on Race Control shows them last place first.
 - Fewer than three ranked cars: show only those steps.
 - If an unresolved tie affects the podium, warn the operator before showing it.
 
@@ -96,7 +97,7 @@ Read-only, 1920×1080, no controls, no scrolling.
 ![Design Awards](screens/public-design-awards.png)
 [HTML](screens/html/public-design-awards.html)
 
-- One level and body type at a time, four awards.
+- One award group at a time, four awards. A group is a level and body type, or the merged group when merge levels or merge body types is on, with a combined label.
 - Only decided awards appear. Undecided ones are left out and the operator is warned first.
 - Space and the arrow keys on the laptop move between groups, skipping empty ones.
 
@@ -104,11 +105,11 @@ Read-only, 1920×1080, no controls, no scrolling.
 
 ## Management screens
 
-One window with a shared sidebar. Usable from 1024 px wide; panels stack as it narrows. Controls are at least 44 px tall. Use native SwiftUI controls styled to match, not web look-alikes.
+One window with a shared sidebar, laid out for 1440 px wide. Controls are at least 44 px tall. Use native SwiftUI controls styled to match, not web look-alikes. Narrower layouts are deferred.
 
 Buttons whose action cannot run now are disabled, with the reason in a tooltip.
 
-**Not drawn, but required:** the audit log list, a create/open event screen, the test pattern, and printed check-in sheets and ballots. Keep each plain and consistent with these screens.
+**Not drawn, but required:** the audit log list, a create/open event screen, the test pattern, and printed check-in sheets and ballots. Keep each plain and consistent with these screens. The create/open screen defaults the event folder to Application Support and warns when a synced location (iCloud Drive, Desktop or Documents) is chosen.
 
 ### Race Control
 
@@ -120,10 +121,15 @@ The operator spends the day here.
 **Current heat**
 
 - The banner says what is needed now: stage, arm, waiting, review the result, or a warning.
+- Heat states are Queued, Staged, Armed, Running, Done and Voided. The chip shows STAGED once placed, then ARMED and RUNNING.
 - Each lane has racer, car, live place, editable time and outcome. Editing a time recomputes places at once.
 - **Accept result** is enabled when every car has a time or an unfinished outcome. Return triggers it when no field has focus.
-- **Re-run heat** asks for confirmation only on a Done heat.
-- **Swap lanes** picks two lanes.
+- **Re-run heat** before acceptance aborts an Armed or Running heat back to Staged; its unaccepted results stay in audit history and do not count. After Done, it builds a new one-off heat (same stage and counts flag). Only one heat is Staged, Armed or Running at a time. Confirms only on a Done heat.
+- Typed times can be accepted from Staged, Armed or Running.
+- **Swap lanes** picks two lanes. After a run it flags the affected cars "needs make-up lane" and offers a counting one-off heat.
+- **Force end** ends a Running heat early through the adapter. Disabled if the driver does not support it.
+- **Unstage** returns a Staged heat to Queued. **Disarm** returns an Armed heat to Staged.
+- When the timer reports the gate and no result comes within the timeout (30 s by default), the banner offers keep waiting, enter by hand, or re-run. With a timer that never reports the gate, there is no automatic prompt; "Enter by hand" and "Re-run" are always available.
 - "Jumped rail" and "Disabled" bring up the prompts in [race-rules.md](race-rules.md#outcomes).
 
 **Projector screen**
@@ -133,14 +139,15 @@ The operator spends the day here.
 
 **Up next**
 
-- **Stage heat 8 & arm gate** does both steps. With no timer connected it reads "Stage heat 8". Disabled until the current heat is accepted.
+- **Stage heat 8** places the heat. **Arm gate** is a separate button once it is staged. Disabled until the current heat is accepted.
+- A setting, "Stage and arm in one step" (default off), combines them into **Stage heat 8 & arm gate**. With no timer connected only staging applies.
 
 **Completed heats**
 
-- Newest first. Edit times, Re-run, Void (or Restore). Also re-run a single car.
+- Newest first. Edit times, Re-run, Void (or Restore). Re-running a single car builds a one-off heat with that car in the same lane, keeping the original stage and counts flag. Restoring a Voided heat is always allowed; a later replacement run keeps counting for its lane.
 - Unresolved ties appear above this list with "Build run-off".
 
-**Keys:** Return accepts, ⌘R re-runs, ⌘N stages the next heat, ⌘1 to ⌘7 pick scenes.
+**Keys:** Return accepts, ⌘R re-runs, ⌘N stages the next heat, ⌘1 to ⌘7 pick scenes. The six sidebar screens use ⌥⌘1 to ⌥⌘6.
 
 ### Roster & Check-in
 
@@ -152,10 +159,10 @@ The operator spends the day here.
 - The form works in check-in order: number, name, photo, weight, inspection. Saving marks the car present.
 - Over the limit shows the "Over limit" chip at once. Saving is still allowed.
 - Failing inspection offers "Move to Open class".
-- "Take photo with iPhone" opens the live preview in a sheet. See [architecture.md](architecture.md#car-photos).
+- "Take photo" opens the live preview in a sheet, with a camera picker (built-in, USB or iPhone). See [architecture.md](architecture.md#car-photos).
 - Program level is optional when class is Open.
-- **Lock roster & build schedule** lists cars that are not Ready and will be left out, then asks to continue.
-- Add filters for level and class to the ones drawn. Rows sort by any column.
+- **Build schedule** lists cars that are not Ready and will be left out, then asks to continue.
+- Add filters for level and class to the ones drawn.
 - Also needed: "Print check-in sheet" and "Assign numbers", which fills in unused numbers from 1.
 
 ### Heat Schedule
@@ -164,22 +171,25 @@ The operator spends the day here.
 [HTML](screens/html/admin-schedule.html)
 
 - Heat grouping is the same setting as in Event Settings.
-- Total heats updates as settings change, before regenerating.
-- Regenerate confirms how many heats it will replace and how many it keeps.
-- One-off heat: enter a car number per lane; blank lanes are allowed. The racer's name appears once the number matches. "Count toward standings" is off by default.
-- With separate levels, the table has a heading per level and levels can be reordered. Drag a queued heat to move it.
+- Total heats updates as settings change, before the schedule is built.
+- **Build schedule** (and rebuild) is available until the first heat is accepted. After that, grouping and lane count are locked. Late arrivals and cars needing a lane get counting make-up heats; withdrawn cars leave empty lanes.
+- One-off heat: enter a car number per lane; blank lanes are allowed. The racer's name appears once the number matches. "Count toward standings" is off by default. A Queued heat can be deleted (Voided) if it was a mistake.
+- With separate levels, the table has a heading per level and levels can be reordered with move up and move down buttons.
 - "Edit lanes" on a queued heat warns if a car would miss a lane or repeat one.
-- **Build champion race** is disabled until every level is settled. The tooltip says what is outstanding.
+- **Build champion race** is never blocked. If any level is unsettled, it lists what is outstanding and asks to confirm.
+- Open class cars get their own schedule, built the same way.
 
 ### Design Judging
 
 ![Design Judging](screens/admin-judging.png)
 [HTML](screens/html/admin-judging.html)
 
-- Pick a level and body type, then enter each judge's ballot. Each level button shows a check when all its awards are decided.
-- Result shows the winner and votes, a tie with a Race Judge picker, or how many votes are missing.
+- Pick an award group, then enter each judge's ballot. Groups follow the merge levels and merge body types settings, with combined labels and eligible-car lists. Each level button shows a check when all its awards are decided.
+- Result shows the winner and votes, a tie with a Race Judge picker, or how many votes are missing. The Race Judge may rule on any undecided award, not only ties.
+- "Record winner directly" sets an award's winner without entering ballots.
+- Votes for a car whose level, body type or class has since changed are ignored and flagged.
 - Rules are in [race-rules.md](race-rules.md#design-awards).
-- "Print ballots" makes one sheet per judge per level and body type, listing eligible cars.
+- "Print ballots" makes one sheet per judge per award group, listing the group's eligible cars.
 - Removing a judge who has voted asks first and deletes those votes.
 
 ### Timer & Display
@@ -189,6 +199,7 @@ The operator spends the day here.
 
 - Switching timers is blocked while a heat is Armed or Running.
 - "Test connection" opens the port and reports what arrives within 5 seconds.
+- "Test run" arms the timer with no heat and shows raw lane times as they arrive, to check the lane mapping. Nothing is saved to a heat.
 - Lane mapping uses each sensor once. Choosing one already in use swaps the two.
 - "Reverse lane order on screen" changes only the order of rows on Now Racing.
 - The raw log shows the latest 500 lines. Everything is stored. "Clear" clears the view, not the stored log. Add "Save log".
@@ -200,8 +211,11 @@ The operator spends the day here.
 ![Event Settings](screens/admin-event-settings.png)
 [HTML](screens/html/admin-event-settings.html)
 
-- **Branding:** main title, troop line, logo and a live preview. Rules in [branding.md](branding.md). Add the optional light-background logo here.
-- **Race rules:** grouping, weight limit, awards per level, drop slowest, Open class, champion race.
+- **Branding:** main title, troop line, logo and a live preview. Rules in [branding.md](branding.md).
+- **Race rules:** grouping, weight limit, awards per level, drop slowest, Open class, champion race, design awards (merge body types, merge levels).
+- **Race Control:** timeout before the no-result prompt, "Stage and arm in one step".
+- **Projector:** public standings "Top N only".
+- **Backups:** destination folder (for example an external volume), with a warning if it is on the laptop's own disk.
 - Changing scoring after racing starts asks for confirmation, because standings will change.
 - Turning off the Open class is blocked while it has cars.
 - A level with cars cannot be turned off.

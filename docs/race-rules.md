@@ -7,7 +7,7 @@ How the app applies the 2026–2027 National Worthy Derby Standards. Items marke
 | Field | Values | Used for |
 |---|---|---|
 | Program level | Foxes, Hawks, Mountain Lions, Navigators, Adventurers | Speed ranking and awards. Required for Official cars, optional for Open. |
-| Class | Official, Open | Open holds siblings, adults and cars that failed inspection |
+| Class | Official, Open | Open holds siblings, adults and cars that failed inspection. Moving a car to Open after heats exist keeps its runs and ranks it in Open once it has a counting run in every lane. Make-up heats fill the rest. |
 | Body type | Wood Block, 3D-Printed/CNC | Design awards only. A block carved by CNC counts as 3D-Printed. Both types race together. |
 
 ## Check-in
@@ -22,7 +22,7 @@ The mockup status chips are: Not here, Needs weigh-in, Over limit, Ready. Also n
 
 ## Schedule
 
-Every car runs once in every lane per round. The default is one round.
+Every car runs once in every lane. There is one round.
 
 For a group of N cars on L lanes, let M = max(N, L). Shuffle the cars into positions 0 to N−1. Heat h (0 to M−1) puts position (h + offset[k]) mod M in lane k. Positions N and above are empty lanes. This gives M heats.
 
@@ -46,6 +46,8 @@ Trying every combination is fast enough. Expected results on 4 lanes:
 | 16 | 16 | 0, 2, 5, 12 | 1 | 0 |
 | 24 | 24 | 0, 2, 5, 9 | 1 | 0 |
 
+A back-to-back run is a car in heats h and h+1 of the same group. The count excludes wrap-around from the last heat to the first, and never crosses a group boundary.
+
 Save the shuffle seed with the schedule so it can be reproduced.
 
 ### Grouping
@@ -55,9 +57,15 @@ Save the shuffle seed with the schedule so it can be reproduced.
 | Each level races separately | One group per level, raced in the order the operator sets |
 | Mix levels, rank by level | All Official cars form one group. Rankings are still per level. |
 
-Open cars are always their own group and run after the Official groups (default).
+Open cars are always their own group and run after the Official groups (default). The Open class is built from the start: Open cars schedule, rank and show like any group.
 
-Changing the grouping or regenerating rebuilds only heats that have not run. Cars that already have some runs keep them: the new heats cover only the lanes each car still needs. The rotation formula does not apply to that leftover set, so fill it greedily: no car twice in one heat, each car in a lane it still needs, and as few heats as practical.
+Grouping and lane count are locked after the first accepted heat. Until then, Build schedule can be run again.
+
+After the lock:
+
+- A late arrival gets counting make-up heats, one-off heats with the car in each lane it needs.
+- A withdrawn or removed car leaves an empty lane in its later heats. Reinstating it fills the lane again, because the heat keeps the entry.
+- Scheduled heats are never rebuilt once any run is accepted.
 
 ## Outcomes
 
@@ -68,18 +76,18 @@ Changing the grouping or regenerating rebuilds only heats that have not run. Car
 | Jumped rail | No | Left its lane |
 | Disabled | No | Broke and could not be repaired in one minute |
 
-- **First jumped rail:** the app prompts to re-run the whole heat. The attempt is kept in history and marked superseded.
-- **Second jumped rail by the same car:** the app prompts to remove the car. The rest of the heat is re-run without it.
+- **First jumped rail:** the app prompts to re-run the whole heat with the same lineup: before acceptance, the same heat is retried; after acceptance, a new one-off heat with the same stage and counts flag is created. The jumped run stays in history and is replaced once the re-run is accepted.
+- **Second jumped rail by the same car:** the app prompts to remove the car. The other cars are re-run in a new one-off heat in the same lanes, with the same stage and counts flag as the original.
 - **Disabled:** the app prompts to remove the car.
 
-These are prompts. The Race Judge can choose otherwise. Jumped rails are counted per car across all attempts, including superseded ones.
+These are prompts. The Race Judge can choose otherwise. Jumped rails are counted per car across all runs, including replaced ones.
 
 ## Scoring
 
-A car's counting runs are its accepted, current runs in heats that count and are not voided.
+A car's counting runs are the latest accepted run for each lane in heats that count and are not voided, with `stage = main`. See [counting run](data-model.md#counting-run).
 
 1. Wait until the car has a counting run in every lane.
-2. Drop one run per round: an unfinished run if there is one, otherwise the slowest.
+2. Drop one run: an unfinished run if there is one, otherwise the slowest.
 3. If any unfinished run remains, the car is **incomplete**.
 4. Otherwise average the remaining times.
 
@@ -111,27 +119,34 @@ Store times as integer microseconds. Compute the average exactly, round half up 
 A tie needs a run-off only if it affects an award place. The app lists those ties and offers to build the heat.
 
 - One race. Finish order settles the places.
-- Run-off times never enter the average or "fastest single run".
+- Lanes are assigned by a random draw, which is logged, or by the Race Judge's choice.
+- A DNF, jumped rail or disabled car loses to any finisher. Two such cars stay tied.
+- Run-off times never enter the average or "fastest single run". Main standings read only `stage = main` runs.
 - If the run-off itself ties, race it again.
 - If more cars tie than there are lanes, run them in several heats and order them by run-off time.
+- A run-off applies only while the same cars are still tied. If a correction changes the tie, the run-off is stale and ignored.
 
 ## Champion race
 
-Enabled in Event Settings. It can be built once every level with cars has finished and has no unresolved tie that affects who qualifies.
+Enabled in Event Settings. Building it asks for confirmation when a level is unsettled (unfinished, voided or tied) and lets the Race Judge override. The app never blocks it.
 
 - Takes the top 1, 2 or 3 of each level (default 1). A level with fewer ranked cars sends what it has.
+- Before building, the app shows the actual finalist count and warns when fewer levels have cars, giving a small final (for example two cars).
 - Uses the same rotation, scoring and tie rules, as one group with fresh times.
 - Has its own standings and a top-three podium titled "Champion race".
 - Five finalists on four lanes is five heats.
 
 ## Design awards
 
-For each level and each body type: Most Creative, Most Patriotic, Most Realistic, Most Trail Life-Like. With all five levels that is up to 40 awards.
+For each effective group, one per level and body type unless merged in Settings: Most Creative, Most Patriotic, Most Realistic, Most Trail Life-Like. With all five levels that is up to 40 awards at full size, fewer when merged.
 
 - At least three judges. The app warns below three and does not block.
-- Each judge casts one vote per award, for a car in that level and body type.
+- Each judge casts one vote per award, for a car in that award's group.
 - The award is decided when every judge has voted and one car has the most votes.
-- A tie for the most votes goes to the Race Judge, whose pick is recorded.
+- Any undecided award, whether tied or missing a judge's vote, can be decided by the Race Judge. The ruling is recorded.
+- The operator can record a winner directly, without entering votes.
+- Settings can merge body types and/or levels. With both merged there are four awards in total. Awards follow the effective merged groups and carry combined labels, such as "All levels, Wood Block". A merged award draws from every car in the merged cells.
+- A vote for a car that no longer belongs to the award's effective group or class is ignored and flagged.
 - If only one car is eligible, it still needs votes. If none are, the award is hidden.
 - An Official car that is Withdrawn or Removed from racing can still win a design award. An Open car cannot (default).
 

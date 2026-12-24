@@ -8,19 +8,18 @@ Set in Event Settings, saved with the event, applied everywhere at once.
 |---|---|---|
 | Main title | Worthy Derby | 1 to 40 characters after trimming. If cleared, it returns to the default. |
 | Troop line | Troop TX-2456 | 0 to 40 characters. Hidden when empty. |
-| Logo | None | PNG, SVG or PDF, up to 10 MB |
+| Logo | None | PNG, up to 10 MB |
 
 **Title.** Appears in the public header, Welcome scene, sidebar, window titles, check-in sheet, ballots and CSV. It is shown in capitals but stored as typed. In the header it shrinks to fit, down to half size, then truncates. On Welcome it wraps to at most two lines and shrinks to fit. In the sidebar it wraps to two lines.
 
 **Troop line.** The public header adds " · Race Day". Welcome adds " presents".
 
-**Logo.** Appears in the public header, Welcome, sidebar and printed sheets.
+**Logo.** Appears in the public header, Welcome and sidebar. Printed sheets show the title only: the logo is for dark backgrounds, and a second logo for light ones is deferred.
 
 - Copy the file into the event folder. Do not reference the original.
 - Fit it inside its box: 72 px in the public header, 88 px on Welcome, 44 px in the sidebar. A wide logo may use up to three times that width in the public header and Welcome.
 - Never stretch, crop, recolor or add effects.
 - With no logo, remove the box and let the title move left. The dashed "Logo" box is a mockup placeholder. Never show it to the audience.
-- Printed sheets are white, so allow an optional second logo file for light backgrounds. Without one, print no logo.
 
 Colors and fonts are not configurable in version 1.
 
@@ -82,8 +81,10 @@ Open Sans, the guide's official typeface. Bundle the variable font with its lice
 
 | Use | Style |
 |---|---|
-| Titles, names, numbers, times | Open Sans at 75% width, weight 700 or 800 |
+| Titles, names, numbers, times | Open Sans at 75% width (the variable `wdth` axis, set through Core Text), weight 700 or 800 |
 | Labels and body | Open Sans at normal width, weight 400 to 700 |
 | Times | Tabular figures, so columns line up |
 
 Titles and labels are in capitals. Racer and car names are shown as typed.
+
+Public screens: shrunk racer names stay at or above 56 px and no label is below 24 px.
