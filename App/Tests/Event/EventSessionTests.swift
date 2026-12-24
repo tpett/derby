@@ -15,7 +15,7 @@ final class EventSessionTests: XCTestCase {
     private var root: URL!
     private var storage: MemoryStorage!
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appending(
             path: "derby-session-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -112,6 +112,16 @@ final class EventSessionTests: XCTestCase {
         try session.create(CreateEventForm(title: "One", parent: root, home: root))
         XCTAssertThrowsError(try session.open(root.appending(path: "Nope.derby")))
         XCTAssertEqual(session.engine?.snapshot.event.title, "One")
+    }
+
+    func testAttemptsReportFailuresInsteadOfThrowing() throws {
+        let session = makeSession()
+        XCTAssertFalse(session.attemptOpen(root.appending(path: "Nope.derby")))
+        XCTAssertEqual(session.lastError, .notAnEvent(root.appending(path: "Nope.derby")))
+        XCTAssertTrue(
+            session.attemptCreate(CreateEventForm(title: "One", parent: root, home: root)))
+        XCTAssertNil(session.lastError)
+        XCTAssertNotNil(session.engine)
     }
 
     func testCloseReturnsToWelcome() throws {

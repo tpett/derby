@@ -1,0 +1,59 @@
+import SwiftUI
+
+struct WelcomeView: View {
+    let session: EventSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("WORTHY DERBY")
+                .font(.custom(Theme.fontFamily, size: 40).weight(.bold))
+                .foregroundStyle(Theme.color(.ink))
+            HStack(spacing: 12) {
+                Button("New Event…") { session.isCreatingEvent = true }
+                    .buttonStyle(.borderedProminent)
+                    .help("Create a new event (⌘N)")
+                Button("Open Event…") { session.chooseAndOpenEvent() }
+                    .help("Open an existing event folder (⌘O)")
+            }
+            .controlSize(.large)
+            .frame(minHeight: 44)
+            RecentEventsList(session: session)
+            Spacer()
+        }
+        .padding(48)
+        .frame(maxWidth: 640, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity)
+        .background(Theme.color(.paper))
+    }
+}
+
+struct RecentEventsList: View {
+    let session: EventSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Recent events")
+                .font(.headline)
+                .foregroundStyle(Theme.color(.ink))
+            if session.recents.urls.isEmpty {
+                Text("No recent events yet.")
+                    .foregroundStyle(Theme.color(.inkMuted))
+            }
+            ForEach(session.recents.urls, id: \.path) { url in
+                Button {
+                    session.attemptOpen(url)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(url.deletingPathExtension().lastPathComponent)
+                        Text(url.deletingLastPathComponent().path)
+                            .font(.caption)
+                            .foregroundStyle(Theme.color(.inkMuted))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .help("Open \(url.path)")
+            }
+        }
+    }
+}
