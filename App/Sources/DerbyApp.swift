@@ -20,7 +20,7 @@ struct DerbyApp: App {
                 Menu("Open Recent") {
                     ForEach(session.recents.urls, id: \.path) { url in
                         Button(url.deletingPathExtension().lastPathComponent) {
-                            session.attemptOpen(url)
+                            session.requestOpen(url)
                         }
                     }
                 }

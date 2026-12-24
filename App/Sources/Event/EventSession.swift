@@ -7,6 +7,7 @@ enum EventSessionError: Error, Equatable {
     case invalidName
     case alreadyExists(URL)
     case notAnEvent(URL)
+    case newerSchema(URL)
     case failed(String)
 
     var message: String {
@@ -14,6 +15,8 @@ enum EventSessionError: Error, Equatable {
         case .invalidName: "The event cannot be created with these settings."
         case .alreadyExists(let url): "\(url.lastPathComponent) already exists. Choose another name or folder."
         case .notAnEvent(let url): "\(url.lastPathComponent) is not a Derby event folder."
+        case .newerSchema(let url):
+            "\(url.lastPathComponent) was created by a newer version of Derby. Update the app to open it."
         case .failed(let detail): "The event could not be opened: \(detail)"
         }
     }
@@ -34,15 +37,44 @@ struct EventBranding: Equatable {
     var windowTitle: String { sidebarTitle ?? Self.windowTitleWithoutEvent }
 }
 
+struct PendingOpen: Equatable {
+    let folder: URL
+    let warning: EventLocationWarning
+}
+
 @MainActor @Observable
 final class EventSession {
     private(set) var engine: RaceEngine?
     private(set) var recents: RecentEvents
     var isCreatingEvent = false
     var lastError: EventSessionError?
+    private(set) var pendingOpen: PendingOpen?
+    private let home: URL
 
-    init(recents: RecentEvents) {
+    init(
+        recents: RecentEvents,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
         self.recents = recents
+        self.home = home
+    }
+
+    func requestOpen(_ folder: URL) {
+        if let warning = EventLocationWarning.check(folder: folder, home: home) {
+            pendingOpen = PendingOpen(folder: folder, warning: warning)
+        } else {
+            attemptOpen(folder)
+        }
+    }
+
+    func confirmPendingOpen() {
+        guard let pending = pendingOpen else { return }
+        pendingOpen = nil
+        attemptOpen(pending.folder)
+    }
+
+    func cancelPendingOpen() {
+        pendingOpen = nil
     }
 
     var branding: EventBranding {
@@ -120,6 +152,8 @@ final class EventSession {
             throw EventSessionError.alreadyExists(folder)
         } catch EventStoreError.notAnEvent {
             throw EventSessionError.notAnEvent(folder)
+        } catch EventStoreError.newerSchema {
+            throw EventSessionError.newerSchema(folder)
         } catch {
             throw EventSessionError.failed(String(describing: error))
         }

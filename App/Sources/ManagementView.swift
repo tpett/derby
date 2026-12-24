@@ -15,6 +15,16 @@ struct ManagementView: View {
         .navigationTitle(session.branding.windowTitle)
         .sheet(isPresented: $session.isCreatingEvent) { CreateEventView(session: session) }
         .alert(
+            "Synced location",
+            isPresented: Binding(
+                get: { session.pendingOpen != nil }, set: { if !$0 { session.cancelPendingOpen() } })
+        ) {
+            Button("Open Anyway") { session.confirmPendingOpen() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(session.pendingOpen?.warning.message ?? "")
+        }
+        .alert(
             "Event", isPresented: Binding(get: { session.lastError != nil }, set: { _ in session.lastError = nil })
         ) {
             Button("OK") {}

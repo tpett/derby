@@ -6,7 +6,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             Text("WORTHY DERBY")
-                .font(.custom(Theme.fontFamily, size: 40).weight(.bold))
+                .font(CondensedFont.font(size: 40))
                 .foregroundStyle(Theme.color(.ink))
             HStack(spacing: 12) {
                 Button("New Event…") { session.isCreatingEvent = true }
@@ -41,7 +41,7 @@ struct RecentEventsList: View {
             }
             ForEach(session.recents.urls, id: \.path) { url in
                 Button {
-                    session.attemptOpen(url)
+                    session.requestOpen(url)
                 } label: {
                     VStack(alignment: .leading) {
                         Text(url.deletingPathExtension().lastPathComponent)

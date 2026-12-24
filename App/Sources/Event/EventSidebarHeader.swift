@@ -15,7 +15,7 @@ struct EventSidebarHeader: View {
                 .accessibilityHidden(true)
             }
             Text(branding.sidebarTitle ?? EventBranding.windowTitleWithoutEvent.uppercased())
-                .font(.custom(Theme.fontFamily, size: 18).weight(.bold))
+                .font(CondensedFont.font(size: 18))
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

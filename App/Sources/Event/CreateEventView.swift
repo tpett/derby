@@ -13,7 +13,7 @@ struct CreateEventView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("New Event")
-                .font(.custom(Theme.fontFamily, size: 28).weight(.bold))
+                .font(CondensedFont.font(size: 28))
             TextField("Event name", text: $form.title)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
