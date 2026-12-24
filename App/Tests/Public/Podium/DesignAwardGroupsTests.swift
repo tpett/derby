@@ -103,8 +103,8 @@ final class DesignAwardGroupsTests: XCTestCase {
     func testWarningListsEveryUndecidedAward() {
         let entries = [car(1)]
         let votes = unanimous(key(.mostCreative, hawksLevel), 1)
-        let groups = DesignAwardGroups.groups(report: report(entries: entries, votes: votes))
-        let warning = DesignAwardsWarning.check(groups: groups)
+        let built = report(entries: entries, votes: votes)
+        let warning = DesignAwardsWarning.check(report: built)
         XCTAssertEqual(
             warning?.omitted,
             [
@@ -121,16 +121,16 @@ final class DesignAwardGroupsTests: XCTestCase {
     func testNoWarningWhenEveryAwardIsDecided() {
         let entries = [car(1)]
         let votes = DesignAward.allCases.flatMap { unanimous(key($0, hawksLevel), 1) }
-        let groups = DesignAwardGroups.groups(report: report(entries: entries, votes: votes))
-        XCTAssertNil(DesignAwardsWarning.check(groups: groups))
+        let built = report(entries: entries, votes: votes)
+        XCTAssertNil(DesignAwardsWarning.check(report: built))
     }
 
     func testWarningSingularForOneAward() {
         let entries = [car(1)]
         let votes = DesignAward.allCases.dropLast().flatMap { unanimous(key($0, hawksLevel), 1) }
-        let groups = DesignAwardGroups.groups(report: report(entries: entries, votes: Array(votes)))
+        let built = report(entries: entries, votes: Array(votes))
         XCTAssertEqual(
-            DesignAwardsWarning.check(groups: groups)?.message,
+            DesignAwardsWarning.check(report: built)?.message,
             "1 design award is undecided and will be left out: Hawks, Wood Block: Most Trail Life-Like.")
     }
 }
