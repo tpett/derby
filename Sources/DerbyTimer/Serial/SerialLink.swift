@@ -5,9 +5,7 @@ public enum SerialLinkEvent: Sendable, Hashable {
     /// Exactly one per `close()`, delivered after every event the port produced before it.
     case closed
     case received(Data)
-    /// The device went away: removal notification, POLLHUP or end of file.
     case removed
-    /// A POSIX errno reported by the port.
     case error(code: Int32)
 }
 
@@ -22,12 +20,9 @@ extension SerialLinkEvent {
     }
 }
 
-/// The port seen by the adapter, so tests inject bytes and disconnects without hardware.
 public protocol SerialLink: Sendable {
     var events: AsyncStream<SerialLinkEvent> { get }
-    /// Produces `.opened`, or `.error` if the open fails.
     func open(baudRate: Int)
     func close()
-    /// False if the write failed.
     func send(_ data: Data) -> Bool
 }

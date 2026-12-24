@@ -34,6 +34,12 @@ public enum TimerLog {
         return "\(timestamp(date)) \(tag) \(data.count)B \(hex) |\(printable)|"
     }
 
+    public static let openedEvent = "opened"
+
+    public static func isOpenedEvent(_ text: String) -> Bool {
+        text == openedEvent || text.hasPrefix(openedEvent + " ")
+    }
+
     public static func eventLine(_ text: String, at date: Date) -> String {
         "\(timestamp(date)) evt \(text)"
     }
@@ -93,7 +99,6 @@ public enum TimerLog {
     }
 }
 
-/// Appends lines to a file, creating it if needed.
 public final class FileTimerLog: TimerLogSink, @unchecked Sendable {
     private let handle: FileHandle
     private let lock = NSLock()

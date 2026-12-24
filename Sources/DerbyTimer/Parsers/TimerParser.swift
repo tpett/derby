@@ -6,11 +6,8 @@ public enum ParserEvent: Sendable, Hashable {
     case result([LaneResult])
 }
 
-/// Protocol knowledge for one timer model: bytes in, events out; commands out.
 public protocol TimerParser: Sendable {
-    /// nil if the timer needs no command.
     var resetCommand: Data? { get }
-    /// nil if the timer cannot end a race early; Race Control then disables "Force end".
     var forceEndCommand: Data? { get }
     func armCommand(lanes: Set<Int>) -> Data?
     /// Return events in wire order. `LaneResult.time` is raw; callers use `feed(_:)`.
@@ -29,7 +26,6 @@ extension TimerParser {
 }
 
 extension LaneResult {
-    /// Some timers report 0.000 or 9.999 for a lane with no car or no finish.
     public func applyingNoTimeRule() -> LaneResult {
         guard let time, TimerTime.isNoTime(microseconds: time) else { return self }
         return LaneResult(lane: lane, time: nil, place: place)
@@ -43,8 +39,6 @@ public enum TimerTime {
         noTimeSentinels.contains(microseconds)
     }
 
-    /// Decimal seconds ("3.001", ".5", "12") to microseconds. Digits only, at most six fractional
-    /// digits; nil for anything else or on overflow.
     public static func microseconds(fromSeconds text: String) -> Int? {
         var whole = 0
         var fraction = 0
@@ -81,7 +75,6 @@ public enum TimerTime {
     }
 }
 
-/// Splits a byte stream into lines on CR or LF, dropping empty lines.
 public struct LineBuffer: Sendable {
     public static let maximumLineLength = 4096
 

@@ -104,6 +104,10 @@ public actor SerialTimerAdapter: TimerAdapter {
     }
 
     private func handle(_ event: SerialLinkEvent) {
+        if case .received(let bytes) = event {
+            receive(bytes)
+            return
+        }
         switch (state, event) {
         case (.closing, .closed):
             state = .idle
@@ -116,15 +120,13 @@ public actor SerialTimerAdapter: TimerAdapter {
         case (.connecting(let pending), .opened):
             state = .connected
             parser.discardPartialInput()
-            logEvent("opened")
+            logEvent(TimerLog.openedEvent)
             continuation.yield(.connected(model: nil))
             pending.resume()
         case (.connecting, .removed):
             failOpen(code: ENODEV)
         case (.connecting, .error(let code)):
             if code == ENOTTY { logErrorOnce(code) } else { failOpen(code: code) }
-        case (.connected, .received(let bytes)):
-            receive(bytes)
         case (.connected, .removed):
             drop(reason: "Device removed")
         case (.connected, .error(let code)):
@@ -133,14 +135,15 @@ public actor SerialTimerAdapter: TimerAdapter {
             } else {
                 logErrorOnce(code)
             }
-        case (.connected, .opened), (.connecting, .received), (.connecting, .closed),
-            (.connected, .closed):
+        case (.connected, .opened), (.connecting, .closed), (.connected, .closed),
+            (_, .received):
             return
         }
     }
 
     private func receive(_ bytes: Data) {
         record(.inbound, bytes)
+        guard case .connected = state else { return }
         for event in parser.feed(bytes) {
             switch event {
             case .model(let name): continuation.yield(.connected(model: name))
