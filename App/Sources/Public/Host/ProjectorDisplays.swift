@@ -21,7 +21,6 @@ struct ProjectorScreen: Equatable {
     }
 }
 
-/// What the operator would recognise a display by when its UUID has changed.
 struct ProjectorDisplayLook: Equatable {
     var name: String
     var size: CGSize
@@ -94,7 +93,6 @@ enum ProjectorPlanner {
         return .show(screen: screen, frame: frame(for: screen))
     }
 
-    /// A display that kept its name and size under a new UUID, which AirPlay displays can do on reconnect.
     private static func lookalike(of look: ProjectorDisplayLook, in screens: [ProjectorScreen]) -> ProjectorScreen? {
         let matches = screens.filter { !$0.isMain && ProjectorDisplayLook($0) == look }
         return matches.count == 1 ? matches[0] : nil

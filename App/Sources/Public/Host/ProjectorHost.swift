@@ -87,8 +87,8 @@ final class PointerHider {
 /// Decides where the public window belongs and tells its driver. The race never waits on it.
 @MainActor @Observable
 final class ProjectorHost {
-    /// How long the screen list must stay quiet before the window is shown or moved. AirPlay displays
-    /// post several screen-parameter notifications while they connect or change mode.
+    /// How long the screen list must stay quiet before the window is shown or moved, in case an AirPlay
+    /// display posts bursts of screen-parameter notifications. Bursts are unverified.
     static let settleInterval: TimeInterval = 1
 
     private(set) var isOpen = false
@@ -146,6 +146,14 @@ final class ProjectorHost {
     func windowClosedByUser() {
         guard isOpen else { return }
         release()
+    }
+
+    func confirmReturnedDisplay(_ uuid: String) {
+        refreshScreens()
+        guard case .hidden(.displayIdentityChanged(let candidate)) = nextPlan(),
+            candidate.uuid == ProjectorScreen.normalized(uuid)
+        else { return }
+        choose(candidate.uuid)
     }
 
     func choose(_ uuid: String) {

@@ -102,7 +102,9 @@ final class ProjectorPanelModel {
 
     var warningAction: ProjectorWarningAction? {
         guard let host, case .displayIdentityChanged(let screen) = host.warning else { return nil }
-        return ProjectorWarningAction(title: "Use \u{201C}\(screen.name)\u{201D}") { host.choose(screen.uuid) }
+        return ProjectorWarningAction(title: "Use \u{201C}\(screen.name)\u{201D}") {
+            host.confirmReturnedDisplay(screen.uuid)
+        }
     }
 
     var windowToggleTitle: String { host?.isOpen == true ? "Close public screen" : "Open public screen" }

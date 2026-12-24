@@ -14,7 +14,6 @@ enum TestPatternLayout {
         return CGRect(x: dx, y: dy, width: size.width - 2 * dx, height: size.height - 2 * dy)
     }
 
-    /// The operator reads these off the projector to confirm which display the window is on and how it is scaled.
     static func displayLines(for screen: ProjectorScreen) -> (name: String, detail: String) {
         let size = ProjectorPlanner.frame(for: screen).size
         let scale = Double(screen.scale).formatted(.number.precision(.fractionLength(0...1)))
@@ -24,7 +23,7 @@ enum TestPatternLayout {
         return (
             screen.name,
             "\(Int(size.width)) × \(Int(size.height)) points at \(scale)x = "
-                + "\(Int(pixels.width)) × \(Int(pixels.height)) pixels · scenes drawn at \(drawn)%"
+                + "\(Int(pixels.width)) × \(Int(pixels.height)) backing pixels · scenes drawn at \(drawn)%"
         )
     }
 
