@@ -23,6 +23,7 @@ final class SceneNativeLayoutTests: XCTestCase {
         for racer in ["Dexter F.", "Bartholomew Montgomery-Featherstonehaugh III"] {
             let size = fittingSize(UpNextCardInfo(card: card(racer: racer, number: 24)), width: UpNextLayout.cardWidth)
             XCTAssertLessThanOrEqual(size.height, room, racer)
+            XCTAssertGreaterThan(size.height, room * 2 / 3, racer)
         }
     }
 
@@ -44,6 +45,7 @@ final class SceneNativeLayoutTests: XCTestCase {
             WelcomeTextColumn(model: model, logo: logo),
             width: WelcomeLayout.leftWidth - WelcomeLayout.leftLeading - WelcomeLayout.leftTrailing)
         XCTAssertLessThanOrEqual(size.height, CGFloat(1080 - 2 * WelcomeLayout.verticalPadding))
+        XCTAssertGreaterThan(size.height, 600)
     }
 
     func testWelcomeCaptionFitsBelowThePhoto() {
