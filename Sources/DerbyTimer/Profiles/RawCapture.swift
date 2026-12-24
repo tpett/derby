@@ -24,7 +24,7 @@ public actor RawCapture {
 
     deinit { pump?.cancel() }
 
-    public func start(baudRate: Int) {
+    public func start(settings: SerialSettings) {
         switch state {
         case .opening, .capturing: return
         case .idle, .stopped, .failed: break
@@ -34,7 +34,7 @@ public actor RawCapture {
         pump = Task { [weak self] in
             for await event in stream { await self?.handle(event) }
         }
-        link.open(baudRate: baudRate)
+        link.open(settings: settings)
     }
 
     public func stop() {

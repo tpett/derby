@@ -56,16 +56,13 @@ private actor Collector {
     private(set) var events: [SerialLinkEvent] = []
     private var waiters: [(id: Int, check: ([SerialLinkEvent]) -> Bool, resume: CheckedContinuation<Void, Never>)] = []
     private var nextID = 0
-    private var pump: Task<Void, Never>?
 
     init(_ link: some SerialLink) {
         let stream = link.events
-        pump = Task { [weak self] in
+        Task { [weak self] in
             for await event in stream { await self?.append(event) }
         }
     }
-
-    deinit { pump?.cancel() }
 
     private func append(_ event: SerialLinkEvent) {
         events.append(event)
@@ -286,4 +283,27 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
 @Test func everyFailureHasItsOwnRemediationText() {
     let all: [SerialFailure] = [.busy, .missing, .notPermitted, .unsupportedSettings, .deviceGone, .other(code: 7)]
     #expect(Set(all.map(\.message)).count == all.count)
+}
+
+@Test func aProfileAdapterOverTheRealLinkParsesResultsAndReportsAnUnplug() async throws {
+    let pty = try Pty()
+    let adapter = try SerialTimerAdapter(
+        link: PosixSerialLink(path: pty.path), profile: BuiltInTimerProfiles.fastTrack)
+    let reader = EventReader(adapter)
+    try await adapter.connect()
+    #expect(await reader.next(1) == [.connected(model: nil)])
+    let wire = Data("A=3.001! B=3.002\" C=0.000\r\n".utf8)
+    pty.write(Array(wire))
+    #expect(
+        await reader.next(2) == [
+            .raw(direction: .inbound, bytes: wire),
+            .result([
+                LaneResult(lane: 1, time: 3_001_000, place: 1),
+                LaneResult(lane: 2, time: 3_002_000, place: 2),
+                LaneResult(lane: 3, time: nil, place: nil),
+            ]),
+        ])
+    pty.closeMaster()
+    #expect(await reader.next(1) == [.disconnected(reason: "Device removed")])
+    await adapter.disconnect()
 }

@@ -22,7 +22,7 @@ public actor SerialTimerAdapter: TimerAdapter {
 
     private let continuation: AsyncStream<TimerEvent>.Continuation
     private let link: any SerialLink
-    private let baudRate: Int
+    private let settings: SerialSettings
     private let log: (any TimerLogSink)?
     private let now: @Sendable () -> Date
     private var parser: any TimerParser
@@ -32,13 +32,13 @@ public actor SerialTimerAdapter: TimerAdapter {
     private var pump: Task<Void, Never>?
 
     public init(
-        link: any SerialLink, parser: some TimerParser, baudRate: Int,
+        link: any SerialLink, parser: some TimerParser, settings: SerialSettings,
         log: (any TimerLogSink)? = nil, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         (events, continuation) = AsyncStream.makeStream()
         self.link = link
         self.parser = parser
-        self.baudRate = baudRate
+        self.settings = settings
         self.log = log
         self.now = now
         supportsForceEnd = parser.forceEndCommand != nil
@@ -49,7 +49,7 @@ public actor SerialTimerAdapter: TimerAdapter {
         now: @escaping @Sendable () -> Date = { Date() }
     ) throws {
         self.init(
-            link: link, parser: try ProfileTimerParser(profile: profile), baudRate: profile.serial.baudRate,
+            link: link, parser: try ProfileTimerParser(profile: profile), settings: profile.serial,
             log: log, now: now)
     }
 
@@ -69,7 +69,7 @@ public actor SerialTimerAdapter: TimerAdapter {
         loggedErrorCodes = []
         try await withCheckedThrowingContinuation { pending in
             state = .connecting(pending)
-            link.open(baudRate: baudRate)
+            link.open(settings: settings)
         }
     }
 

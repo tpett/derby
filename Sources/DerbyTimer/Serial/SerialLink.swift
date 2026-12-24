@@ -24,7 +24,7 @@ extension SerialLinkEvent {
 
 public protocol SerialLink: Sendable {
     var events: AsyncStream<SerialLinkEvent> { get }
-    func open(baudRate: Int)
+    func open(settings: SerialSettings)
     func close()
     func send(_ data: Data) -> Bool
 }
