@@ -30,8 +30,14 @@ struct RestoreBackupView: View {
             targetFields
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    Task {
+                        await model.cancel()
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.cancelAction)
+                .help(isBusy ? "Stop restoring; nothing is published" : "Close without restoring")
                 Button("Restore") {
                     Task { if await model.restore() { dismiss() } }
                 }
@@ -43,8 +49,11 @@ struct RestoreBackupView: View {
         .controlSize(.large)
         .padding(24)
         .frame(width: 640)
+        .interactiveDismissDisabled(isBusy)
         .task { await model.load() }
     }
+
+    private var isBusy: Bool { model.phase == .restoring }
 
     private var sourceRow: some View {
         HStack {
@@ -57,6 +66,7 @@ struct RestoreBackupView: View {
                     Task { await model.use(folder: folder) }
                 }
             }
+            .disabled(isBusy)
             .help("Restore from a backup folder other than the configured one")
         }
     }
@@ -71,6 +81,7 @@ struct RestoreBackupView: View {
             }
         }
         .frame(height: 220)
+        .disabled(isBusy)
         .overlay {
             if let message = model.emptyMessage {
                 Text(message)
@@ -87,6 +98,7 @@ struct RestoreBackupView: View {
             TextField("Event name", text: $model.name)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Name of the restored event")
+                .disabled(isBusy)
             HStack {
                 Text(model.parent.path)
                     .lineLimit(1)
@@ -97,7 +109,18 @@ struct RestoreBackupView: View {
                         model.chooseParent(chosen)
                     }
                 }
+                .disabled(isBusy)
                 .help("Choose a different folder for the restored event")
+            }
+            if let warning = model.warning {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(warning.message)
+                    Toggle("Use this location anyway", isOn: $model.acknowledgedWarning)
+                        .disabled(isBusy)
+                }
+                .padding(12)
+                .background(Theme.color(.chipAttentionBackground))
+                .foregroundStyle(Theme.color(.chipAttentionText))
             }
             if let reason = model.disabledReason {
                 Text(reason)

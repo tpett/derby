@@ -16,19 +16,25 @@ final class RestoreModel {
 
     private let session: EventSession
     private let timeZone: TimeZone
+    private let lister: @Sendable (BackupDestination) throws -> [BackupSnapshotSummary]
+    private var loadGeneration = 0
+    private var restoreTask: Task<Bool, Never>?
     private(set) var destination: BackupDestination?
     private(set) var summaries: [BackupSnapshotSummary] = []
     private(set) var phase = Phase.idle
     private(set) var error: RestoreMessage?
     private(set) var selection: Int64?
     var name = ""
-    var parent: URL
+    var acknowledgedWarning = false
+    private(set) var parent: URL
 
     init(
         session: EventSession, destination: BackupDestination?, parent: URL,
-        timeZone: TimeZone = .current
+        timeZone: TimeZone = .current,
+        lister: @escaping @Sendable (BackupDestination) throws -> [BackupSnapshotSummary] = RestoreModel.list
     ) {
         self.session = session
+        self.lister = lister
         self.destination = destination
         self.parent = parent
         self.timeZone = timeZone
@@ -56,6 +62,8 @@ final class RestoreModel {
 
     var targetURL: URL? { EventFolder.url(in: parent, title: name) }
 
+    var warning: EventLocationWarning? { targetURL.flatMap(session.locationWarning(for:)) }
+
     var disabledReason: String? {
         if phase == .restoring { return "Restoring…" }
         guard let summary = selectedSummary else { return "Choose a backup to restore." }
@@ -64,6 +72,10 @@ final class RestoreModel {
         if FileManager.default.fileExists(atPath: target.path) {
             return "\(target.lastPathComponent) already exists. Choose another name."
         }
+        if destination?.contains(target) == true {
+            return "The restored event cannot be saved inside the backup folder. Choose another location."
+        }
+        if warning != nil, !acknowledgedWarning { return "Confirm the location warning to continue." }
         return nil
     }
 
@@ -75,19 +87,25 @@ final class RestoreModel {
     }
 
     func load() async {
+        loadGeneration += 1
+        let generation = loadGeneration
         guard let destination else {
             summaries = []
             return
         }
         phase = .loading
         error = nil
+        let lister = lister
         do {
-            summaries = try await Task.detached { try Self.list(destination) }.value
+            let result = try await Task.detached { try lister(destination) }.value
+            guard generation == loadGeneration else { return }
+            summaries = result
         } catch {
+            guard generation == loadGeneration else { return }
             summaries = []
             self.error = RestoreMessages.message(for: error)
         }
-        phase = .loaded
+        if phase != .restoring { phase = .loaded }
     }
 
     func use(folder: URL) async {
@@ -98,6 +116,7 @@ final class RestoreModel {
 
     func chooseParent(_ folder: URL) {
         parent = folder
+        acknowledgedWarning = false
     }
 
     @discardableResult
@@ -105,21 +124,36 @@ final class RestoreModel {
         guard canRestore, let summary = selectedSummary, let target = targetURL else { return false }
         phase = .restoring
         error = nil
-        defer { phase = .loaded }
-        do {
-            try await session.restore(summary.snapshot, to: target)
-            return true
-        } catch {
-            self.error = RestoreMessages.message(for: error)
-            return false
+        let allow = acknowledgedWarning
+        let task = Task { () -> Bool in
+            do {
+                try await session.restore(summary.snapshot, to: target, allowSyncedLocation: allow)
+                return true
+            } catch is CancellationError {
+                return false
+            } catch {
+                self.error = RestoreMessages.message(for: error)
+                return false
+            }
         }
+        restoreTask = task
+        let succeeded = await task.value
+        restoreTask = nil
+        phase = .loaded
+        return succeeded
+    }
+
+    func cancel() async {
+        guard let task = restoreTask else { return }
+        task.cancel()
+        _ = await task.value
     }
 
     nonisolated static func sizeText(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
-    private nonisolated static func list(_ destination: BackupDestination) throws -> [BackupSnapshotSummary] {
+    nonisolated static func list(_ destination: BackupDestination) throws -> [BackupSnapshotSummary] {
         guard FileManager.default.fileExists(atPath: destination.folder.path) else {
             throw CocoaError(.fileReadNoSuchFile)
         }

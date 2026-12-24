@@ -8,6 +8,7 @@ enum EventSessionError: Error, Equatable {
     case alreadyExists(URL)
     case notAnEvent(URL)
     case newerSchema(URL)
+    case syncedLocationNotConfirmed
     case failed(String)
 
     var message: String {
@@ -17,6 +18,8 @@ enum EventSessionError: Error, Equatable {
         case .notAnEvent(let url): "\(url.lastPathComponent) is not a Derby event folder."
         case .newerSchema(let url):
             "\(url.lastPathComponent) was created by a newer version of Derby. Update the app to open it."
+        case .syncedLocationNotConfirmed:
+            "This location syncs to the cloud. Confirm it before restoring here."
         case .failed(let detail): "The event could not be opened: \(detail)"
         }
     }
@@ -91,16 +94,29 @@ final class EventSession {
         await retirements[ObjectIdentifier(engine)]?.value
     }
 
-    /// Rebuilds the snapshot into a new event folder off the main actor, then opens it. The open
-    /// event stays open when the restore fails.
-    func restore(_ snapshot: BackupSnapshot, to target: URL) async throws {
+    /// Rebuilds the snapshot into a new event folder off the main actor, then opens it. A synced
+    /// location must be confirmed first: nothing is created without it. Cancelling the calling
+    /// task stops the copy before publication, and the open event stays open on any failure.
+    func restore(_ snapshot: BackupSnapshot, to target: URL, allowSyncedLocation: Bool) async throws {
+        if !allowSyncedLocation, locationWarning(for: target) != nil {
+            throw EventSessionError.syncedLocationNotConfirmed
+        }
         let worker = restoreWorker
-        try await Task.detached { try worker(snapshot, target) }.value
-        requestOpen(target)
+        let work = Task.detached { try worker(snapshot, target) }
+        try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
+        try open(target)
+    }
+
+    func locationWarning(for folder: URL) -> EventLocationWarning? {
+        EventLocationWarning.check(folder: folder, home: home)
     }
 
     func requestOpen(_ folder: URL) {
-        if let warning = EventLocationWarning.check(folder: folder, home: home) {
+        if let warning = locationWarning(for: folder) {
             pendingOpen = PendingOpen(folder: folder, warning: warning)
         } else {
             attemptOpen(folder)

@@ -9,6 +9,11 @@ struct RestoreMessage: Equatable {
 enum RestoreMessages {
     static func message(for error: Error) -> RestoreMessage {
         if let backup = error as? BackupError, let known = message(for: backup) { return known }
+        if let session = error as? EventSessionError {
+            return RestoreMessage(
+                summary: session.message,
+                remediation: "If the restored copy was created, open it with Open Event….")
+        }
         if let eventError = error as? EventStoreError, case .newerSchema = eventError {
             return newerSchema
         }
@@ -51,6 +56,10 @@ enum RestoreMessages {
             RestoreMessage(
                 summary: "\(url.lastPathComponent) already exists, so nothing was restored.",
                 remediation: "Choose a different name or location for the restored event.")
+        case .restoreTargetInsideBackup:
+            RestoreMessage(
+                summary: "The restored event cannot be saved inside the backup folder.",
+                remediation: "Choose a location outside the backup folder.")
         case .invalidAssetName, .unsafeDestination:
             RestoreMessage(
                 summary: error.errorDescription ?? "The backup is not valid.",

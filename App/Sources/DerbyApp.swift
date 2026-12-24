@@ -18,7 +18,7 @@ struct DerbyApp: App {
                 Button("Open Event…") { session.chooseAndOpenEvent() }
                     .keyboardShortcut("o")
                 Button("Restore From Backup…") { session.isRestoringBackup = true }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    .keyboardShortcut("r", modifiers: [.command, .option])
                 Menu("Open Recent") {
                     ForEach(session.recents.urls, id: \.path) { url in
                         Button(url.deletingPathExtension().lastPathComponent) {

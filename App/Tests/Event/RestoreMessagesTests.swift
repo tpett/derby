@@ -56,4 +56,14 @@ final class RestoreMessagesTests: XCTestCase {
         struct Odd: Error {}
         XCTAssertFalse(message(Odd()).remediation.isEmpty)
     }
+
+    func testTargetInsideTheBackupSaysToChooseAnotherLocation() {
+        let result = message(BackupError.restoreTargetInsideBackup(URL(filePath: "/Backups/x.derby")))
+        XCTAssertTrue(result.summary.contains("inside the backup folder"))
+        XCTAssertTrue(result.remediation.contains("outside"))
+    }
+
+    func testUnconfirmedSyncedLocationExplainsItself() {
+        XCTAssertTrue(message(EventSessionError.syncedLocationNotConfirmed).summary.contains("Confirm"))
+    }
 }
