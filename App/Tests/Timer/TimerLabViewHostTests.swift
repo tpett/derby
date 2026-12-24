@@ -47,8 +47,8 @@ final class TimerLabViewHostTests: XCTestCase {
                 XCTAssertEqual(links.made[0].closes, 0)
             }
             await waitUntil("dismissing the screen to stop the capture") { model.captureState == .stopped }
+            await waitUntil("the stopped capture to be parsed") { model.report.heats.count == 1 }
             XCTAssertEqual(links.made[0].closes, 1)
-            XCTAssertEqual(model.report.heats.count, 1)
             XCTAssertEqual(model.capturedBytes, Data("1 3.100 2 3.200\r\n".utf8))
         }
     }

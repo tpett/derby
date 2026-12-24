@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+private final class OffscreenWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
 /// A view hosted in an off-screen window for the length of one measurement, torn down when it ends.
 @MainActor
 final class HostedWindow {
@@ -35,7 +41,7 @@ final class HostedWindow {
         }
         let host = NSHostingView(rootView: AnyView(view))
         host.frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(
+        let window = OffscreenWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: styleMask, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

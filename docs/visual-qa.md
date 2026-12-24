@@ -4,19 +4,20 @@ The first look at the built app. A snapshot harness renders each screen with syn
 
 ## The harness
 
-`App/Tests/Visual/`, run by `script/app-build` as `VisualQASnapshotTests`.
+`App/Tests/Visual/`. `script/visual-qa` renders every screen to PNGs (`VisualQAExportTests`, skipped unless `DERBY_VISUAL_QA_EXPORT=1`, which the script sets). `script/gate` runs only `VisualQASmokeTests`: four representative screens rendered and checked for size and content, with no files written.
 
-- Two synthetic events are built through the real engine on a fixed step clock, using the rehearsal fill (`RehearsalEvent.fill`, seed 2027, 24 invented racers): **mid-race** (check-in done, schedule built, heats 1 to 6 accepted, heat 7 running with a stub timer's result waiting for review and a refused second result as a timer notice, three judges with votes including a tie) and **finished** (all 21 heats accepted, a tie for first in one level, a champion race built and mostly raced). The management screens render through `ManagementView` with a real `EventSession`.
+- Two synthetic events are raced once per test process through the real engine, closed, and copied into a folder of each test's own; a test opens only the sessions and builds only the shots it asks for. They are built through the real engine on a fixed step clock, using the rehearsal fill (`RehearsalEvent.fill`, seed 2027, 24 invented racers): **mid-race** (check-in done, schedule built, heats 1 to 6 accepted, heat 7 running with a stub timer's result waiting for review and a refused second result as a timer notice, three judges with votes including a tie) and **finished** (all 21 heats accepted, a tie for first in one level, a champion race built and mostly raced). The management screens render through `ManagementView` with a real `EventSession`.
 - Public scenes cannot be hosted in the public window yet, so each scene view is built from the engine snapshot (`PublicSceneData`) and rendered directly at 1920x1080, with and without synthetic gradient photos.
 - Rendering uses an `NSHostingView` in an off-screen light-appearance window, one pixel per point. Bundled Open Sans comes from the app bundle the tests are hosted in.
-- The test asserts that every shot renders, is the requested size and is not one flat color. It writes no goldens. PNGs go to a `screenshots` folder under `.build/visual-qa/` (git-ignored) or under `$DERBY_VISUAL_QA_DIR`; only that folder is emptied before a run, and its path is printed (`VISUAL-QA screenshots: ...`).
+- The export asserts that every shot renders, is the requested size and is not one flat color. It writes no goldens. Each run creates its own folder, `<timestamp>-<id>`, under `.build/visual-qa/` (git-ignored) or `$DERBY_VISUAL_QA_DIR`, deletes nothing, and prints its path (`VISUAL-QA screenshots: ...`).
+- Layout invariants that must hold on every run (lane rows present, long names clear of time fields, standings footer on screen, essential actions inside the 1440 window) are asserted from the accessibility tree and frames in `App/Tests/Layout/`, not read from the PNGs.
 
-Run just the harness: `xcodebuild -project Derby.xcodeproj -scheme DerbyApp -destination 'platform=macOS' -derivedDataPath .build/xcode test -only-testing:DerbyAppTests/VisualQASnapshotTests` (after `xcodegen generate`).
+Run the export: `script/visual-qa`. Paths below are under the run folder it prints.
 
 Limits to know about:
 
 - The system sidebar material is not captured off screen: in the full-window renders the sidebar column is a blank white panel. `admin-sidebar.png` renders the same `EventSidebar` view alone, so the sidebar findings below are from that image and the code.
-- Fixed inputs: both events run on step clocks (building, then a second clock for the reopened sessions), so the audit log, timer log and heat times are repeatable; the session is given an empty serial port list, so the machine's devices never show. Still not fixed: audit and timer timestamps are formatted in the machine's time zone, and the Welcome slideshow follows `Date()` and starts at slide 0. Text recognition (used by one test, not by the harness) depends on the macOS version.
+- Fixed inputs: both events run on step clocks (building, then a second clock for the reopened sessions), so the audit log, timer log and heat times are repeatable; the session is given an empty serial port list, so the machine's devices never show. Still not fixed: audit and timer timestamps are formatted in the machine's time zone, and the Welcome slideshow follows `Date()` and starts at slide 0. Text recognition is an optional diagnostic (`TextRecognitionDiagnosticTests`, `DERBY_VISUAL_QA_OCR=1`); no ordinary test depends on it, since results vary with the macOS version.
 - Not rendered: print output (check-in sheet and ballots, covered by their own PDF tests), the camera sheet, the test pattern, alerts and confirmation sheets, Simulator-mode banner. The Restore sheet is rendered only in its empty state (no backup folder); the populated list needs a real backup folder.
 - Management screens come in two sizes: 1440x900 (the window) and `-tall`, taller, so content below the fold is visible. Screens that scroll are cut off at 900.
 
@@ -24,7 +25,7 @@ Severity: **High** the screen cannot be used or a required element is missing; *
 
 ## Management screens
 
-Paths are under `.build/visual-qa/screenshots/`. Mockups are `docs/screens/*.png`.
+Paths are under the folder `script/visual-qa` prints. Mockups are `docs/screens/*.png`.
 
 ### Race Control
 
@@ -123,7 +124,7 @@ Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-restore-backu
 
 The public window host adds `public-test-pattern.png` (1920x1080) and the scaled host shots `public-window-letterbox.png` (1280x1024, Now Racing with bars above and below) and `public-window-test-pattern-wide.png` (2560x1080, bars left and right). Bars use the scene background color.
 
-Paths are under `.build/visual-qa/screenshots/`. Mockups are `docs/screens/public-*.png`.
+Paths are under the folder `script/visual-qa` prints. Mockups are `docs/screens/public-*.png`.
 
 ### Welcome
 
