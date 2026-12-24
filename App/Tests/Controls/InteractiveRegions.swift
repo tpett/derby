@@ -42,7 +42,7 @@ enum InteractiveRegions {
                 let frame = (read(object, "accessibilityFrame") as? NSValue)?.rectValue
             {
                 found.append(
-                    Region(label: read(object, "accessibilityLabel") as? String ?? "", frame: frame))
+                    Region(label: Self.text(of: object, read: read), frame: frame))
             }
             let children = read(object, "accessibilityChildren") as? [NSObject] ?? []
             children.forEach(visit)
@@ -67,6 +67,13 @@ enum InteractiveRegions {
             turnRunLoop()
         }
         return (host, window)
+    }
+
+    private static func text(of object: NSObject, read: (NSObject, String) -> Any?) -> String {
+        for key in ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"] {
+            if let text = read(object, key) as? String, !text.isEmpty { return text }
+        }
+        return ""
     }
 
     private static func turnRunLoop() {
