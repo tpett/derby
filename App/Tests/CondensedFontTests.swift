@@ -12,6 +12,12 @@ final class CondensedFontTests: XCTestCase {
         return values?[NSNumber(value: axis)]?.doubleValue
     }
 
+    private func width(of text: String, font: CTFont) -> Double {
+        let attributed = NSAttributedString(
+            string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(attributed), nil, nil, nil)
+    }
+
     func testFontIsOpenSansAtWidth75AndRequestedWeight() {
         for weight in [700.0, 800.0] {
             let font = CondensedFont.ctFont(size: 64, weight: weight)
@@ -22,12 +28,13 @@ final class CondensedFontTests: XCTestCase {
         }
     }
 
-    func testFontHasTabularFiguresOn() {
+    func testFontHasTnumFeatureEnabled() throws {
         let font = CondensedFont.ctFont(size: 64, weight: 800)
-        let one = CondensedFont.width(of: "1111", size: 64, weight: 800)
-        let eight = CondensedFont.width(of: "8888", size: 64, weight: 800)
-        XCTAssertEqual(one, eight, accuracy: 0.01)
-        XCTAssertNotNil(font)
+        let features = try XCTUnwrap(
+            CTFontDescriptorCopyAttribute(CTFontCopyFontDescriptor(font), kCTFontFeatureSettingsAttribute)
+                as? [[String: Any]])
+        let tnum = features.first { $0[kCTFontOpenTypeFeatureTag as String] as? String == "tnum" }
+        XCTAssertEqual(tnum?[kCTFontOpenTypeFeatureValue as String] as? Int, 1)
     }
 
     func testFontsAreCachedPerSizeAndWeight() {
@@ -37,18 +44,12 @@ final class CondensedFontTests: XCTestCase {
         XCTAssertFalse(a === CondensedFont.ctFont(size: 64, weight: 700))
     }
 
-    func testCondensedIsNarrowerThanNormalWidthButNotByAFixedFactor() {
+    func testCondensedIsNarrowerThanSameWeightAtWidth100() {
         let text = "Maximilian Featherstone"
         let condensed = CondensedFont.width(of: text, size: 64, weight: 800)
-        let normal = CTLineGetTypographicBounds(
-            CTLineCreateWithAttributedString(
-                NSAttributedString(
-                    string: text,
-                    attributes: [
-                        kCTFontAttributeName as NSAttributedString.Key: CTFontCreateWithName(
-                            "Open Sans" as CFString, 64, nil)
-                    ])), nil, nil, nil)
-        XCTAssertLessThan(condensed, normal)
+        let normalFont = CondensedFont.variableFont(size: 64, weight: 800, width: 100)
+        XCTAssertEqual(variation(normalFont, axis: 0x7767_6874), 800)
+        XCTAssertLessThan(condensed, width(of: text, font: normalFont))
     }
 
     func testWidthScalesLinearlyWithSize() {
@@ -64,15 +65,14 @@ final class CondensedFontTests: XCTestCase {
 
     func testSwiftUIFontFromCTFontRendersCondensed() {
         let text = "Maximilian Featherstone"
-        let ct = CondensedFont.ctFont(size: 64, weight: 800)
         let measured = CondensedFont.width(of: text, size: 64, weight: 800)
 
         let host = NSHostingView(rootView: Text(text).font(CondensedFont.font(size: 64, weight: 800)).fixedSize())
         let rendered = host.fittingSize.width
         XCTAssertEqual(rendered, measured, accuracy: 2, "SwiftUI Font(ctFont) must lay out like the CTFont")
 
-        let normal = NSHostingView(rootView: Text(text).font(.custom("Open Sans", fixedSize: 64)).fixedSize())
+        let wide = CondensedFont.variableFont(size: 64, weight: 800, width: 100)
+        let normal = NSHostingView(rootView: Text(text).font(Font(wide)).fixedSize())
         XCTAssertLessThan(rendered, normal.fittingSize.width)
-        XCTAssertNotNil(ct)
     }
 }

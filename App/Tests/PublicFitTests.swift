@@ -43,9 +43,48 @@ final class PublicFitTests: XCTestCase {
         XCTAssertEqual(fit, TextFit(size: 56, truncates: false))
     }
 
-    func testNameBaseBelowFloorIsNotEnlarged() {
-        let fit = PublicFit.name(baseSize: 40, naturalWidth: 1000, boxWidth: 100)
-        XCTAssertEqual(fit, TextFit(size: 40, truncates: true))
+    func testNameBaseBelowFloorIsRaisedTo56() {
+        XCTAssertEqual(
+            PublicFit.name(baseSize: 40, naturalWidth: 1000, boxWidth: 100),
+            TextFit(size: 56, truncates: true))
+        XCTAssertEqual(
+            PublicFit.name(baseSize: 40, naturalWidth: 100, boxWidth: 1000),
+            TextFit(size: 56, truncates: false))
+    }
+
+    func testNameWithHugeBaseSizeDoesNotOverflow() {
+        XCTAssertEqual(
+            PublicFit.name(baseSize: Int.max, naturalWidth: 10, boxWidth: 8),
+            TextFit(size: 7_378_697_629_483_820_645, truncates: false))
+    }
+
+    func testHeaderTitleWithHugeBaseSizeDoesNotOverflow() {
+        let fit = PublicFit.headerTitle(baseSize: Int.max, naturalWidth: 10, boxWidth: 6)
+        XCTAssertEqual(fit, TextFit(size: 5_534_023_222_112_865_484, truncates: false))
+        XCTAssertEqual(
+            PublicFit.headerTitle(baseSize: Int.max, naturalWidth: 10, boxWidth: 0),
+            TextFit(size: 4_611_686_018_427_387_904, truncates: true))
+    }
+
+    func testNegativeBoxWidthTruncatesAtFloor() {
+        XCTAssertEqual(
+            PublicFit.name(baseSize: 100, naturalWidth: 300, boxWidth: -50),
+            TextFit(size: 70, truncates: true))
+        XCTAssertEqual(
+            PublicFit.headerTitle(baseSize: 40, naturalWidth: 300, boxWidth: -50),
+            TextFit(size: 20, truncates: true))
+    }
+
+    func testHeaderTitleExactlyFittingKeepsBaseSize() {
+        XCTAssertEqual(
+            PublicFit.headerTitle(baseSize: 40, naturalWidth: 500, boxWidth: 500),
+            TextFit(size: 40, truncates: false))
+    }
+
+    func testHeaderTitleShrinkingToExactlyHalfDoesNotTruncate() {
+        XCTAssertEqual(
+            PublicFit.headerTitle(baseSize: 40, naturalWidth: 1000, boxWidth: 500),
+            TextFit(size: 20, truncates: false))
     }
 
     func testNameWithZeroWidthTextKeepsBaseSize() {

@@ -41,15 +41,19 @@ enum CondensedFont {
 
     static func ctFont(size: CGFloat, weight: Double) -> CTFont {
         cache.font(for: Key(size: Double(size), weight: weight)) {
-            let attributes: [CFString: Any] = [
-                kCTFontVariationAttribute: [widthAxis: 75, weightAxis: weight],
-                kCTFontFeatureSettingsAttribute: [
-                    [kCTFontOpenTypeFeatureTag: "tnum", kCTFontOpenTypeFeatureValue: 1]
-                ],
-            ]
-            return CTFontCreateWithFontDescriptor(
-                CTFontDescriptorCreateCopyWithAttributes(base, attributes as CFDictionary), size, nil)
+            variableFont(size: size, weight: weight, width: 75)
         }
+    }
+
+    static func variableFont(size: CGFloat, weight: Double, width: Double) -> CTFont {
+        let attributes: [CFString: Any] = [
+            kCTFontVariationAttribute: [widthAxis: width, weightAxis: weight],
+            kCTFontFeatureSettingsAttribute: [
+                [kCTFontOpenTypeFeatureTag: "tnum", kCTFontOpenTypeFeatureValue: 1]
+            ],
+        ]
+        return CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateCopyWithAttributes(base, attributes as CFDictionary), size, nil)
     }
 
     static func font(size: CGFloat, weight: Double = 800) -> Font {

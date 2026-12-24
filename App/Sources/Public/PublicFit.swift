@@ -42,13 +42,14 @@ enum PublicFit {
     static let minimumLabelSize = 24
 
     static func name(baseSize: Int, naturalWidth: Int, boxWidth: Int) -> TextFit {
-        let floor = min(baseSize, max(minimumNameSize, ceilingFraction(baseSize, 70, of: 100)))
-        return fit(baseSize: baseSize, floor: floor, naturalWidth: naturalWidth, boxWidth: boxWidth)
+        let base = max(minimumNameSize, baseSize)
+        let floor = max(minimumNameSize, IntMath.ceilMulDiv(base, 70, 100))
+        return fit(baseSize: base, floor: floor, naturalWidth: naturalWidth, boxWidth: boxWidth)
     }
 
     static func headerTitle(baseSize: Int, naturalWidth: Int, boxWidth: Int) -> TextFit {
         fit(
-            baseSize: baseSize, floor: ceilingFraction(baseSize, 1, of: 2), naturalWidth: naturalWidth,
+            baseSize: baseSize, floor: IntMath.ceilMulDiv(baseSize, 1, 2), naturalWidth: naturalWidth,
             boxWidth: boxWidth)
     }
 
@@ -73,10 +74,6 @@ enum PublicFit {
         return trimmed.isEmpty ? nil : trimmed + suffix
     }
 
-    private static func ceilingFraction(_ value: Int, _ numerator: Int, of denominator: Int) -> Int {
-        (value * numerator + denominator - 1) / denominator
-    }
-
     private static func fit(baseSize: Int, floor: Int, naturalWidth: Int, boxWidth: Int) -> TextFit {
         guard naturalWidth > boxWidth else { return TextFit(size: baseSize, truncates: false) }
         let scaled = boxWidth <= 0 ? 0 : IntMath.mulDiv(baseSize, boxWidth, naturalWidth)
@@ -91,6 +88,12 @@ enum IntMath {
     static func mulDiv(_ a: Int, _ b: Int, _ c: Int) -> Int {
         let product = a.multipliedFullWidth(by: b)
         return c.dividingFullWidth((product.high, product.low)).quotient
+    }
+
+    static func ceilMulDiv(_ a: Int, _ b: Int, _ c: Int) -> Int {
+        let product = a.multipliedFullWidth(by: b)
+        let division = c.dividingFullWidth((product.high, product.low))
+        return division.remainder == 0 ? division.quotient : division.quotient + 1
     }
 
     /// Orders a * b against c * d without overflow, for non-negative operands.
