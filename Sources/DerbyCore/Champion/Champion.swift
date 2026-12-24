@@ -47,7 +47,7 @@ public enum Champion {
     /// sends more cars than `finalistsPerLevel` until a run-off settles it.
     public static func finalists(
         entries: [Entry], levels: [Level], runs: [Run], heats: [Heat],
-        runOffs: [RunOffRound] = [], settings: Settings
+        lineups: [HeatLineup] = [], runOffs: [RunOffRound] = [], settings: Settings
     ) -> FinalistSelection {
         let cut = settings.finalistsPerLevel
         let voidedMain = Set(
