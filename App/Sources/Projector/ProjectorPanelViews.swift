@@ -28,7 +28,7 @@ struct ProjectorDisplayCard: View {
     var body: some View {
         RosterCard {
             Text("PROJECTOR DISPLAY").font(CondensedFont.font(size: 28, weight: 700))
-            if let warning = model.warning { ProjectorWarningCard(warning: warning) }
+            if let warning = model.warning { ProjectorWarningCard(warning: warning, action: model.warningAction) }
             ProjectorWindowControls(model: model)
             ProjectorAutoShowToggle(model: model)
         }

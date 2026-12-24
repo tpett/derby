@@ -12,12 +12,21 @@ final class ProjectorPlannerTests: XCTestCase {
         uuid: "CCC", name: "Other", frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080), isMain: false)
 
     private func plan(
-        open: Bool = true, remembered: String? = nil, _ screens: [ProjectorScreen]? = nil,
-        mirroring: Bool = false
+        open: Bool = true, remembered: String? = nil, look: ProjectorDisplayLook? = nil,
+        _ screens: [ProjectorScreen]? = nil, mirroring: Bool = false
     ) -> ProjectorPlan {
         ProjectorPlanner.plan(
-            isOpen: open, remembered: remembered, screens: screens ?? [laptop, projector],
+            isOpen: open, remembered: remembered, rememberedLook: look, screens: screens ?? [laptop, projector],
             isMirroring: mirroring)
+    }
+
+    private let airplayLook = ProjectorDisplayLook(name: "AirPlay TV", size: CGSize(width: 1920, height: 1080))
+
+    private func airplay(uuid: String, name: String = "AirPlay TV", size: CGSize = CGSize(width: 1920, height: 1080))
+        -> ProjectorScreen
+    {
+        ProjectorScreen(
+            uuid: uuid, name: name, frame: CGRect(origin: CGPoint(x: 1512, y: 0), size: size), isMain: false)
     }
 
     func testAClosedWindowHasNothingToShowOrWarn() {
@@ -68,6 +77,51 @@ final class ProjectorPlannerTests: XCTestCase {
             projector.frame)
         XCTAssertEqual(ProjectorPlanner.repositioning(windowFrame: nil, for: target), projector.frame)
         XCTAssertNil(ProjectorPlanner.repositioning(windowFrame: nil, for: .hidden(.displayLost)))
+    }
+
+    func testAReconnectedDisplayWithANewUUIDIsOfferedNotSilentlyUsedOrSentToTheLaptop() {
+        let returned = airplay(uuid: "NEW")
+        XCTAssertEqual(
+            plan(remembered: "OLD", look: airplayLook, [laptop, returned]),
+            .hidden(.displayIdentityChanged(returned)))
+    }
+
+    func testTheUUIDMatchWinsOverANameAndSizeMatch() {
+        let same = airplay(uuid: "OLD")
+        let lookalike = airplay(uuid: "NEW")
+        XCTAssertEqual(
+            plan(remembered: "OLD", look: airplayLook, [laptop, lookalike, same]),
+            .show(screen: same, frame: same.frame))
+    }
+
+    func testNoOfferWhenTheNameOrTheSizeDiffers() {
+        let renamed = airplay(uuid: "NEW", name: "Living Room")
+        let resized = airplay(uuid: "NEW", size: CGSize(width: 1280, height: 720))
+        XCTAssertEqual(plan(remembered: "OLD", look: airplayLook, [laptop, renamed]), .hidden(.displayLost))
+        XCTAssertEqual(plan(remembered: "OLD", look: airplayLook, [laptop, resized]), .hidden(.displayLost))
+    }
+
+    func testNoOfferWhenTwoDisplaysLookIdentical() {
+        XCTAssertEqual(
+            plan(remembered: "OLD", look: airplayLook, [laptop, airplay(uuid: "N1"), airplay(uuid: "N2")]),
+            .hidden(.displayLost))
+    }
+
+    func testTheLaptopIsNeverOfferedAsTheReturnedDisplay() {
+        let look = ProjectorDisplayLook(name: "Built-in", size: laptop.frame.size)
+        XCTAssertEqual(plan(remembered: "OLD", look: look, [laptop]), .hidden(.displayLost))
+    }
+
+    func testNoOfferWithoutARememberedLook() {
+        XCTAssertEqual(plan(remembered: "OLD", [laptop, airplay(uuid: "NEW")]), .hidden(.displayLost))
+    }
+
+    func testTheIdentityWarningNamesTheDisplayAndEveryWarningHasATitle() {
+        let message = ProjectorWarning.displayIdentityChanged(airplay(uuid: "NEW")).message
+        XCTAssertTrue(message.contains("AirPlay TV"))
+        XCTAssertTrue(ProjectorWarning.displayLost.title.localizedCaseInsensitiveContains("disconnected"))
+        XCTAssertFalse(ProjectorWarning.noDisplay.title.isEmpty)
+        XCTAssertFalse(ProjectorWarning.mirrored.title.isEmpty)
     }
 
     func testEveryWarningTellsTheOperatorWhatToDo() {

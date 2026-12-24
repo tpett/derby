@@ -14,6 +14,19 @@ enum TestPatternLayout {
         return CGRect(x: dx, y: dy, width: size.width - 2 * dx, height: size.height - 2 * dy)
     }
 
+    static func displayLines(for screen: ProjectorScreen) -> (name: String, detail: String) {
+        let size = ProjectorPlanner.frame(for: screen).size
+        let scale = Double(screen.scale).formatted(.number.precision(.fractionLength(0...1)))
+        let pixels = CGSize(
+            width: (size.width * screen.scale).rounded(), height: (size.height * screen.scale).rounded())
+        let drawn = Int((PublicCanvas.fit(in: size).scale * 100).rounded())
+        return (
+            screen.name,
+            "\(Int(size.width)) × \(Int(size.height)) points at \(scale)x = "
+                + "\(Int(pixels.width)) × \(Int(pixels.height)) backing pixels · scenes drawn at \(drawn)%"
+        )
+    }
+
     static func laneColors(laneCount: Int) -> [ThemeToken] {
         guard laneCount > 0 else { return [] }
         return (1...laneCount).map(SceneLane.color(forLane:))
@@ -22,9 +35,11 @@ enum TestPatternLayout {
 
 struct TestPatternView: View {
     let laneCount: Int
+    let screen: ProjectorScreen
 
     var body: some View {
         let safe = TestPatternLayout.safeArea
+        let lines = TestPatternLayout.displayLines(for: screen)
         ZStack {
             Theme.color(.navyDeep)
             Rectangle()
@@ -49,9 +64,17 @@ struct TestPatternView: View {
                             .background(Theme.color(token), in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
-                Text("1920 × 1080 · dashed line marks the 5% margins")
-                    .font(Theme.font(size: CGFloat(TestPatternLayout.labelSize), weight: .semibold))
-                    .foregroundStyle(Theme.color(.tan))
+                VStack(spacing: 12) {
+                    Text(lines.name)
+                        .font(Theme.font(size: CGFloat(TestPatternLayout.labelSize), weight: .bold))
+                        .foregroundStyle(Theme.color(.cream))
+                    Text(lines.detail)
+                        .font(Theme.font(size: CGFloat(TestPatternLayout.labelSize), weight: .semibold))
+                        .foregroundStyle(Theme.color(.tan))
+                    Text("Dashed line marks the 5% margins")
+                        .font(Theme.font(size: CGFloat(TestPatternLayout.labelSize), weight: .semibold))
+                        .foregroundStyle(Theme.color(.tan))
+                }
             }
         }
         .frame(width: PublicCanvas.size.width, height: PublicCanvas.size.height)

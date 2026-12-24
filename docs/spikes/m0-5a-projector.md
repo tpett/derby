@@ -79,6 +79,63 @@ Record the macOS version and display connection (HDMI, USB-C, AirPlay) for each 
 25. Quit the spike with a hold active. Is the assertion released?
 26. Choose one of the two sleep mechanisms for the product.
 
+## AirPlay extended display
+
+**Owner decision:** the race projector is an AirPlay display used as an extended display (System Settings > Displays, then "Use as" separate display), on a Mac running macOS 15 or macOS 26, with no wired display. Nothing below has been observed on that setup; every row marked UNVERIFIED must be checked with the list at the end of this section.
+
+### What is known
+
+| # | Fact | Source |
+|---|---|---|
+| 1 | `NSScreen.screens` must not be cached. Screens can be added, removed or reconfigured at any time, and the app is told with `didChangeScreenParametersNotification`. Index 0 is the primary screen, the one with the menu bar. | [NSScreen.screens](https://developer.apple.com/documentation/appkit/nsscreen/screens) |
+| 2 | The notification is posted on the main actor when the display configuration changes, from the Displays settings or programmatically. It has no `userInfo`, so it says nothing about which display changed. | [didChangeScreenParametersNotification](https://developer.apple.com/documentation/appkit/nsapplication/didchangescreenparametersnotification) |
+| 3 | Apple documents no count or timing for those notifications. Other Mac apps coalesce them: AltTab throttles 200 ms, a Hammerspoon issue shows 0.25 s. That is practice, not a guarantee. A burst while an AirPlay display connects is plausible. | [AltTab](https://github.com/lwouis/alt-tab-macos/blob/master/src/events/ScreensEvents.swift), [Hammerspoon #3597](https://github.com/Hammerspoon/hammerspoon/issues/3597); burst size UNVERIFIED |
+| 4 | An AirPlay display can be added as another display or as a mirror; Apple's Displays settings offer "Use as" per display, with mirror or extended desktop. Option-dragging one display onto another mirrors them. | [Extend or mirror your Mac desktop](https://support.apple.com/guide/mac-help/extend-mirror-mac-desktop-multiple-displays-mchlb5f905a1/mac) |
+| 5 | A review of an Apple TV as an extended Mac display (2023) found latency low, resolution and scaling settings available as for a wired display, and a manual reconnect each time the Mac is used. No numbers were given. | [XDA Developers](https://www.xda-developers.com/apple-tv-mac-display-pros-cons) |
+| 6 | A community answer says AirPlay screen mirroring is 30 fps, 1080p, SDR. That is a forum claim about mirroring, not Apple documentation. Another user reports 3840 x 2160 as the maximum for an AirPlay extended display on a recent Mac. Treat both as anecdotes. | [Apple Community](https://discussions.apple.com/thread/255477555), [Ask Different](https://apple.stackexchange.com/questions/302336/maximum-screen-resolution-with-airplay-extend-display-on-the-apple-tv-4k) |
+| 7 | `CGDirectDisplayID` can persist across processes and typically stays constant until restart. Quartz assigns it from vendor, model, serial and IORegistry position. It is not a durable identity. | [CGDirectDisplayID](https://developer.apple.com/documentation/coregraphics/cgdirectdisplayid) |
+| 8 | The display UUID from `CGDisplayCreateUUIDFromDisplayID` was reported stable across reconnects, reboots and ID renumbering for BetterDisplay virtual displays. For two same-model wired panels on one Apple silicon Mac, the UUID stayed with the Mac's display engine, so after a reconnect it could point at the other panel. | [Sunshine PR #6023](https://github.com/SunshineStream/Sunshine/pull/6023), [DéjàView investigation](https://github.com/morrissimo/dejaview/blob/main/docs/display-identity-investigation.md) |
+| 9 | Connecting an AirPlay display needs the receiver to be discovered first. System Settings only discovers receivers while it is the frontmost app, and quitting it right after choosing the device aborted a connection. Reported on macOS 27.2.1. | [airplay-screen internals](https://github.com/drumandbytes/airplay-screen/blob/main/docs/internals.md) |
+| 10 | A user on macOS 12.6.2 reported that an AirPlay extended display did not turn off when the Mac was idle. An older thread reports AirPlay disconnecting when the Mac sleeps. Both are anecdotes on other macOS versions. | [Ask Different 451976](https://apple.stackexchange.com/questions/451976/turn-off-displays-when-inactive-even-when-connected-to-airplay), [Apple Community 4980294](https://discussions.apple.com/thread/4980294) |
+| 11 | `NSScreen.localizedName` for an AirPlay display (probably the receiver's name). | UNVERIFIED |
+| 12 | The UUID of an AirPlay display staying the same after disconnect and reconnect, after wake, and after the receiver is restarted. | UNVERIFIED |
+| 13 | Size and backing scale of the `NSScreen` (1920 x 1080 at 1x, 3840 x 2160 at 1x or 2x, or a scaled mode), and whether the receiver or the Mac chooses it. | UNVERIFIED |
+| 14 | A borderless window above the menu bar covering the AirPlay screen, versus native full screen, and the effect of "Displays have separate Spaces". | UNVERIFIED |
+| 15 | Whether the AirPlay display disconnects on its own when idle, when the Mac or the receiver sleeps, or when Wi-Fi drops, and how soon `NSScreen` and the notification follow. | UNVERIFIED |
+| 16 | Frame rate and end-to-end delay of an extended AirPlay display, and whether the 0.4 s scene fade looks smooth over it. | UNVERIFIED |
+
+### What the app does about it
+
+- **Possible bursts.** A lost display hides the window at once, because AppKit may already have moved a window off a vanished screen onto the laptop. Showing or moving the window waits until the screen list has been quiet for `ProjectorHost.settleInterval` (1 s). Wake from sleep re-checks the screens too.
+- **Identity.** The remembered display is matched by UUID. If it is missing and exactly one non-main display has the remembered name and size, the window stays hidden and Race Control shows a warning with a "Use ..." button. Nothing is ever put on the main screen on its own. The remembered name and size are refreshed whenever the window is shown.
+- **Resolution change.** A new frame for the same display moves the window after the same settle delay. The scenes are drawn at 1920 x 1080 and scaled to fit, with bars for other ratios; 1280 x 720, 3840 x 2160, 16:10 and ultrawide sizes are unit-tested.
+- **Sleep.** The `ProcessInfo` activity is held from open to close, including while the window is hidden because the display is gone.
+- **Disconnect warning.** The Race Control warning is a large card at the top of the screen with a title and the next step. The Projector panel shows the same card.
+- **Test pattern.** It prints the display name, size in points, scale, backing pixel size (points times scale, not necessarily what the receiver outputs) and how much the scenes are scaled, so the operator can compare it with what the Displays settings say.
+- **Not changed: scene fade.** Nothing found justifies removing the 0.4 s fade. It already turns off under macOS Reduce Motion. Step 6 below decides whether to ship a setting.
+
+### Manual checklist for the AirPlay projector
+
+Needs the race Mac, the AirPlay receiver and the projector. Record the macOS version (15 or 26, with build), Mac model, receiver model and whether it is on Ethernet or Wi-Fi. Mark each step PASS, FAIL or NOT RUN with the numbers asked for. Keep screenshots out of the repo if they show children.
+
+1. **Connect.** System Settings > Displays > add the AirPlay display, then set "Use as" to a separate display, not a mirror. Expect it listed as its own display. Report: its name, the resolution and scale the Displays settings show, and how many seconds the connection took.
+2. **Open the public screen.** Run `projector-spike --list` (or open Derby's Projector panel) and note the display's UUID and name. In Derby choose Open Public Screen. Expect the window on the AirPlay display, nothing covering the laptop. Report: whether the Projector panel names the AirPlay display, and whether the menu bar or Dock shows over the window.
+3. **Test pattern.** Show the test pattern. Expect all four edges of the cream border visible on the projector, the dashed margin inside it, and the name and size lines matching step 1. The backing pixel figure is points times scale; it can differ from the output resolution the receiver reports, so report both. Report: which edges are cut off (overscan), the size line as printed, and a photo of the projector.
+4. **Letterboxing.** Note whether bars appear for the receiver's aspect ratio. If the receiver offers a lower resolution, switch to 1280 x 720 and then to the highest mode. Expect the pattern to stay centred with even bars, text sharp. Report: each resolution tried, the pattern size line, and any blur.
+5. **Rehearsal heat.** Stage and run a simulated heat with Now Racing on screen. Expect the lanes to move in step with Race Control. Report: your judgement of delay in seconds against the laptop, and any stutter.
+6. **Scene changes.** Switch between Welcome, Now Racing, Heat Result and Standings several times. Expect clean cross-fades. Report: whether fades stutter or tear. Then turn on System Settings > Accessibility > Display > Reduce motion and repeat; report whether the cuts look better.
+7. **Disconnect mid-session.** With a heat on screen, turn the receiver off (or choose Disconnect in Displays). Expect, within a few seconds: the public window gone from the laptop at once, the large warning on Race Control, racing and timing unaffected. Report: seconds until the warning, whether the window ever appeared on the laptop, and a screenshot of Race Control.
+8. **Reconnect.** Connect again as in step 1. Before disconnecting in step 7 and again after reconnecting, run `projector-spike --list` and save both outputs, because the Projector panel shows names, not UUIDs. Expect the window to return to the AirPlay display about one second after it settles, no operator action. If instead a "Use ..." warning appears, the UUID changed: press the button and report both `--list` captures. Report: seconds from connecting to the window returning, and whether it flickered.
+9. **Reconnect with a power cycle.** Turn the receiver off and on, and reconnect, capturing `projector-spike --list` before, while it is away and after. Expect the display to be absent from the list while it is off, and the window to hide with the warning, then return (or offer "Use ...") after reconnecting. Report whether the same UUID came back.
+10. **Sleep and wake.** With the public screen open and no heat running, put the Mac to sleep from the Apple menu, wait one minute, wake it. Expect the AirPlay display to return, or a warning if it does not. Report: whether the display reconnected by itself, how long it took, whether the window returned, and the `projector-spike --list` UUID before and after.
+11. **Idle.** Set the display sleep time to its shortest, leave the public screen open and idle for twice that time. Expect the projector to stay lit. Report: `pmset -g assertions` output, whether the projector blanked or the AirPlay display disconnected, and the Mac and receiver power settings.
+12. **Change the AirPlay resolution.** In Displays, change the AirPlay display's resolution with the window open. Expect the window to follow within a couple of seconds, with no flapping on and off. Report: the number of window moves you saw, the final size line on the test pattern, and any time the window covered the wrong screen.
+13. **Mirroring toggle.** Switch "Use as" to mirror. Expect the window hidden and the "Displays are mirrored" warning. Switch back. Expect the window to return. Report any step that left the laptop display covered.
+14. **Spaces setting.** Repeat steps 2 and 7 with "Displays have separate Spaces" on and then off (needs a logout). Report any difference.
+15. **Screenshots.** Race Control during step 7; the Projector panel after step 8; a photo of the test pattern at the final resolution; `projector.log` if the spike was used.
+
+Report back as one table: step, PASS, FAIL or NOT RUN, and the numbers above, plus the macOS build and receiver model.
+
 ## M0.5b acceptance gate
 
 Each mode gets its own verdict. **YES for a mode requires all of its conditions on the real laptop and projector.** Mark every step PASS, FAIL, N/A or NOT RUN. N/A needs a reason. NOT RUN counts as a failure for required conditions.
@@ -103,7 +160,7 @@ Each mode gets its own verdict. **YES for a mode requires all of its conditions 
 
 ### Optional and N/A
 
-- Step 18 (AirPlay) is optional; NOT RUN does not fail a mode. The product still prefers a wired connection.
+- Step 18 (AirPlay) is optional for the borderless and native full screen verdicts. The race projector is AirPlay, so the checklist in "AirPlay extended display" above is required for the event.
 - Step 17 is N/A if the projector cannot be made the primary display.
 - Step 5 is N/A if the Spaces setting cannot be changed on the laptop; say so.
 - Step 24 is N/A for a mechanism that step 22 or 23 showed does not hold an assertion.

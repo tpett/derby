@@ -6,12 +6,14 @@ struct ProjectorScreen: Equatable {
     var name: String
     var frame: CGRect
     var isMain: Bool
+    var scale: CGFloat
 
-    init(uuid: String, name: String, frame: CGRect, isMain: Bool) {
+    init(uuid: String, name: String, frame: CGRect, isMain: Bool, scale: CGFloat = 1) {
         self.uuid = Self.normalized(uuid)
         self.name = name
         self.frame = frame
         self.isMain = isMain
+        self.scale = scale
     }
 
     static func normalized(_ uuid: String) -> String {
@@ -19,10 +21,34 @@ struct ProjectorScreen: Equatable {
     }
 }
 
+struct ProjectorDisplayLook: Equatable {
+    var name: String
+    var size: CGSize
+
+    init(name: String, size: CGSize) {
+        self.name = name
+        self.size = size
+    }
+
+    init(_ screen: ProjectorScreen) {
+        self.init(name: screen.name, size: ProjectorPlanner.frame(for: screen).size)
+    }
+}
+
 enum ProjectorWarning: Equatable {
     case noDisplay
     case displayLost
     case mirrored
+    case displayIdentityChanged(ProjectorScreen)
+
+    var title: String {
+        switch self {
+        case .noDisplay: "No projector display"
+        case .displayLost: "Projector display disconnected"
+        case .mirrored: "Displays are mirrored"
+        case .displayIdentityChanged: "Projector display came back as a new device"
+        }
+    }
 
     var message: String {
         switch self {
@@ -33,6 +59,9 @@ enum ProjectorWarning: Equatable {
         case .mirrored:
             "Displays are mirrored, so the audience would see the management window. "
                 + "Switch to an extended display in System Settings > Displays."
+        case .displayIdentityChanged(let screen):
+            "A display named \u{201C}\(screen.name)\u{201D} of the same size appeared, but macOS gave it a new identity, "
+                + "so it is not assumed to be the projector. The public screen stays hidden until you confirm it."
         }
     }
 }
@@ -45,7 +74,8 @@ enum ProjectorPlan: Equatable {
 
 enum ProjectorPlanner {
     static func plan(
-        isOpen: Bool, remembered: String?, screens: [ProjectorScreen], isMirroring: Bool
+        isOpen: Bool, remembered: String?, rememberedLook: ProjectorDisplayLook? = nil,
+        screens: [ProjectorScreen], isMirroring: Bool
     ) -> ProjectorPlan {
         guard isOpen else { return .closed }
         if isMirroring { return .hidden(.mirrored) }
@@ -54,8 +84,18 @@ enum ProjectorPlanner {
             return .show(screen: screen, frame: frame(for: screen))
         }
         let wanted = ProjectorScreen.normalized(remembered)
-        guard let screen = screens.first(where: { $0.uuid == wanted }) else { return .hidden(.displayLost) }
+        guard let screen = screens.first(where: { $0.uuid == wanted }) else {
+            guard let look = rememberedLook, let candidate = lookalike(of: look, in: screens) else {
+                return .hidden(.displayLost)
+            }
+            return .hidden(.displayIdentityChanged(candidate))
+        }
         return .show(screen: screen, frame: frame(for: screen))
+    }
+
+    private static func lookalike(of look: ProjectorDisplayLook, in screens: [ProjectorScreen]) -> ProjectorScreen? {
+        let matches = screens.filter { !$0.isMain && ProjectorDisplayLook($0) == look }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// `NSScreen.frame`, not `visibleFrame`, so the window covers the menu bar and Dock region.
@@ -90,6 +130,9 @@ final class UserDefaultsProjectorStorage: ProjectorStorage {
 struct ProjectorDisplayStore {
     static let key = "projectorDisplayUUID"
 
+    static let nameKey = "projectorDisplayName"
+    static let sizeKey = "projectorDisplaySize"
+
     let storage: any ProjectorStorage
 
     init(storage: any ProjectorStorage = UserDefaultsProjectorStorage()) {
@@ -102,7 +145,25 @@ struct ProjectorDisplayStore {
         return uuid.isEmpty ? nil : uuid
     }
 
-    func remember(_ uuid: String) { storage.set(ProjectorScreen.normalized(uuid), forKey: Self.key) }
+    var rememberedLook: ProjectorDisplayLook? {
+        guard remembered != nil, let name = storage.string(forKey: Self.nameKey),
+            let size = storage.string(forKey: Self.sizeKey)
+        else { return nil }
+        let parts = size.split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2 else { return nil }
+        return ProjectorDisplayLook(name: name, size: CGSize(width: parts[0], height: parts[1]))
+    }
 
-    func forget() { storage.set(nil, forKey: Self.key) }
+    func remember(_ screen: ProjectorScreen) {
+        let look = ProjectorDisplayLook(screen)
+        storage.set(screen.uuid, forKey: Self.key)
+        storage.set(look.name, forKey: Self.nameKey)
+        storage.set("\(Int(look.size.width))x\(Int(look.size.height))", forKey: Self.sizeKey)
+    }
+
+    func forget() {
+        storage.set(nil, forKey: Self.key)
+        storage.set(nil, forKey: Self.nameKey)
+        storage.set(nil, forKey: Self.sizeKey)
+    }
 }

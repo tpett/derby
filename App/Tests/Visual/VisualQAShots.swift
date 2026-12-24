@@ -84,10 +84,14 @@ extension VisualQAScenario {
         return model
     }
 
+    private static let airPlayScreen = ProjectorScreen(
+        uuid: "C", name: "Travis's Apple TV", frame: CGRect(x: 1512, y: 0, width: 2560, height: 1080), isMain: false)
+
     private func publicWindow(testPattern: Bool) -> some View {
         let host = ProjectorHost(
-            environment: FakeEnvironment([]), store: ProjectorDisplayStore(storage: MemoryProjectorStorage()),
-            sleep: FakeSleep(), driver: FakeDriver())
+            environment: FakeEnvironment([Self.airPlayScreen]),
+            store: ProjectorDisplayStore(storage: MemoryProjectorStorage()), sleep: FakeSleep(), driver: FakeDriver())
+        host.open()
         host.showsTestPattern = testPattern
         return PublicWindowRoot(host: host, session: midRace)
     }
@@ -108,7 +112,9 @@ extension VisualQAScenario {
             Shot("public-podium", width: 1920, height: 1080, end.podium(level: 0)),
             Shot("public-podium-champion", width: 1920, height: 1080, end.championPodium()),
             Shot("public-design-awards", width: 1920, height: 1080, mid.designAwards()),
-            Shot("public-test-pattern", width: 1920, height: 1080, TestPatternView(laneCount: 4)),
+            Shot(
+                "public-test-pattern", width: 1920, height: 1080,
+                TestPatternView(laneCount: 4, screen: Self.airPlayScreen)),
             Shot("public-window-letterbox", width: 1280, height: 1024, publicWindow(testPattern: false)),
             Shot("public-window-test-pattern-wide", width: 2560, height: 1080, publicWindow(testPattern: true)),
         ]

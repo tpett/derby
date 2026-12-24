@@ -26,7 +26,9 @@ struct RaceControlScreen: View {
                         .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
                         .accessibilityLabel(message.isError ? "Error: \(message.text)" : message.text)
                 }
-                if let warning = projector?.warning { ProjectorWarningCard(warning: warning) }
+                if let warning = projector?.warning {
+                    ProjectorWarningCard(warning: warning, action: panel.warningAction)
+                }
                 BannerCard(model: model)
                 PromptsCard(model: model)
                 HStack(alignment: .top, spacing: 24) {

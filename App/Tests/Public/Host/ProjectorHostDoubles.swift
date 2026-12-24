@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 @testable import DerbyApp
 
@@ -34,4 +35,28 @@ final class MemoryProjectorStorage: ProjectorStorage {
     var values: [String: String] = [:]
     func string(forKey key: String) -> String? { values[key] }
     func set(_ value: String?, forKey key: String) { values[key] = value }
+}
+
+@MainActor
+final class FakeSettleScheduler: SettleScheduling {
+    struct Pending {
+        var delay: TimeInterval
+        var action: @MainActor () -> Void
+        var cancelled = false
+    }
+    private(set) var scheduled: [Pending] = []
+
+    var live: [Pending] { scheduled.filter { !$0.cancelled } }
+
+    func schedule(after delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> () -> Void {
+        scheduled.append(Pending(delay: delay, action: action))
+        let index = scheduled.count - 1
+        return { [weak self] in self?.scheduled[index].cancelled = true }
+    }
+
+    func fire() {
+        let due = live
+        for index in scheduled.indices { scheduled[index].cancelled = true }
+        for pending in due { pending.action() }
+    }
 }

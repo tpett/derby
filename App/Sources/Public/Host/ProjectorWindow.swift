@@ -139,7 +139,8 @@ struct SystemDisplayEnvironment: ProjectorDisplayEnvironment {
         return all.compactMap { screen in
             guard let uuid = Self.uuid(of: screen) else { return nil }
             return ProjectorScreen(
-                uuid: uuid, name: screen.localizedName, frame: screen.frame, isMain: screen == all.first)
+                uuid: uuid, name: screen.localizedName, frame: screen.frame, isMain: screen == all.first,
+                scale: screen.backingScaleFactor)
         }
     }
 
@@ -172,11 +173,13 @@ extension ProjectorHost {
         driver.onClosedByUser = { [weak host] in host?.windowClosedByUser() }
         driver.onEscape = { [weak host] in host?.close() }
         driver.onTerminate = { [weak host] in host?.appWillTerminate() }
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak host] _ in
-            MainActor.assumeIsolated { host?.screensChanged() }
+        let changed: @Sendable (Notification) -> Void = { [weak host] _ in
+            MainActor.assumeIsolated { host?.screenParametersChanged() }
         }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: changed)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: changed)
         return host
     }
 }
