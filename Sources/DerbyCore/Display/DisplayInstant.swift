@@ -10,9 +10,10 @@ public struct DisplayInstant: Hashable, Comparable, Sendable {
 
     /// Saturates at the largest instant; a negative `seconds` counts as zero.
     func adding(seconds: Int) -> DisplayInstant {
-        let (micros, tooBig) = Int64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000)
-        let (sum, overflow) = microseconds.addingReportingOverflow(tooBig ? Int64.max : micros)
-        return DisplayInstant(microseconds: overflow ? Int64.max : sum)
+        let (high, low) = UInt64(max(0, seconds)).multipliedFullWidth(by: 1_000_000)
+        let headroom = UInt64(bitPattern: Int64.max &- microseconds)
+        guard high == 0, low < headroom else { return DisplayInstant(microseconds: .max) }
+        return DisplayInstant(microseconds: microseconds &+ Int64(bitPattern: low))
     }
 
     /// Nil when the difference does not fit in an `Int64`.

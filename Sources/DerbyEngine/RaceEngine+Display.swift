@@ -9,8 +9,6 @@ extension DisplayStateSnapshot {
 }
 
 extension RaceEngine {
-    /// Stores the scene the public window shows, so it survives a reopen. Writes nothing when
-    /// the stored scene and hold already match.
     public func setDisplayScene(_ scene: DisplayScene, manualHold: Bool) throws {
         let storage = scene.storage
         try execute("set-display-scene") { tx in

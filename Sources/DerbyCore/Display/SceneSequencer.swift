@@ -36,7 +36,7 @@ public struct SceneSequencer: Hashable, Sendable {
     public mutating func handle(_ event: DisplayEvent, at now: DisplayInstant, settings: Settings) {
         switch event {
         case .staged:
-            if scene != .nowRacing {
+            if scene != .nowRacing || manualHold {
                 resume = Resume(scene: scene, manualHold: manualHold, phase: phase)
             }
             show(.nowRacing, at: now, phase: nil, hold: false)
@@ -56,7 +56,6 @@ public struct SceneSequencer: Hashable, Sendable {
         }
     }
 
-    /// Moves through every automatic phase that ended by `now`.
     public mutating func advance(to now: DisplayInstant, settings: Settings, standingsRows: Int) {
         while let phase {
             let end = deadline(of: phase, settings: settings, rows: standingsRows)
@@ -68,7 +67,6 @@ public struct SceneSequencer: Hashable, Sendable {
         }
     }
 
-    /// When `advance` will next change the scene; nil when nothing is scheduled.
     public func nextChange(settings: Settings, standingsRows: Int) -> DisplayInstant? {
         phase.map { deadline(of: $0, settings: settings, rows: standingsRows) }
     }
