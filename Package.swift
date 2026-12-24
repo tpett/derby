@@ -34,6 +34,10 @@ let package = Package(
             dependencies: ["DerbyCore", "DerbyStore", "DerbyTimer"]
         ),
         .executableTarget(
+            name: "DerbyRehearsal",
+            dependencies: ["DerbyEngine", "DerbyStore"]
+        ),
+        .executableTarget(
             name: "DerbyAuditWriter",
             dependencies: ["DerbyStore"],
             path: "Tests/DerbyAuditWriter"

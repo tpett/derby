@@ -156,6 +156,61 @@ struct EngineSaveCheckInTests {
         }
     }
 
+    private func racedCar(_ h: EngineHarness) throws -> (id: EntryID, number: Int) {
+        try h.engine.updateSettings { $0.grouping = .separate }
+        try h.addReadyCars(5)
+        try h.engine.buildSchedule(seed: 1)
+        let heats = try h.storedHeats()
+        let id = try #require(heats[0].lanes.compactMap { $0 }.first.map(EntryID.init))
+        try h.acceptPresent(heats[0].id)
+        for heat in heats.dropFirst() where heat.lanes.contains(id.rawValue) {
+            try h.engine.skipHeat(Int(heat.id))
+        }
+        return (id, try #require(try h.entryRecord(id.rawValue).carNumber))
+    }
+
+    @Test func savingANewLevelAfterRacingMakesUpTheLanesStillNeeded() async throws {
+        try await withEngine { h in
+            let car = try racedCar(h)
+            let counted = try h.allRuns().filter { $0.entryID == car.id.rawValue }.map(\.lane)
+            let before = try h.storedHeats().count
+            let start = try h.auditRows().count
+            try h.engine.saveCheckIn(
+                car.id, form(details(level: 2), number: car.number, weight: 490, inspection: .passed))
+            let made = Array(try h.storedHeats().dropFirst(before))
+            #expect(made.count == 4 - counted.count)
+            #expect(made.allSatisfy { $0.group == "level-2" && $0.kind == .oneOff && $0.counts })
+            let lanes = made.compactMap { $0.lanes.firstIndex(of: car.id.rawValue).map { $0 + 1 } }
+            #expect(Set(lanes).isDisjoint(with: counted))
+            let rows = Array(try h.auditRows().dropFirst(start))
+            #expect(Set(rows.map(\.command)) == ["save-check-in"])
+            #expect(Set(rows.map(\.groupID)).count == 1)
+        }
+    }
+
+    @Test func movingToOpenAtCheckInAfterRacingMakesUpTheLanesInTheOpenGroup() async throws {
+        try await withEngine { h in
+            let car = try racedCar(h)
+            let before = try h.storedHeats().count
+            try h.engine.saveCheckIn(
+                car.id,
+                form(details(level: 1), number: car.number, weight: 490, inspection: .failed, moveToOpen: true))
+            let made = Array(try h.storedHeats().dropFirst(before))
+            #expect(!made.isEmpty)
+            #expect(made.allSatisfy { $0.group == "open" && $0.counts })
+        }
+    }
+
+    @Test func savingTheSameLevelAfterRacingMakesNothing() async throws {
+        try await withEngine { h in
+            let car = try racedCar(h)
+            let heats = try h.storedHeats()
+            try h.engine.saveCheckIn(
+                car.id, form(details(level: 1), number: car.number, weight: 480, inspection: .passed))
+            #expect(try h.storedHeats() == heats)
+        }
+    }
+
     @Test func moveToOpenChangesTheClassKeepingTheLevelInTheSameGroup() async throws {
         try await withEngine { h in
             let id = try h.engine.saveCheckIn(nil, form(number: 7, inspection: .failed, moveToOpen: true))

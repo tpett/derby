@@ -28,7 +28,7 @@ public struct CheckInSave: Sendable, Equatable {
 extension RaceEngine {
     /// Adds the car (nil `id`) or edits it, and applies weight, inspection and presence, in one
     /// audited transaction. Saving marks an active car present; a withdrawn car's presence is
-    /// left as it was.
+    /// left as it was. A changed level or class makes up lanes as `editEntry` does.
     @discardableResult
     public func saveCheckIn(_ id: EntryID?, _ form: CheckInSave) throws -> EntryID {
         try execute("save-check-in") { tx in
@@ -69,6 +69,7 @@ extension RaceEngine {
             let overLimit = form.weight.map { !$0.isWithin(limit: limit) } ?? false
             try Self.save(
                 old, new, reasons: overLimit ? ["weight": "over limit"] : [:], in: tx)
+            if existing != nil { _ = try Self.makeUpsForGroupChange(from: old, to: new, in: tx) }
             return EntryID(old.id!)
         }
     }

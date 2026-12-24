@@ -91,6 +91,8 @@ enum SettingsMessages {
             "Those lanes do not fit this run-off. Put every tied car in a lane of the track, once."
         case .championDisabled: "The champion race is turned off in Event Settings."
         case .championHasNoFinalists: "No car has finished a run yet, so there is nobody to race."
+        case .rehearsalNeedsEmptyEvent: "The rehearsal kit only fills an event that has no cars."
+        case .rehearsalNeedsEveryLevel: "The rehearsal kit needs all five program levels turned on."
         }
     }
 
