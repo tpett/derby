@@ -4,9 +4,9 @@ The risk: the laptop fails during the event ([build-plan.md](build-plan.md#risks
 
 ## Before the drill can pass
 
-One thing in the app, as merged when this page was written, decides whether the drill can pass. Check it first; a failure here is a finding, not a drill failure to work around.
+One thing decides whether the drill can pass. Check it first; a failure here is a finding, not a drill failure to work around.
 
-1. **Backups must actually be written.** The engine and store have the whole mechanism (a snapshot after every accepted heat, and one every 5 minutes), and Event Settings stores a destination folder. Nothing in the app yet starts it: `RaceEngine.backUpOnAcceptance` is not called anywhere in the app, and no 5-minute timer runs. If the destination folder stays empty after accepting heats (step 2 below), the drill stops there.
+1. **Backups must actually be written.** The app writes a snapshot after every accepted heat and every 5 minutes, and File > Back Up Now (⇧⌘U) writes one on demand, into the destination folder set in Event Settings. If the destination folder stays empty after accepting heats (step 2 below), the drill stops there.
 
 Restoring uses File > Restore From Backup… (also on the Welcome screen, shortcut ⌥⌘R). Never use Open Event on a snapshot folder: the app would write into the backup (journal files, and any schema upgrade) and its photos would not resolve.
 
