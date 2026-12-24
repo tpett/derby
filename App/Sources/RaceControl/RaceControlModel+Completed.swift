@@ -8,6 +8,19 @@ extension RaceControlModel {
             laneCount: laneCount, name: { name(of: $0).text })
     }
 
+    func isExpanded(heat id: Int) -> Bool {
+        expandedHeats.contains(id) || editingHeat == id || swapHeat == id
+    }
+
+    func toggleExpanded(heat id: Int) {
+        guard editingHeat != id, swapHeat != id else { return }
+        if expandedHeats.contains(id) {
+            expandedHeats.remove(id)
+        } else {
+            expandedHeats.insert(id)
+        }
+    }
+
     func editDraft(lane: Int) -> LaneDraft { editDrafts[lane] ?? LaneDraft() }
 
     func editedCells(heat id: Int) -> [CompletedLaneCell] {

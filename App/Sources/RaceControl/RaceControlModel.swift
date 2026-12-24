@@ -23,6 +23,7 @@ final class RaceControlModel {
     var makeUpNeeds: [MakeUpPrompt] = []
     var prompts: [RunPromptRow] = []
     var editingHeat: Int?
+    var expandedHeats: Set<Int> = []
     var editDrafts: [Int: LaneDraft] = [:]
 
     private var drafts: [Int: LaneDraft] = [:]

@@ -56,7 +56,9 @@ final class DesignAwardsLayoutTests: XCTestCase {
     }
 
     func testAvailableHeightIsWhatTheHeaderAndPaddingLeave() {
-        XCTAssertEqual(DesignAwardsLayout.availableHeight, 1080 - SceneHeaderLayout.height - 2 * DesignAwardsLayout.verticalPadding)
+        XCTAssertEqual(
+            DesignAwardsLayout.availableHeight,
+            1080 - SceneHeaderLayout.height - 2 * DesignAwardsLayout.verticalPadding)
         XCTAssertEqual(DesignAwardsLayout.availableHeight, 872)
     }
 

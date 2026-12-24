@@ -24,4 +24,15 @@ final class CompletedHeatsLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual((full - empty) / 3, TargetControl.minHeight + 24)
         }
     }
+
+    func testExpandingAHeatShowsEveryLane() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel(cars: 8)
+            await m.stageAndAccept()
+            let collapsed = LayoutProbe.fittingHeight(of: Host(model: m), width: cardWidth)
+            m.toggleExpanded(heat: f.heats[0].id)
+            let expanded = LayoutProbe.fittingHeight(of: Host(model: m), width: cardWidth)
+            XCTAssertGreaterThanOrEqual(expanded - collapsed, 4 * TargetControl.minHeight)
+        }
+    }
 }

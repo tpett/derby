@@ -37,7 +37,7 @@ Screenshots: `admin-race-control.png`, `admin-race-control-tall.png` (mid-race),
 | No Projector Screen card (scene buttons, auto-show toggle) and no "Projector: Now Racing" chip. | High (planned) | Fixed: `ProjectorPanelCard`, with the window status as a line under the title; Timer & Display has a matching Projector Display card |
 | The banner spans the page above both columns; the mockup puts it inside the Current Heat card. Status shows as plain text lines ("Timer connected.", backup line) instead of header chips. | Low | Not fixed |
 | Lane rows have a bare lane number, no colored lane circle, no car name ("Car 12 · Sasquatch Express"), and the place is a numeral ("1") rather than "2nd". | Low | Not fixed |
-| Completed Heats lists every lane of every heat with four buttons; the mockup is one line per heat with text links. "Re-run car" was a small text link, well under 44 px. | Low | Not fixed; the link is now a 44 px target (`TargetLinkButtonStyle`) |
+| Completed Heats listed every lane of every heat with four buttons; the mockup is one line per heat with text links. | Low | Fixed (decision 4): one line per heat, title and status chip with Edit times, Re-run and Void links. The heat title opens its lanes (car, time, place, "Re-run car", "Swap lanes"); closed, the same facts are the title's tooltip and accessibility value (`CompletedHeatRow.summary`). Editing or swapping a heat opens it. `CompletedHeatsLayoutTests` hold a heat to one 44 px line |
 | Completed Heats shows times such as `3.012` and `3.086`: trailing zeros are dropped by design (`LaneTimeText`, tested). Columns do not line up. | Low | Not fixed, by design |
 | Ties card (finished state) and the champion banner ("Stage Champion race · Heat 6") render as intended. | | OK |
 
@@ -189,7 +189,8 @@ Screenshot: `public-design-awards.png` (Adventurers, Wood Block). Mockup: `publi
 | Discrepancy | Severity | Status |
 |---|---|---|
 | No header; the group label was a large orange title at the left. | High | Fixed: header with the group label and "DESIGN AWARDS" on the right |
-| The cards are smaller than the mockup (240 px photo against about 326) and the bottom third of the screen is empty. The layout constants are pinned by `DesignAwardsLayoutTests`. | Medium | Not fixed: owner question |
+| The cards were smaller than the mockup (240 px photo against about 326) and the bottom third of the screen was empty. | Medium | Fixed (decision 3): 880 x 364 cards with a 400 x 300 photo, 64 px side margins, 32 px gutters; two rows are 760 of the 872 px below the header. Re-pinned in `DesignAwardsLayoutTests`. Re-rendered and viewed: the longest title and the full names fit |
+| The mockup draws a "CAR PHOTO" placeholder, first name plus initial and a two-line caption. | | screens.md wins: no placeholder, full names shrunk to 56 px then truncated, one caption line |
 | The label separator is a comma ("Adventurers, Wood Block"); the mockup uses a dot. race-rules.md writes "All levels, Wood Block", so the comma stays. | | OK (docs win) |
 
 ## Defects against existing requirements (follow-up work, not fixed here)
@@ -205,6 +206,6 @@ These are not open questions: a written requirement is not met. Each needs a bea
 
 1. **Sidebar chrome.** Restyle to the mockup (navy panel, orange selected pill, logo tile, troop and racer-count footer) or keep the native sidebar? Owner: design. It is the most visible difference on every management screen; screens.md only says "native SwiftUI controls styled to match".
 2. **Mockup items screens.md does not mention:** the Heat Result footer ("UP NEXT · HEAT 8"), the Podium "CHAMPION" label, status chips in the Race Control header, and Rounds and Racers-to-schedule on Heat Schedule. Owner: product, to add to screens.md or drop from the mockups.
-3. **Design Awards card size.** Grow the cards toward the mockup (and re-pin `DesignAwardsLayoutTests`) or keep the smaller cards? Owner: design.
-4. **Completed Heats density.** Keep a row per lane or fold to the mockup's one line per heat? Owner: design.
+3. **Design Awards card size.** Decided: grow toward the mockup; `DesignAwardsLayoutTests` re-pinned.
+4. **Completed Heats density.** Decided: one line per heat, lanes behind the heat title.
 5. **Screenshots in CI.** Upload the PNGs as a CI artifact, or leave them local? Owner: whoever owns the CI setup.

@@ -31,6 +31,13 @@ struct CompletedHeatRow: Identifiable, Equatable {
     var canVoid: Bool { status == .done }
     var canSwap: Bool { status == .done }
     var canRestore: Bool { status == .voided }
+
+    var summary: String {
+        cells.map { cell in
+            let place = cell.place.map { ", \(Ordinal.spoken($0))" } ?? ""
+            return "Lane \(cell.lane) \(cell.car), \(cell.time)\(place)"
+        }.joined(separator: "; ")
+    }
 }
 
 enum CompletedHeats {

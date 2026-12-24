@@ -148,13 +148,16 @@ struct TargetToggleStyle: ToggleStyle {
 }
 
 struct TargetLinkButtonStyle: ButtonStyle {
+    var destructive = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.font(size: 16, weight: .semibold))
+            .lineLimit(1)
+            .fixedSize()
             .underline()
-            .foregroundStyle(Theme.color(.link))
+            .foregroundStyle(Theme.color(destructive ? .red : .link))
             .padding(.horizontal, 8)
             .frame(minWidth: TargetControl.minHeight, minHeight: TargetControl.minHeight)
             .opacity(configuration.isPressed ? 0.7 : isEnabled ? 1 : 0.5)

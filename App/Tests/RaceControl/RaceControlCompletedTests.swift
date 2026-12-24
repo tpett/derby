@@ -152,4 +152,48 @@ final class RaceControlCompletedTests: XCTestCase {
             XCTAssertTrue(m.completed.isEmpty)
         }
     }
+
+    func testSummaryNamesEveryLanesCarTimeAndPlace() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await m.stageNext()
+            m.type(["3.1", "", "", "3.4"])
+            m.setOutcome(lane: 2, .dnf)
+            m.setOutcome(lane: 3, .jumpedRail)
+            m.accept()
+            let cars = m.completed[0].cells.map(\.car)
+            XCTAssertEqual(
+                m.completed[0].summary,
+                "Lane 1 \(cars[0]), 3.100, 1st; Lane 2 \(cars[1]), DNF; "
+                    + "Lane 3 \(cars[2]), Jumped rail; Lane 4 \(cars[3]), 3.400, 2nd")
+        }
+    }
+
+    func testLanesStartHiddenAndToggleOpen() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await m.stageAndAccept()
+            let id = f.heats[0].id
+            XCTAssertFalse(m.isExpanded(heat: id))
+            m.toggleExpanded(heat: id)
+            XCTAssertTrue(m.isExpanded(heat: id))
+            m.toggleExpanded(heat: id)
+            XCTAssertFalse(m.isExpanded(heat: id))
+        }
+    }
+
+    func testEditingOrSwappingAHeatShowsItsLanes() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            await m.stageAndAccept()
+            let id = f.heats[0].id
+            m.beginEdit(heat: id)
+            XCTAssertTrue(m.isExpanded(heat: id))
+            m.toggleExpanded(heat: id)
+            m.cancelEdit()
+            XCTAssertFalse(m.isExpanded(heat: id))
+            m.beginSwap(heat: id)
+            XCTAssertTrue(m.isExpanded(heat: id))
+        }
+    }
 }
