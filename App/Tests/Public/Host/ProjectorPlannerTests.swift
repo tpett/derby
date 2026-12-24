@@ -57,7 +57,7 @@ final class ProjectorPlannerTests: XCTestCase {
             uuid: "DDD", name: "F", frame: CGRect(x: -1920.4, y: -10.6, width: 1920.2, height: 1080.2),
             isMain: false)
         XCTAssertEqual(
-            ProjectorPlanner.frame(for: fractional), CGRect(x: -1921, y: -11, width: 1921, height: 1082))
+            ProjectorPlanner.frame(for: fractional), CGRect(x: -1921, y: -11, width: 1921, height: 1081))
     }
 
     func testRepositioningIsSkippedWhenTheWindowAlreadyHasTheFrame() {

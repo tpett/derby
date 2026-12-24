@@ -3,35 +3,6 @@ import XCTest
 
 @testable import DerbyApp
 
-private final class FakeEnvironment: ProjectorDisplayEnvironment {
-    var current: [ProjectorScreen]
-    var mirroring = false
-    init(_ screens: [ProjectorScreen]) { current = screens }
-    func screens() -> [ProjectorScreen] { current }
-    func isMirroring() -> Bool { mirroring }
-}
-
-private final class FakeDriver: ProjectorWindowDriving {
-    enum Call: Equatable { case show(String, CGRect), hide, close }
-    var calls: [Call] = []
-    func show(on screen: ProjectorScreen, frame: CGRect) { calls.append(.show(screen.uuid, frame)) }
-    func hide() { calls.append(.hide) }
-    func close() { calls.append(.close) }
-}
-
-private final class FakeSleep: SleepBlocker {
-    var begun = 0
-    var ended = 0
-    func begin() { begun += 1 }
-    func end() { ended += 1 }
-}
-
-private final class MemoryStorage: ProjectorStorage {
-    var values: [String: String] = [:]
-    func string(forKey key: String) -> String? { values[key] }
-    func set(_ value: String?, forKey key: String) { values[key] = value }
-}
-
 @MainActor
 final class ProjectorHostTests: XCTestCase {
     private let laptop = ProjectorScreen(
@@ -46,11 +17,11 @@ final class ProjectorHostTests: XCTestCase {
         var environment: FakeEnvironment
         var driver: FakeDriver
         var sleep: FakeSleep
-        var storage: MemoryStorage
+        var storage: MemoryProjectorStorage
     }
 
     private func rig(_ screens: [ProjectorScreen], remembered: String? = nil) -> Rig {
-        let storage = MemoryStorage()
+        let storage = MemoryProjectorStorage()
         if let remembered { storage.values[ProjectorDisplayStore.key] = remembered }
         let environment = FakeEnvironment(screens)
         let driver = FakeDriver()
@@ -189,7 +160,7 @@ final class ProjectorHostTests: XCTestCase {
 
 final class ProjectorDisplayStoreTests: XCTestCase {
     func testRoundTripsAnUppercasedUUID() {
-        let storage = MemoryStorage()
+        let storage = MemoryProjectorStorage()
         let store = ProjectorDisplayStore(storage: storage)
         XCTAssertNil(store.remembered)
         store.remember(" ab-12 ")
@@ -200,7 +171,7 @@ final class ProjectorDisplayStoreTests: XCTestCase {
     }
 
     func testABlankStoredValueReadsAsNothingRemembered() {
-        let storage = MemoryStorage()
+        let storage = MemoryProjectorStorage()
         storage.values["projectorDisplayUUID"] = "  "
         XCTAssertNil(ProjectorDisplayStore(storage: storage).remembered)
     }
