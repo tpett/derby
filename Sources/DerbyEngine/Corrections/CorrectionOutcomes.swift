@@ -45,7 +45,6 @@ public struct RunPromptOutcome: Sendable, Equatable {
 }
 
 public struct ReinstateOutcome: Sendable, Equatable {
-    /// The lanes in upcoming heats the car fills again.
     public var refilledLanes: [LaneRef]
     /// The make-up heats created; empty unless they were asked for.
     public var makeUpHeats: [Int]

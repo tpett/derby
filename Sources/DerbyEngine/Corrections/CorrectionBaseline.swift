@@ -8,7 +8,6 @@ struct CorrectionBaseline: Sendable, Equatable {
     var heats: [HeatRecord]
     var lanes: [HeatLaneRecord]
     var runs: [RunRecord]
-    /// Only the cars that raced in the heat.
     var entries: [EntryRecord]
     var laneCount: Int
 
