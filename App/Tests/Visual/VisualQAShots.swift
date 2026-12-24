@@ -26,6 +26,10 @@ extension VisualQAScenario {
             shots.append(Shot(name, width: 1440, height: 900, management(screen, midRace)))
             shots.append(Shot("\(name)-tall", width: 1440, height: CGFloat(tall), management(screen, midRace)))
         }
+        shots.append(
+            Shot(
+                "admin-sidebar", width: 248, height: 900,
+                EventSidebar(navigation: AppNavigation(), branding: midRace.branding)))
         shots.append(Shot("admin-race-control-finished", width: 1440, height: 2200, management(.raceControl, finished)))
         shots.append(Shot("admin-schedule-finished", width: 1440, height: 2300, management(.schedule, finished)))
         return shots

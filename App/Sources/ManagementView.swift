@@ -37,12 +37,8 @@ struct ManagementView: View {
 
     private var eventSplitView: some View {
         NavigationSplitView {
-            List(SidebarScreen.allCases, selection: $navigation.selection) { screen in
-                Label(screen.title, systemImage: screen.systemImage)
-                    .tag(screen)
-            }
-            .safeAreaInset(edge: .top) { EventSidebarHeader(branding: session.branding) }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
+            EventSidebar(navigation: navigation, branding: session.branding)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
             Group {
                 if navigation.selection == .raceControl {
@@ -69,6 +65,19 @@ struct ManagementView: View {
                 }
             }
         }
+    }
+}
+
+struct EventSidebar: View {
+    @Bindable var navigation: AppNavigation
+    let branding: EventBranding
+
+    var body: some View {
+        List(SidebarScreen.allCases, selection: $navigation.selection) { screen in
+            Label(screen.title, systemImage: screen.systemImage)
+                .tag(screen)
+        }
+        .safeAreaInset(edge: .top) { EventSidebarHeader(branding: branding) }
     }
 }
 
