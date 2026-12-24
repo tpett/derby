@@ -39,14 +39,18 @@ enum LogoPlacement {
 
 enum NameSize {
     static let nowRacing = 84
+    static let nowRacingStrip = 56
     static let heatResult = 84
     static let podium = 84
     static let podiumWinner = 108
     static let designAwards = 84
     static let upNext = 64
     static let standings = 56
+    static let welcome = 64
 
-    static let all = [nowRacing, heatResult, podium, podiumWinner, designAwards, upNext, standings]
+    static let all = [
+        nowRacing, nowRacingStrip, heatResult, podium, podiumWinner, designAwards, upNext, standings, welcome,
+    ]
 }
 
 enum PublicFit {
