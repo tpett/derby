@@ -12,11 +12,7 @@ echo "==> test"
 swift test --parallel
 
 echo "==> format lint"
-if swift format --version >/dev/null 2>&1; then
-    swift format lint --strict -r Sources Tests
-else
-    echo "swift format not available; skipping"
-fi
+script/check-format
 
 echo "==> gate self-test"
 script/gate-selftest

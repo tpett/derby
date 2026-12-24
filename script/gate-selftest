@@ -46,4 +46,7 @@ expect "png under docs/screens passes privacy" 0 check-privacy
 fresh; mkdir -p "$tmp/r/Tests/X/Fixtures/synthetic"; : > "$tmp/r/Tests/X/Fixtures/synthetic/logo.png"; track
 expect "synthetic fixture logo passes privacy" 0 check-privacy
 
+out=$(SWIFT=/nonexistent/swift "$root/script/check-format" 2>&1); rc=$?
+if [ $rc -eq 1 ] && grep -q 'swift format' <<<"$out"; then echo "ok   missing swift format fails"; else echo "FAIL missing swift format (rc=$rc)"; echo "$out"; failures=$((failures + 1)); fi
+
 [ $failures -eq 0 ] && echo "gate-selftest: OK" || { echo "gate-selftest: $failures failure(s)"; exit 1; }

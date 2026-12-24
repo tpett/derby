@@ -26,8 +26,7 @@ let package = Package(
         .target(
             name: "DerbyTimer",
             dependencies: [
-                "DerbyCore",
-                .product(name: "ORSSerial", package: "ORSSerialPort"),
+                .product(name: "ORSSerial", package: "ORSSerialPort")
             ]
         ),
         .target(
