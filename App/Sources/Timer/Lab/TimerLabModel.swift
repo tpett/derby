@@ -34,7 +34,7 @@ struct LabLineRow: Equatable, Identifiable {
 
 @MainActor
 @Observable
-final class TimerLabModel {
+final class TimerLabModel: ExitGuardedModel {
     nonisolated static let maximumFileBytes = 8 << 20
     static let maximumNoTimeMilliseconds = TimerProfile.maximumNoTimeMicroseconds / 1000
     static let hexByteLimit = 4096

@@ -20,6 +20,7 @@ enum EventSessionError: Error, Equatable {
     case missing(URL)
     case syncedLocationNotConfirmed
     case heatInProgress
+    case unsavedChanges
     case failed(EventOperation, EventFailureCause)
 
     static func classify(_ error: Error, during operation: EventOperation) -> EventSessionError {
@@ -59,6 +60,7 @@ enum EventSessionError: Error, Equatable {
         case .notAnEvent, .newerSchema, .missing, .failed(.open, _): "Couldn’t Open Event"
         case .syncedLocationNotConfirmed: "Location Not Confirmed"
         case .heatInProgress: "Heat In Progress"
+        case .unsavedChanges: "Unsaved Changes"
         }
     }
 
@@ -80,6 +82,8 @@ enum EventSessionError: Error, Equatable {
             "Derby doesn’t have permission to read this event. Check the folder’s permissions in Finder."
         case .heatInProgress:
             "A heat is armed or running. Accept or re-run it on Race Control before opening another event."
+        case .unsavedChanges:
+            "A screen has changes that are not saved. Save or discard them before replacing the event."
         case .failed(.create, .readOnly):
             "That location is read-only. Choose a different location, such as your Documents folder."
         case .failed(.open, .readOnly):
@@ -149,6 +153,7 @@ final class EventSession {
     var lastError: EventSessionError?
     var createError: EventSessionError?
     private(set) var pendingOpen: PendingOpen?
+    let departures = DepartureRegistry()
     private let home: URL
     private let openEventStorage: any OpenEventStoring
     private let storeFactory: EventStoreFactory
@@ -205,7 +210,7 @@ final class EventSession {
     /// location must be confirmed first: nothing is created without it. Cancelling the calling
     /// task stops the copy before publication, and the open event stays open on any failure.
     func restore(_ snapshot: BackupSnapshot, to target: URL, allowSyncedLocation: Bool) async throws {
-        if let blocker = replacementBlocker { throw blocker }
+        try requireReplaceable()
         if !allowSyncedLocation, locationWarning(for: target) != nil {
             throw EventSessionError.syncedLocationNotConfirmed
         }
@@ -229,6 +234,23 @@ final class EventSession {
         return racing || engine.armingHeat != nil ? .heatInProgress : nil
     }
 
+    private func requireReplaceable() throws {
+        if let blocker = replacementBlocker { throw blocker }
+        if departures.blocksReplacement { throw EventSessionError.unsavedChanges }
+    }
+
+    func beginCreate() {
+        departures.requestDeparture { [weak self] in self?.isCreatingEvent = true }
+    }
+
+    func beginRestore() {
+        departures.requestDeparture { [weak self] in self?.isRestoringBackup = true }
+    }
+
+    private func openAfterDeparture(_ folder: URL) {
+        departures.requestDeparture { [weak self] in self?.attemptOpen(folder) }
+    }
+
     func isOpen(_ folder: URL) -> Bool {
         guard let current = engine?.store.folder else { return false }
         return current.resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
@@ -245,7 +267,7 @@ final class EventSession {
         if let warning = locationWarning(for: folder) {
             pendingOpen = PendingOpen(folder: folder, warning: warning)
         } else {
-            attemptOpen(folder)
+            openAfterDeparture(folder)
         }
     }
 
@@ -269,7 +291,7 @@ final class EventSession {
     func confirmPendingOpen() {
         guard let pending = pendingOpen else { return }
         pendingOpen = nil
-        attemptOpen(pending.folder)
+        openAfterDeparture(pending.folder)
     }
 
     func cancelPendingOpen() {
@@ -282,7 +304,7 @@ final class EventSession {
     }
 
     func create(_ form: CreateEventForm) throws {
-        if let blocker = replacementBlocker { throw blocker }
+        try requireReplaceable()
         guard form.canCreate, let folder = form.folderURL else { throw EventSessionError.invalidName }
         let store = try Self.translating(folder, during: .create) { try storeFactory.create(folder) }
         do {
@@ -297,7 +319,7 @@ final class EventSession {
 
     func open(_ folder: URL) throws {
         if isOpen(folder) { return }
-        if let blocker = replacementBlocker { throw blocker }
+        try requireReplaceable()
         let store: EventStore
         do {
             store = try Self.translating(folder, during: .open) { try storeFactory.open(folder) }
@@ -313,12 +335,15 @@ final class EventSession {
         }
     }
 
-    func close() {
+    @discardableResult
+    func close() -> Bool {
+        guard !departures.blocksReplacement else { return false }
         retireDisplay()
         retireTimerHub()
         retireEngine()
         engine = nil
         openEventStorage.save(nil)
+        return true
     }
 
     @discardableResult

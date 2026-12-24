@@ -450,6 +450,7 @@ final class RosterModelTests: XCTestCase {
             await m.attachCapture(from: capture)
             let preview = try XCTUnwrap(m.photoURL)
             m.edit(other)
+            m.discardAndContinue()
             XCTAssertFalse(FileManager.default.fileExists(atPath: preview.path))
         }
     }
@@ -759,6 +760,7 @@ final class RosterModelTests: XCTestCase {
             XCTAssertFalse(entry(f, number: 7).overrideReady)
             XCTAssertEqual(m.message?.isError, true)
             m.edit(id)
+            m.discardAndContinue()
             XCTAssertEqual(m.overrideOffer, .mark)
         }
     }

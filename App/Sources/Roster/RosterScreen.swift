@@ -4,9 +4,17 @@ import SwiftUI
 struct RosterScreen: View {
     @State private var model: RosterModel
     @State private var saveError: String?
+    @State private var departure: ExitRegistration?
+    @Environment(\.departureRegistry) private var departures
+    let navigation: AppNavigation
 
-    init(engine: RaceEngine) {
-        _model = State(initialValue: RosterModel(engine: engine))
+    init(engine: RaceEngine, navigation: AppNavigation) {
+        self.init(model: RosterModel(engine: engine), navigation: navigation)
+    }
+
+    init(model: RosterModel, navigation: AppNavigation) {
+        self.navigation = navigation
+        _model = State(initialValue: model)
     }
 
     var body: some View {
@@ -23,6 +31,35 @@ struct RosterScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Roster & Check-in")
+        .onAppear {
+            let screenModel = model
+            navigation.departureGuard = { [weak screenModel, navigation] target in
+                guard let screenModel, screenModel.isDirty else { return true }
+                screenModel.requestExit { if $0 { navigation.leave(to: target) } }
+                return false
+            }
+            departure = departures?.register(model)
+        }
+        .onDisappear {
+            navigation.departureGuard = nil
+            departure.map { departures?.unregister($0) }
+            departure = nil
+        }
+        .background(ExitGuardInstaller(model: model))
+        .alert(
+            "Save changes to this racer?",
+            isPresented: Binding(
+                get: { model.pendingChange != nil }, set: { if !$0 { model.cancelPendingChange() } })
+        ) {
+            if model.canSaveBeforeLeaving { Button("Save") { _ = model.saveAndContinue() } }
+            Button("Discard", role: .destructive) { model.discardAndContinue() }
+            Button("Cancel", role: .cancel) { model.cancelPendingChange() }
+        } message: {
+            Text(
+                model.canSaveBeforeLeaving
+                    ? "The form has changes that are not saved yet, including any photo taken."
+                    : "The form has problems, so it cannot be saved. Discard the changes or go back and fix them.")
+        }
         .alert(
             "Check-in sheet", isPresented: Binding(get: { saveError != nil }, set: { _ in saveError = nil })
         ) {

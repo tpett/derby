@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 struct TimerLabView: View {
     @Bindable var model: TimerLabModel
     var close: () -> Void = {}
+    @State private var departure: ExitRegistration?
+    @Environment(\.departureRegistry) private var departures
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,9 +34,16 @@ struct TimerLabView: View {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
-        .onAppear { model.closeHandler = close }
-        .background(TimerLabExitGuardInstaller(model: model))
-        .onDisappear { Task { await model.stopCapture() } }
+        .onAppear {
+            model.closeHandler = close
+            departure = departures?.register(model)
+        }
+        .background(ExitGuardInstaller(model: model))
+        .onDisappear {
+            Task { await model.stopCapture() }
+            departure.map { departures?.unregister($0) }
+            departure = nil
+        }
         .interactiveDismissDisabled(model.isDirty)
         .alert(
             "Save changes to \(model.draft.name)?",

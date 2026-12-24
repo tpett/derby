@@ -18,7 +18,7 @@ struct RosterListView: View {
                 RosterRowView(row: row, selected: row.id == model.draft.entryID) {
                     model.perform(row.action, on: row.id)
                 } select: {
-                    model.perform(.edit, on: row.id)
+                    model.edit(row.id)
                 }
                 .disabled(model.busyReason != nil)
                 .help(model.busyReason ?? "")
@@ -97,11 +97,47 @@ struct RosterRowView: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            Button(action: select) {
+                HStack(spacing: 0) {
+                    cells
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Open \(row.racerName) for editing")
+            .accessibilityValue(summary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help("Load \(row.racerName) into the form")
+            Button(row.action.title, action: act)
+                .buttonStyle(TargetLinkButtonStyle())
+                .accessibilityLabel("\(row.action.title) \(row.racerName)")
+                .help("\(row.action.title): \(row.racerName)")
+        }
+        .font(Theme.font(size: 17))
+        .padding(.horizontal, 12)
+        .frame(minHeight: 56)
+        .background(
+            selected ? Theme.color(.chipAttentionBackground) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8)
+        )
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.color(.tableLine)).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var summary: String {
+        [row.numberDescription, row.carName, row.levelText, row.weightDescription, row.chip.label]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+            + (row.isOverridden ? ", overridden: scheduled although not ready" : "")
+    }
+
+    private var cells: some View {
+        HStack(spacing: 0) {
             Text(row.numberText)
                 .font(CondensedFont.font(size: 24, weight: 800))
                 .foregroundStyle(Theme.color(row.hasNumber ? .ink : .inkMuted))
                 .frame(width: 90, alignment: .leading)
-                .accessibilityLabel(row.numberDescription)
             Text(row.racerName).fontWeight(.semibold).frame(width: 170, alignment: .leading)
             Text(row.carName).frame(width: 190, alignment: .leading)
             Text(row.levelText).frame(width: 150, alignment: .leading)
@@ -115,26 +151,11 @@ struct RosterRowView: View {
                     Text("Overridden")
                         .font(Theme.font(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.color(.chipAttentionText))
-                        .accessibilityLabel("Overridden: scheduled although not ready")
                 }
             }
             .frame(width: 160, alignment: .leading)
-            Spacer()
-            Button(row.action.title, action: act)
-                .buttonStyle(TargetLinkButtonStyle())
-                .help("\(row.action.title): \(row.racerName)")
         }
-        .font(Theme.font(size: 17))
-        .padding(.horizontal, 12)
-        .frame(minHeight: 56)
-        .background(
-            selected ? Theme.color(.chipAttentionBackground) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 8)
-        )
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.color(.tableLine)).frame(height: 1) }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: select)
-        .accessibilityElement(children: .contain)
+        .foregroundStyle(Theme.color(.ink))
     }
 }
 

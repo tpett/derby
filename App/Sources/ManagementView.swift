@@ -24,6 +24,7 @@ struct ManagementView: View {
             }
         }
         .navigationTitle(session.branding.windowTitle)
+        .environment(\.departureRegistry, session.departures)
         .sheet(isPresented: $session.isCreatingEvent) { CreateEventView(session: session) }
         .sheet(isPresented: $session.isRestoringBackup) { RestoreBackupView(session: session) }
         .alert(
@@ -68,7 +69,7 @@ struct ManagementView: View {
                 } else if navigation.selection == .settings {
                     SettingsHost(engine: session.engine)
                 } else if navigation.selection == .roster {
-                    RosterHost(engine: session.engine)
+                    RosterHost(engine: session.engine, navigation: navigation)
                 } else if navigation.selection == .judging {
                     JudgingHost(engine: session.engine)
                 } else if navigation.selection == .schedule {
