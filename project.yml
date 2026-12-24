@@ -32,7 +32,6 @@ targets:
         product: DerbyEngine
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.derby.Derby
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
@@ -41,11 +40,11 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
-    scheme:
-      testTargets:
-        - DerbyAppTests
-      commandLineArguments:
-        "-openEventFolder \"\"": true
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: app.derby.Derby.test
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: app.derby.Derby
   DerbyAppTests:
     type: bundle.unit-test
     platform: macOS
@@ -58,3 +57,25 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/DerbyApp.app/Contents/MacOS/DerbyApp"
         BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  DerbyApp:
+    build:
+      targets:
+        DerbyApp: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "-openEventFolder \"\"": true
+    test:
+      config: Debug
+      targets:
+        - DerbyAppTests
+      commandLineArguments:
+        "-openEventFolder \"\"": true
+        "-derbyBackgroundHost YES": true
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

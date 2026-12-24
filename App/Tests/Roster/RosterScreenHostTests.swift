@@ -62,15 +62,12 @@ final class RosterScreenHostTests: XCTestCase {
             .environment(\.departureRegistry, registry)
             .environment(\.exitCoordinator, coordinator)
             .frame(width: size.width, height: size.height)
-        let window = NSWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = QuietWindow(size: size, styleMask: [.titled], allowsKey: true)
         let original = StubWindowDelegate()
         window.delegate = original
         let hosting = NSHostingView(rootView: AnyView(root))
         window.contentView = hosting
-        window.makeKeyAndOrderFront(nil)
+        window.show()
         await settle(until: { coordinator.registrationCount == 1 })
         return Harness(
             model: model, navigation: navigation, registry: registry, coordinator: coordinator,

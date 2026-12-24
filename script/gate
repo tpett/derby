@@ -14,6 +14,9 @@ swift test --parallel
 echo "==> app build and tests"
 script/app-build
 
+echo "==> quiet app tests (no window on a display, no focus change)"
+script/check-quiet-tests
+
 echo "==> format lint"
 script/check-format
 

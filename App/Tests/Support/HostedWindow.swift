@@ -1,23 +1,17 @@
 import AppKit
 import SwiftUI
 
-private final class OffscreenWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-}
-
 /// A view hosted in an off-screen window for the length of one measurement, torn down when it ends.
 @MainActor
 final class HostedWindow {
     let host: NSHostingView<AnyView>
-    let window: NSWindow
+    let window: QuietWindow
     private(set) var isClosed = false
 
     private static let settledPasses = 3
     private static let passLimit = 100
 
-    private init(host: NSHostingView<AnyView>, window: NSWindow) {
+    private init(host: NSHostingView<AnyView>, window: QuietWindow) {
         self.host = host
         self.window = window
     }
@@ -41,13 +35,10 @@ final class HostedWindow {
         }
         let host = NSHostingView(rootView: AnyView(view))
         host.frame = CGRect(origin: .zero, size: size)
-        let window = OffscreenWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: styleMask, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = QuietWindow(size: size, styleMask: styleMask, allowsKey: isKey)
         if lightAppearance { window.appearance = NSAppearance(named: .aqua) }
         window.contentView = host
-        if isKey { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
+        window.show()
         let hosted = HostedWindow(host: host, window: window)
         await hosted.settle()
         return hosted

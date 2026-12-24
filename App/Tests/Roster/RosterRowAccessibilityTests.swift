@@ -26,16 +26,13 @@ final class RosterRowAccessibilityTests: XCTestCase {
         RunLoop.current.run(mode: .default, before: Date())
     }
 
-    private func hosted(_ model: RosterModel) async -> (NSHostingView<some View>, NSWindow) {
+    private func hosted(_ model: RosterModel) async -> (NSHostingView<some View>, QuietWindow) {
         let size = CGSize(width: 1100, height: 700)
         let host = NSHostingView(rootView: RosterListView(model: model).frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
-        let window = NSWindow(
-            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = QuietWindow(size: size, allowsKey: true)
         window.contentView = host
-        window.makeKeyAndOrderFront(nil)
+        window.show()
         await settle(host)
         return (host, window)
     }
