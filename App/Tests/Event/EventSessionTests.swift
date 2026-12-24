@@ -236,3 +236,108 @@ final class EventBrandingTests: XCTestCase {
         XCTAssertNil(EventBranding(title: "A", logoURL: nil).logoURL)
     }
 }
+
+@MainActor
+final class EventSessionBackupTests: XCTestCase {
+    private var root: URL!
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appending(
+            path: "derby-session-backup-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private final class Rig {
+        var tickers: [ManualTicker] = []
+        var backups = RecordingBackups()
+    }
+
+    private func makeSession(_ rig: Rig) -> EventSession {
+        EventSession(
+            recents: RecentEvents(storage: BackupStorage()), home: root,
+            makeBackupTicker: {
+                let ticker = ManualTicker()
+                rig.tickers.append(ticker)
+                return ticker
+            },
+            makeBackupCoordinator: { _, _, _ in rig.backups })
+    }
+
+    private func create(_ session: EventSession, _ name: String) throws {
+        try session.create(CreateEventForm(title: name, parent: root, home: root))
+    }
+
+    func testAnOpenEventRunsItsIntervalTimer() throws {
+        let rig = Rig()
+        let session = makeSession(rig)
+        XCTAssertTrue(rig.tickers.isEmpty)
+        try create(session, "One")
+        XCTAssertEqual(rig.tickers.map(\.isRunning), [true])
+    }
+
+    func testClosingStopsTheTimerAndThenClosesTheStore() async throws {
+        let rig = Rig()
+        let session = makeSession(rig)
+        try create(session, "One")
+        let store = try XCTUnwrap(session.engine).store
+        session.close()
+        XCTAssertFalse(rig.tickers[0].isRunning)
+        await session.waitForRetirement()
+        XCTAssertThrowsError(try store.database.read { _ in })
+    }
+
+    func testClosingWaitsForABackupInFlightBeforeTheStoreCloses() async throws {
+        let rig = Rig()
+        let gate = Gate()
+        rig.backups = RecordingBackups(holding: gate)
+        let session = makeSession(rig)
+        try create(session, "One")
+        let engine = try XCTUnwrap(session.engine)
+        try engine.updateSettings { $0.backupFolder = "/Volumes/Backup" }
+        try engine.backUpNow()
+        session.close()
+        XCTAssertNoThrow(try engine.store.database.read { _ in })
+        await gate.open()
+        await session.waitForRetirement()
+        XCTAssertEqual(await rig.backups.finished, 1)
+        XCTAssertThrowsError(try engine.store.database.read { _ in })
+    }
+
+    func testOpeningAnotherEventRetiresTheFirstOnesTimer() async throws {
+        let rig = Rig()
+        let session = makeSession(rig)
+        try create(session, "One")
+        try create(session, "Two")
+        XCTAssertEqual(rig.tickers.map(\.isRunning), [false, true])
+        await session.waitForRetirement()
+    }
+
+    func testBackUpNowFromTheMenuNeedsAnEventAndAFolder() throws {
+        let rig = Rig()
+        let session = makeSession(rig)
+        XCTAssertNotNil(session.backUpNowBlocker)
+        try create(session, "One")
+        XCTAssertEqual(session.backUpNowBlocker, "Choose a backup folder first.")
+        try session.engine?.updateSettings { $0.backupFolder = "/Volumes/Backup" }
+        XCTAssertNil(session.backUpNowBlocker)
+    }
+
+    func testMenuBackUpNowRunsABackup() async throws {
+        let rig = Rig()
+        let session = makeSession(rig)
+        try create(session, "One")
+        try session.engine?.updateSettings { $0.backupFolder = "/Volumes/Backup" }
+        session.backUpNow()
+        await session.engine?.waitForBackups()
+        XCTAssertEqual(await rig.backups.calls.count, 1)
+    }
+}
+
+private final class BackupStorage: RecentEventsStoring, @unchecked Sendable {
+    func load() -> [String] { [] }
+    func save(_ paths: [String]) {}
+}
