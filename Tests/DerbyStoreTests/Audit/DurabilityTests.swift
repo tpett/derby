@@ -55,13 +55,13 @@ struct DurabilityTests {
                 process.waitUntilExit()
             }
 
-            let deadline = Date().addingTimeInterval(60)
+            let deadline = Date().addingTimeInterval(10)
             while !output.lines.contains("barrier \(Self.barrier)"), Date() < deadline,
                 process.isRunning
             {
                 Thread.sleep(forTimeInterval: 0.01)
             }
-            #expect(output.lines.contains("barrier \(Self.barrier)"))
+            try #require(output.lines.contains("barrier \(Self.barrier)"))
             #expect(output.lines.filter { $0.hasPrefix("committed ") }.count == Self.barrier)
 
             kill(process.processIdentifier, SIGKILL)
