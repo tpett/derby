@@ -38,6 +38,13 @@ extension AuditTransaction {
         return settings
     }
 
+    public func displayStateRecord() throws -> DisplayStateRecord {
+        guard let display = try fetchOne(DisplayStateRecord.all()) else {
+            throw AuditError.missingRowID
+        }
+        return display
+    }
+
     public func levelRecord(id: LevelID) throws -> LevelRecord? {
         try fetchOne(LevelRecord.filter(Column("id") == id.rawValue))
     }
