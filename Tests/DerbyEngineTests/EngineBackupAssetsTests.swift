@@ -62,6 +62,9 @@ struct EngineBackupAssetsTests {
             for path in ["photos/../x.jpg", "../photos/x.jpg", "branding/x.png", "/etc/hosts", "photos/a/b.jpg"] {
                 #expect(opened.photoAssetURL(path) == nil)
             }
+            for path in ["branding/../x.png", "../branding/x.png", "photos/x.jpg", "/etc/hosts"] {
+                #expect(opened.brandingAssetURL(path) == nil)
+            }
         }
     }
 }

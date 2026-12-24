@@ -246,10 +246,12 @@ public struct BackupReport: Hashable, Sendable {
 }
 
 enum BackupAssets {
+    static func isValidName(_ name: String) -> Bool {
+        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\0")
+    }
+
     static func validName(_ name: String) throws {
-        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0") else {
-            throw BackupError.invalidAssetName(name)
-        }
+        guard isValidName(name) else { throw BackupError.invalidAssetName(name) }
     }
 
     static func validatedSource(named name: String, in folder: URL) throws -> URL {

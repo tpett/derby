@@ -102,9 +102,23 @@ extension EventStore {
 
     /// Nil when the stored path does not resolve inside the photos folder.
     public func photoAssetURL(_ path: String) -> URL? {
-        guard !path.hasPrefix("/") else { return nil }
-        let root = photosFolder.resolvingSymlinksInPath().path
-        let url = folder.appendingPathComponent(path).resolvingSymlinksInPath()
-        return url.path.hasPrefix(root + "/") ? url : nil
+        assetURL(forStoredPath: path, folderName: Self.photosFolderName, in: photosFolder)
+    }
+
+    /// Nil when the stored path does not resolve inside the branding folder.
+    public func brandingAssetURL(_ path: String) -> URL? {
+        assetURL(forStoredPath: path, folderName: Self.brandingFolderName, in: brandingFolder)
+    }
+
+    /// Stored paths are `<folderName>/<file>`; `folder` is where the files live, which in an
+    /// opened backup is a flat asset folder rather than a subfolder of the event folder.
+    private func assetURL(forStoredPath path: String, folderName: String, in folder: URL) -> URL? {
+        let prefix = folderName + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        let name = String(path.dropFirst(prefix.count))
+        guard BackupAssets.isValidName(name) else { return nil }
+        let url = folder.appendingPathComponent(name)
+        let root = folder.resolvingSymlinksInPath().path
+        return url.resolvingSymlinksInPath().path.hasPrefix(root + "/") ? url : nil
     }
 }
