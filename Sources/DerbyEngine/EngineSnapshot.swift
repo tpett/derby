@@ -7,6 +7,7 @@ public struct EventSnapshot: Sendable, Equatable {
     public var troopLine: String?
     /// Nil when there is no logo, or the stored path does not resolve inside `branding/`.
     public var logoURL: URL?
+    public var welcomeTimes: WelcomeTimes
 }
 
 public struct DisplayStateSnapshot: Sendable, Equatable {
@@ -30,6 +31,9 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var roster: [Entry]
     /// True once any accepted run exists.
     public var racingStarted: Bool
+    /// Active cars per level; a level with none is absent.
+    public var levelCarCounts: [LevelID: Int]
+    public var openClassCarCount: Int
 
     static func load(from store: EventStore) throws -> EngineSnapshot {
         let state = try store.loadEngineState()
@@ -37,7 +41,10 @@ public struct EngineSnapshot: Sendable, Equatable {
             event: EventSnapshot(
                 title: state.event.title.isEmpty ? RaceEngine.defaultTitle : state.event.title,
                 troopLine: state.event.troopLine,
-                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) }),
+                logoURL: state.event.logoFile.flatMap { store.brandingURL(forStoredPath: $0) },
+                welcomeTimes: WelcomeTimes(
+                    checkin: state.event.welcomeCheckin, racing: state.event.welcomeRacing,
+                    awards: state.event.welcomeAwards)),
             display: DisplayStateSnapshot(
                 scene: state.display.scene, sceneParameters: state.display.sceneParameters,
                 manualHold: state.display.manualHold),
@@ -48,7 +55,10 @@ public struct EngineSnapshot: Sendable, Equatable {
                     enabled: $0.enabled)
             },
             roster: state.entries.map(Entry.init(record:)),
-            racingStarted: state.hasAcceptedRun)
+            racingStarted: state.hasAcceptedRun,
+            levelCarCounts: Dictionary(
+                uniqueKeysWithValues: state.levelEntryCounts.map { (LevelID($0.key), $0.value) }),
+            openClassCarCount: state.openEntryCount)
     }
 }
 

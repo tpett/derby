@@ -11,11 +11,18 @@ public struct EventRecord: Hashable, Sendable, FetchableRecord, PersistableRecor
     public var checkinTime: Timestamp?
     public var racingTime: Timestamp?
     public var awardsTime: Timestamp?
+    public var welcomeCheckin: String?
+    public var welcomeRacing: String?
+    public var welcomeAwards: String?
 
     public init(
         title: String, troopLine: String? = nil, logoFile: String? = nil, date: Timestamp? = nil,
-        checkinTime: Timestamp? = nil, racingTime: Timestamp? = nil, awardsTime: Timestamp? = nil
+        checkinTime: Timestamp? = nil, racingTime: Timestamp? = nil, awardsTime: Timestamp? = nil,
+        welcomeCheckin: String? = nil, welcomeRacing: String? = nil, welcomeAwards: String? = nil
     ) {
+        self.welcomeCheckin = welcomeCheckin
+        self.welcomeRacing = welcomeRacing
+        self.welcomeAwards = welcomeAwards
         self.title = title
         self.troopLine = troopLine
         self.logoFile = logoFile
@@ -33,6 +40,9 @@ public struct EventRecord: Hashable, Sendable, FetchableRecord, PersistableRecor
         checkinTime = row["checkin_time"]
         racingTime = row["racing_time"]
         awardsTime = row["awards_time"]
+        welcomeCheckin = row["welcome_checkin"]
+        welcomeRacing = row["welcome_racing"]
+        welcomeAwards = row["welcome_awards"]
     }
 
     public func encode(to container: inout PersistenceContainer) {
@@ -44,6 +54,9 @@ public struct EventRecord: Hashable, Sendable, FetchableRecord, PersistableRecor
         container["checkin_time"] = checkinTime
         container["racing_time"] = racingTime
         container["awards_time"] = awardsTime
+        container["welcome_checkin"] = welcomeCheckin
+        container["welcome_racing"] = welcomeRacing
+        container["welcome_awards"] = welcomeAwards
     }
 }
 

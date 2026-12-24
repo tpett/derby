@@ -43,7 +43,11 @@ struct ManagementView: View {
             .safeAreaInset(edge: .top) { EventSidebarHeader(branding: session.branding) }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
-            PlaceholderScreen(screen: navigation.selection)
+            if navigation.selection == .settings {
+                SettingsHost(engine: session.engine)
+            } else {
+                PlaceholderScreen(screen: navigation.selection)
+            }
         }
     }
 }

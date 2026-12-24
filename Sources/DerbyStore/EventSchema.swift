@@ -9,6 +9,14 @@ enum EventSchema {
         migrator.registerMigration("car-number-nullable") { db in
             try db.execute(sql: carNumberNullable)
         }
+        migrator.registerMigration("welcome-times-text") { db in
+            try db.execute(
+                sql: """
+                    ALTER TABLE event ADD COLUMN welcome_checkin TEXT;
+                    ALTER TABLE event ADD COLUMN welcome_racing TEXT;
+                    ALTER TABLE event ADD COLUMN welcome_awards TEXT;
+                    """)
+        }
         return migrator
     }
 
