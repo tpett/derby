@@ -66,7 +66,8 @@ enum EventSchema {
             override_ready INTEGER NOT NULL DEFAULT 0,
             withdrawn_at INTEGER,
             removed_at INTEGER,
-            removed_reason TEXT
+            removed_reason TEXT,
+            CHECK (class = 'open' OR level_id IS NOT NULL)
         );
 
         CREATE TABLE photo (
@@ -89,7 +90,7 @@ enum EventSchema {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             stage TEXT NOT NULL CHECK (stage IN ('main', 'runoff', 'champion', 'champion_runoff')),
             group_key TEXT NOT NULL,
-            round INTEGER NOT NULL DEFAULT 1,
+            round INTEGER NOT NULL DEFAULT 1 CHECK (round = 1),
             sequence INTEGER NOT NULL,
             kind TEXT NOT NULL CHECK (kind IN ('scheduled', 'one_off')),
             counts INTEGER NOT NULL,

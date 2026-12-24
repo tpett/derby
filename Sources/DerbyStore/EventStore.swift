@@ -8,7 +8,6 @@ public enum EventStoreError: Error, Equatable {
     case invalidValue(column: String, value: String)
 }
 
-/// One event folder: `event.sqlite` in WAL mode beside `photos/` and `branding/`.
 public final class EventStore: Sendable {
     public static let databaseFileName = "event.sqlite"
     public static let photosFolderName = "photos"
@@ -30,7 +29,6 @@ public final class EventStore: Sendable {
         self.database = database
     }
 
-    /// Creates a new event folder with default levels and the singleton rows. Fails if the folder exists.
     public static func create(at folder: URL) throws -> EventStore {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: folder.path) else { throw EventStoreError.alreadyExists(folder) }
@@ -56,7 +54,6 @@ public final class EventStore: Sendable {
         return EventStore(folder: folder, database: database)
     }
 
-    /// Opens an existing event folder and applies any pending migrations.
     public static func open(at folder: URL) throws -> EventStore {
         let file = folder.appendingPathComponent(databaseFileName)
         guard FileManager.default.fileExists(atPath: file.path) else {

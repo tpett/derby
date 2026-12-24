@@ -9,8 +9,11 @@ public struct Timestamp: Hashable, Comparable, Sendable, DatabaseValueConvertibl
         self.microsecondsSinceEpoch = microsecondsSinceEpoch
     }
 
-    public init(_ date: Date) {
-        microsecondsSinceEpoch = Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
+    /// Nil when the date is not finite or its microseconds do not fit in an `Int64`.
+    public init?(_ date: Date) {
+        let micros = (date.timeIntervalSince1970 * 1_000_000).rounded()
+        guard let exact = Int64(exactly: micros) else { return nil }
+        microsecondsSinceEpoch = exact
     }
 
     public var date: Date {
