@@ -1,0 +1,55 @@
+name: Derby
+options:
+  bundleIdPrefix: app.derby
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+packages:
+  Derby:
+    path: .
+targets:
+  DerbyApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources/Fonts
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Derby
+        product: DerbyCore
+      - package: Derby
+        product: DerbyStore
+      - package: Derby
+        product: DerbyTimer
+      - package: Derby
+        product: DerbyEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.derby.Derby
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+    scheme:
+      testTargets:
+        - DerbyAppTests
+  DerbyAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: DerbyApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/DerbyApp.app/Contents/MacOS/DerbyApp"
+        BUNDLE_LOADER: "$(TEST_HOST)"
