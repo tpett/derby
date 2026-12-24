@@ -11,20 +11,23 @@ extension RaceEngine {
     func triggerBackup() {
         guard let action = backupAction else { return }
         let now = clock()
+        backupGeneration += 1
+        let generation = backupGeneration
         let backup = Task.detached { try await action(now) }
-        backupTasks.append(
-            Task { @MainActor [weak self] in
-                let outcome = await backup.result
-                switch outcome {
-                case .success: self?.backupFailure = nil
-                case .failure(let error): self?.backupFailure = String(describing: error)
-                }
-            })
+        outstandingBackups[generation] = Task { @MainActor [weak self] in
+            let outcome = await backup.result
+            guard let self else { return }
+            outstandingBackups[generation] = nil
+            guard generation > appliedBackupGeneration else { return }
+            appliedBackupGeneration = generation
+            switch outcome {
+            case .success: backupFailure = nil
+            case .failure(let error): backupFailure = String(describing: error)
+            }
+        }
     }
 
     func waitForBackups() async {
-        let pending = backupTasks
-        for task in pending { await task.value }
-        backupTasks.removeAll { task in pending.contains { $0 == task } }
+        while let task = outstandingBackups.values.first { await task.value }
     }
 }

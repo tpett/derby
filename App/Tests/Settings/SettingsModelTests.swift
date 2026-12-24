@@ -640,7 +640,7 @@ final class SettingsMessagesTests: XCTestCase {
             .staleProposal, .timerNotAttached, .timerSessionEnded, .timerCommandFailed("x"),
             .invalidTimerSettings, .heatNotFound(1), .heatNotArmable(.armed), .testRunBlocked(heat: 1),
             .noRunningHeat, .forceEndUnavailable, .heatRefused(.noPendingResult),
-            .pendingResultExists(heat: 1), .invalidLaneResult(lane: 2, .invalidTime),
+            .pendingResultExists(heat: 1), .invalidLaneResult(lane: 2, .invalidTime), .armingSuperseded(heat: 1),
         ]
         for error in errors {
             XCTAssertFalse(SettingsMessages.message(for: error, levelName: "Hawks").isEmpty, "\(error)")

@@ -80,6 +80,7 @@ enum SettingsMessages {
         case .heatRefused(let warning): heatMessage(warning)
         case .pendingResultExists: "Accept or discard the saved result before arming."
         case .invalidLaneResult(let lane, let fault): laneMessage(lane, fault)
+        case .armingSuperseded: "The lineup changed while arming. Arm the heat again."
         }
     }
 

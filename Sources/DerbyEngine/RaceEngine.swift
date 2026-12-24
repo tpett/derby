@@ -18,7 +18,9 @@ public final class RaceEngine {
 
     @ObservationIgnored var timerSession: TimerSession?
     @ObservationIgnored var backupAction: (@Sendable (Timestamp) async throws -> Void)?
-    @ObservationIgnored var backupTasks: [Task<Void, Never>] = []
+    @ObservationIgnored var outstandingBackups: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored var backupGeneration = 0
+    @ObservationIgnored var appliedBackupGeneration = 0
     @ObservationIgnored let clock: @Sendable () -> Timestamp
     @ObservationIgnored var logoFiles = LogoFileOperations.live
     @ObservationIgnored var photoHooks = PhotoHooks.live

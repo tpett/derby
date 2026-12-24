@@ -64,6 +64,7 @@ extension RaceEngine {
             let step = try HeatTransition.reduce(.acceptPending(heat: id), heat: id, in: tx)
             let occupied = Dictionary(
                 uniqueKeysWithValues: try tx.occupiedHeatLanes(heat: Int64(id)).map { ($0.lane, $0.entryID) })
+            guard !occupied.isEmpty else { throw EngineError.emptyHeat }
             let runs = try tx.unacceptedRuns(heat: Int64(id))
             let latest = runs.map(\.attempt).max()
             let current = runs.filter { $0.attempt == latest && occupied[$0.lane] != nil }
@@ -79,7 +80,7 @@ extension RaceEngine {
                 }
             }
             for run in runs where !current.contains(run) {
-                try tx.delete(run, reason: "pending result for a lane that no longer holds a car")
+                try Self.deleteRun(run, note: "car-no-longer-in-lane", in: tx)
             }
             for run in current {
                 var accepted = run
@@ -122,6 +123,29 @@ extension RaceEngine {
             return DisplayGroup(heatGroupKey: record.groupKey)
         }
         accepted(group)
+    }
+
+    /// Saves typed times as the heat's pending result without accepting them.
+    public func saveTypedResult(heat id: Int, typed: [TypedLaneResult]) throws {
+        try execute("save-typed-result") { tx in
+            guard try tx.heatRecord(id: Int64(id)) != nil else {
+                throw EngineError.heatNotFound(Int64(id))
+            }
+            let occupied = Dictionary(
+                uniqueKeysWithValues: try tx.occupiedHeatLanes(heat: Int64(id)).map { ($0.lane, $0.entryID) })
+            let lanes = try TypedResultValidator.validate(
+                typed, occupied: occupied, laneCount: try tx.settingsRecord().settings.laneCount)
+            _ = try HeatTransition.reduce(.saveTyped(heat: id, lanes: lanes), heat: id, in: tx)
+            try Self.deleteUnacceptedRuns(heat: Int64(id), in: tx)
+            let attempt = try tx.nextRunAttempt(heat: Int64(id))
+            for lane in lanes {
+                var run = RunRecord(
+                    heatID: Int64(id), attempt: attempt, lane: lane.lane,
+                    entryID: occupied[lane.lane]!, timeUs: lane.timeUs, outcome: lane.outcome,
+                    source: .manual, acceptedAt: nil)
+                try tx.insert(&run)
+            }
+        }
     }
 
     private func accepted(_ group: DisplayGroup) {

@@ -1,14 +1,12 @@
 import DerbyCore
 import DerbyStore
 
-/// One heat-machine step applied to the stored heats inside a command's transaction.
 struct HeatTransition {
     let target: HeatRecord
     let records: [HeatRecord]
     let before: HeatBoard
     let after: HeatBoard
 
-    /// The heats the machine looks at: the target and every Staged, Armed or Running heat.
     static func reduce(
         _ input: HeatInput, heat id: Int, in tx: AuditTransaction
     ) throws -> HeatTransition {
@@ -23,7 +21,6 @@ struct HeatTransition {
         return HeatTransition(target: target, records: records, before: before, after: after)
     }
 
-    /// Writes the status of every heat the step changed.
     func commitStatuses(in tx: AuditTransaction) throws {
         for (record, (old, new)) in zip(records, zip(before.heats, after.heats)) where old.status != new.status {
             var updated = record
@@ -40,10 +37,18 @@ struct HeatTransition {
 
 extension RaceEngine {
     nonisolated static func deleteUnacceptedRuns(heat id: Int64, in tx: AuditTransaction) throws {
-        for run in try tx.unacceptedRuns(heat: id) {
-            let result = run.timeUs.map { "\($0)us" } ?? "no time"
-            try tx.delete(
-                run, reason: "lane \(run.lane) \(run.outcome.rawValue) \(result) (\(run.source.rawValue))")
-        }
+        for run in try tx.unacceptedRuns(heat: id) { try deleteRun(run, in: tx) }
+    }
+
+    /// The audit row of a delete holds no field values, so the reason carries the whole run.
+    nonisolated static func deleteRun(
+        _ run: RunRecord, note: String? = nil, in tx: AuditTransaction
+    ) throws {
+        let time = run.timeUs.map(String.init) ?? "none"
+        var reason =
+            "heat=\(run.heatID) entry=\(run.entryID) attempt=\(run.attempt) lane=\(run.lane)"
+            + " outcome=\(run.outcome.rawValue) time_us=\(time) source=\(run.source.rawValue)"
+        if let note { reason += " note=\(note)" }
+        try tx.delete(run, reason: reason)
     }
 }

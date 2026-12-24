@@ -61,7 +61,6 @@ extension RaceEngine {
         try await armTimer(heat: heatID, beforeArming: {}, afterArmed: {})
     }
 
-    /// `afterArmed` runs inside the command gate with no suspension since the timer's events were drained.
     func armTimer(
         heat heatID: Int64, beforeArming: () throws -> Void, afterArmed: () throws -> Void
     ) async throws {
@@ -73,15 +72,34 @@ extension RaceEngine {
             }
             guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
             try beforeArming()
-            let mapping = currentLaneMapping()
-            let sensors = Set(
-                try store.occupiedHeatLanes(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
+            let armed = try armingFingerprint(heat: heatID, reportingFaults: true)
             stopTestRun()
-            try await resetAndArm(session, sensors: sensors)
+            try await resetAndArm(session, sensors: armed.sensors)
             await drainTimerEvents()
             try requireCurrent(session)
+            guard try armingFingerprint(heat: heatID, reportingFaults: false) == armed else {
+                throw EngineError.armingSuperseded(heat: heatID)
+            }
             try afterArmed()
         }
+    }
+
+    private struct ArmingFingerprint: Equatable {
+        var lanes: [HeatLaneRecord]
+        var sensorByLane: [Int: Int]
+        var sensors: Set<Int> { Set(sensorByLane.values) }
+    }
+
+    private func armingFingerprint(heat heatID: Int64, reportingFaults: Bool) throws -> ArmingFingerprint {
+        let settings = reportingFaults ? effectiveTimerSettings() : (try? timerSettings()) ?? TimerSettings()
+        let mapping = settings.laneMapping(laneCount: snapshot.settings.laneCount)
+        let lanes = try store.occupiedHeatLanes(heat: heatID)
+        return ArmingFingerprint(
+            lanes: lanes,
+            sensorByLane: Dictionary(
+                uniqueKeysWithValues: lanes.compactMap { lane in
+                    mapping.sensor(forLane: lane.lane).map { (lane.lane, $0) }
+                }))
     }
 
     public func startTestRun() async throws {

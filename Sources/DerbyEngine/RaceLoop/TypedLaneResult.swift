@@ -1,6 +1,5 @@
 import DerbyCore
 
-/// What the operator typed for one lane: the time as text, or an outcome that has no time.
 public struct TypedLaneResult: Sendable, Equatable {
     public var lane: Int
     public var time: String
