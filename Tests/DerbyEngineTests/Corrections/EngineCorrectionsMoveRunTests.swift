@@ -171,7 +171,7 @@ struct EngineCorrectionsMoveRunTests {
 
     @Test func aRunOffHeatFlagsNoMakeUp() async throws {
         try await withEngine { h in
-            let heat = try h.seedHeat(stage: .runoff, counts: false, lanes: [1])
+            let heat = try h.seedHeat(lanes: [1], stage: .runoff, counts: false)
             #expect(try h.engine.moveRun(heat: heat.id, from: 1, to: 2, scheduleMakeUps: true) == nothing)
         }
     }
