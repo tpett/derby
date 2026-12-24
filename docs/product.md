@@ -77,7 +77,7 @@ If a correction changes who should be in the champion race after it was built, w
 |---|---|
 | Offline | Works with no internet. Fonts and assets are bundled. |
 | Durability | Every change is committed immediately. Quitting mid-heat and reopening restores the heat, scene and settings. |
-| Backup | After each accepted heat and every 5 minutes, write a consistent copy with the SQLite online backup API or `VACUUM INTO`. Never copy a live database folder. Photos are immutable: each is copied once into the backup destination and shared by every snapshot there, so recovery works without the original laptop. Retention keeps the newest 10 backups, then one per 15 minutes for backups up to 2 hours old, then one per hour for older ones; each bucket keeps its oldest backup, and the newest backup is never pruned. The 2-hour cutoff is a decision for the owner to confirm or change. The destination is configurable, so a backup can go to an external volume and survive a failed laptop. |
+| Backup | After each accepted heat and every 5 minutes, write a consistent copy with the SQLite online backup API or `VACUUM INTO`. Never copy a live database folder. Photos are immutable: each is copied once into the backup destination and shared by every snapshot there, so recovery works without the original laptop. Retention keeps the newest 10 backups, then one per 15 minutes for backups up to 2 hours old, then one per hour for older ones; each bucket keeps its oldest backup, and the newest backup is never pruned. The 2-hour cutoff is a decision for the owner to confirm or change. A photo or logo that the event references but that exists neither in the event folder nor already in the backup destination fails the backup with an error naming the file and telling the operator to restore the file or remove its photo record; a file already copied to the destination keeps working after the original is gone. Backups to one destination run one at a time. The destination is configurable, so a backup can go to an external volume and survive a failed laptop. |
 | Export | One file holding the whole event, and a CSV of final results |
 | Speed | A timer result reaches the operator within 1 second. The public window updates within 1 second of accept. |
 | Sleep | Display and system sleep are blocked while the public window is open |
@@ -86,3 +86,10 @@ If a correction changes who should be in the champion race after it was built, w
 | Controls | Every operator action works from the keyboard |
 | Printing | Check-in sheet and judge ballots |
 | Privacy | Children's names and photos stay on the laptop. Nothing is sent anywhere. The event folder defaults to Application Support, and the app warns if a synced location (iCloud Drive, Desktop, Documents) is chosen. |
+
+Backup retention, for a 6-hour event starting on the hour with the last backup at 6:00 (bucket edges are on the clock: quarter hours, then whole hours; each bucket keeps its oldest backup):
+
+| Backup cadence | Newest 10 | One per 15 min (4:00 to 5:59) | One per hour (before 4:00) | Kept |
+|---|---|---|---|---|
+| Every 5 minutes (73 backups) | 5:15 to 6:00 every 5 min | 4:00, 4:15, 4:30, 4:45, 5:00 | 0:00, 1:00, 2:00, 3:00 | 19 |
+| Every minute (361 backups) | 5:51 to 6:00 every minute | 4:00, 4:15, 4:30, 4:45, 5:00, 5:15, 5:30, 5:45 | 0:00, 1:00, 2:00, 3:00 | 22 |
