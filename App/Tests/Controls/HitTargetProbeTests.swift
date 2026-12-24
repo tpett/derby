@@ -31,4 +31,27 @@ final class HitTargetProbeTests: XCTestCase {
             })
         XCTAssertEqual(found.count, 2)
     }
+
+    func testGuardReportsAnUndersizedDisclosure() async {
+        let found = await controls(DisclosureGroup("Details") { Text("More") })
+        let disclosure = found.filter { $0.kind == "AXDisclosureTriangle" }
+        XCTAssertEqual(disclosure.count, 1, "\(found)")
+        XCTAssertLessThan(disclosure.first?.frame.height ?? 100, 44)
+    }
+
+    func testGuardReportsAnUndersizedTextEditor() async {
+        let found = await controls(TextEditor(text: .constant("bytes")).frame(height: 30))
+        let editors = found.filter { $0.kind == "AXTextArea" }
+        XCTAssertEqual(editors.count, 1, "\(found)")
+        XCTAssertLessThan(editors.first?.frame.height ?? 100, 44)
+    }
+
+    func testGuardDoesNotCountAnNSControlAgainThroughItsAccessibilityElement() async {
+        let found = await controls(
+            VStack {
+                TextField("t", text: .constant("")).rosterField()
+                Picker("p", selection: .constant(1)) { Text("one").tag(1) }
+            })
+        XCTAssertEqual(found.count, 2, "\(found)")
+    }
 }

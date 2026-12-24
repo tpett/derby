@@ -5,6 +5,13 @@ import XCTest
 
 @MainActor
 final class HitTargetGuardTests: XCTestCase {
+    /// The spec floor from docs/screens.md, written out so a change to the shared control height cannot loosen it.
+    private static let specFloor: CGFloat = 44
+
+    static func tooShort(_ controls: [NativeControl], in shot: String) -> [String] {
+        controls.filter { $0.frame.height < specFloor }.map { "\(shot): \($0)" }
+    }
+
     private typealias Measured = (measured: Int, short: [String], kinds: Set<String>)
 
     private func shortControls(_ shotNames: [String]) async throws -> Measured {
@@ -16,10 +23,28 @@ final class HitTargetGuardTests: XCTestCase {
             let controls = await SnapshotRenderer.nativeControls(in: shot.view, size: shot.size)
             measured += controls.count
             kinds.formUnion(controls.map(\.kind))
-            short += controls.filter { $0.frame.height < TargetControl.minHeight }.map { "\(shot.name): \($0)" }
+            short += Self.tooShort(controls, in: shot.name)
         }
         await scenario.close()
         return (measured, short, kinds)
+    }
+
+    func testAnUndersizedControlFailsTheSameCheck() async {
+        let size = CGSize(width: 300, height: 200)
+        let fixture = VStack {
+            Button("Short") {}.buttonStyle(.plain)
+            DisclosureGroup("Details") { Text("More") }
+            TextEditor(text: .constant("bytes")).frame(height: 30)
+        }
+        let framed = fixture.frame(width: size.width, height: size.height)
+        let controls = await SnapshotRenderer.nativeControls(in: framed, size: size)
+        XCTAssertEqual(Set(Self.tooShort(controls, in: "fixture").map { $0.split(separator: " ")[1] }).count, 3)
+    }
+
+    func testAuditLogHasNoShortNativeControl() async throws {
+        let result = try await shortControls(["sheet-audit-log"])
+        XCTAssertEqual(result.short, [])
+        XCTAssertTrue(result.kinds.contains("AXDisclosureTriangle"), "\(result.kinds)")
     }
 
     func testRaceControlHasNoShortNativeControl() async throws {
