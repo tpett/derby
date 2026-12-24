@@ -52,7 +52,6 @@ public actor SimulatorTimer: TimerAdapter {
         finishRace()
     }
 
-    /// Test control: the cars leave the gate.
     public func openGate() throws {
         try requireConnected()
         guard armedLanes != nil else { throw SimulatorError.notArmed }
@@ -62,7 +61,6 @@ public actor SimulatorTimer: TimerAdapter {
         }
     }
 
-    /// Test control: every armed car crosses the line.
     public func finishRace() {
         guard running, let lanes = armedLanes else { return }
         running = false
@@ -84,7 +82,6 @@ public actor SimulatorTimer: TimerAdapter {
         finishRace()
     }
 
-    /// Ends the stream so a consumer can drain it.
     public func finishEvents() {
         continuation.finish()
     }
@@ -103,13 +100,10 @@ public actor SimulatorTimer: TimerAdapter {
     private func makeResult(lanes: Set<Int>) -> [LaneResult] {
         let sorted = lanes.sorted()
         var times: [(lane: Int, time: Int)] = []
-        var blanks: [Int] = []
         for lane in sorted {
             let offset = Int.random(
                 in: -configuration.jitter...configuration.jitter, using: &generator)
-            if configuration.faults.contains(.missingLane(lane)) {
-                blanks.append(lane)
-            } else {
+            if !configuration.faults.contains(.missingLane(lane)) {
                 times.append((lane, configuration.baseTime + offset))
             }
         }
