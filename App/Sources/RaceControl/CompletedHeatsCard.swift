@@ -28,67 +28,98 @@ private struct CompletedRow: View {
     var focus: FocusState<FocusField?>.Binding
 
     var body: some View {
+        let expanded = model.isExpanded(heat: row.id)
+        let editing = model.editingHeat == row.id
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(row.title).font(Theme.font(size: 18, weight: .bold))
+            HStack(spacing: 4) {
+                heading(expanded: expanded)
+                Spacer(minLength: 0)
+                if !editing { actions.layoutPriority(1) }
+            }
+            if expanded {
+                ForEach(editing ? model.editedCells(heat: row.id) : row.cells) { cell in
+                    cellView(cell, editing: editing)
+                }
+                if row.canSwap, !editing, model.swapHeat != row.id {
+                    Button("Swap lanes") { model.beginSwap(heat: row.id) }
+                        .buttonStyle(TargetLinkButtonStyle())
+                        .help("Correct which car was in which lane")
+                }
+                if model.swapHeat == row.id {
+                    SwapPicker(
+                        model: model,
+                        lanes: model.snapshot.schedule.heats.first { $0.id == row.id }
+                            .map(model.swapChoices) ?? [])
+                }
+                if editing { editControls }
+            }
+        }
+    }
+
+    private func heading(expanded: Bool) -> some View {
+        Button {
+            model.toggleExpanded(heat: row.id)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.system(size: 12, weight: .bold))
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
+                Text(row.title)
+                    .font(Theme.font(size: 18, weight: .bold))
+                    .lineLimit(1)
                 HeatStatusChip(status: row.status)
                 if !row.counts {
                     Text("Does not count").font(Theme.font(size: 13)).foregroundStyle(Theme.color(.inkMuted))
+                        .lineLimit(1)
                 }
             }
-            let editing = model.editingHeat == row.id
-            ForEach(editing ? model.editedCells(heat: row.id) : row.cells) { cell in
-                cellView(cell, editing: editing)
+            .frame(minHeight: TargetControl.minHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(row.title)
+        .accessibilityValue(expanded ? "Lanes shown" : row.summary)
+        .accessibilityHint(expanded ? "Hides the lanes" : "Shows each lane's car, time and place")
+        .help(expanded ? "Hide the lanes" : row.summary)
+    }
+
+    private var editControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let blocker = model.editBlocker {
+                Text(blocker).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.red))
             }
-            if model.swapHeat == row.id {
-                SwapPicker(
-                    model: model,
-                    lanes: model.snapshot.schedule.heats.first { $0.id == row.id }
-                        .map(model.swapChoices) ?? [])
-            }
-            if editing {
-                if let blocker = model.editBlocker {
-                    Text(blocker).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.red))
-                }
-                HStack {
-                    Button("Save times") { model.saveEdit() }
-                        .buttonStyle(RosterButtonStyle(kind: .primary))
-                        .disabled(model.editBlocker != nil)
-                        .help(model.editBlocker ?? "Save the corrected times")
-                    Button("Cancel") { model.cancelEdit() }
-                        .buttonStyle(RosterButtonStyle())
-                        .keyboardShortcut(.cancelAction)
-                }
-            } else {
-                actions
+            HStack {
+                Button("Save times") { model.saveEdit() }
+                    .buttonStyle(RosterButtonStyle(kind: .primary))
+                    .disabled(model.editBlocker != nil)
+                    .help(model.editBlocker ?? "Save the corrected times")
+                Button("Cancel") { model.cancelEdit() }
+                    .buttonStyle(RosterButtonStyle())
+                    .keyboardShortcut(.cancelAction)
             }
         }
     }
 
     private var actions: some View {
-        HStack {
+        HStack(spacing: 0) {
             if row.canEditTimes {
                 Button("Edit times") { model.beginEdit(heat: row.id) }
-                    .buttonStyle(RosterButtonStyle())
+                    .buttonStyle(TargetLinkButtonStyle())
+                    .help("Correct this heat's times or outcomes")
             }
             if row.canRerun {
                 Button("Re-run") { model.rerun(heat: row.id) }
-                    .buttonStyle(RosterButtonStyle())
+                    .buttonStyle(TargetLinkButtonStyle())
                     .help("Add a one-off heat with the same cars in the same lanes")
-            }
-            if row.canSwap {
-                Button("Swap lanes") { model.beginSwap(heat: row.id) }
-                    .buttonStyle(RosterButtonStyle())
-                    .help("Correct which car was in which lane")
             }
             if row.canVoid {
                 Button("Void") { model.voidHeat(row.id) }
-                    .buttonStyle(RosterButtonStyle(kind: .destructive))
+                    .buttonStyle(TargetLinkButtonStyle(destructive: true))
                     .help("Stop this heat's runs from counting. You can restore it.")
             }
             if row.canRestore {
                 Button("Restore") { model.restoreHeat(row.id) }
-                    .buttonStyle(RosterButtonStyle())
+                    .buttonStyle(TargetLinkButtonStyle())
                     .help("Count this heat's runs again")
             }
         }

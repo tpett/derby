@@ -40,6 +40,37 @@ final class DesignAwardsLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(NameSize.designAwards, PublicFit.minimumNameSize)
     }
 
+    func testCardsMatchTheMockupAt1920By1080() {
+        XCTAssertEqual(DesignAwardsLayout.cardWidth, 880)
+        XCTAssertEqual(DesignAwardsLayout.sideMargin, 64)
+        XCTAssertEqual(
+            DesignAwardsLayout.columns * DesignAwardsLayout.cardWidth
+                + (DesignAwardsLayout.columns - 1) * DesignAwardsLayout.gridSpacing
+                + 2 * DesignAwardsLayout.sideMargin, 1920)
+        let cards = DesignAwardsLayout.cards(awards(4), photos: Set((1...4).map(EntryID.init)))
+        XCTAssertEqual(cards[0].photo, PhotoSize(fittingWidth: 400))
+        XCTAssertEqual(cards[0].photo?.height, 300)
+        XCTAssertEqual(cards[0].textWidth, 384)
+        XCTAssertEqual(cards[0].height, 364)
+        XCTAssertEqual(DesignAwardsLayout.gridHeight(cards), 760)
+    }
+
+    func testAvailableHeightIsWhatTheHeaderAndPaddingLeave() {
+        XCTAssertEqual(
+            DesignAwardsLayout.availableHeight,
+            1080 - SceneHeaderLayout.height - 2 * DesignAwardsLayout.verticalPadding)
+        XCTAssertEqual(DesignAwardsLayout.availableHeight, 872)
+    }
+
+    func testEveryAwardTitleFitsTheTextBesideAPhoto() {
+        let cards = DesignAwardsLayout.cards(awards(1), photos: [EntryID(1)])
+        for award in DesignAward.allCases {
+            let title = award.title.uppercased()
+            let width = CondensedFont.measuredWidth(of: title, size: 40) + Int((1.2 * Double(title.count)).rounded(.up))
+            XCTAssertLessThanOrEqual(width, cards[0].textWidth, title)
+        }
+    }
+
     func testPhotoTallerThanTheTextGrowsTheCard() {
         let with = DesignAwardsLayout.cards(awards(1), photos: [EntryID(1)])[0]
         let without = DesignAwardsLayout.cards(awards(1), photos: [])[0]
