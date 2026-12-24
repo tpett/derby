@@ -44,6 +44,15 @@ struct ManagementView: View {
         } message: {
             Text(session.lastError?.message ?? "")
         }
+        .alert(
+            "Event Settings",
+            isPresented: Binding(
+                get: { navigation.settingsNotice != nil }, set: { _ in navigation.settingsNotice = nil })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(navigation.settingsNotice ?? "")
+        }
         .frame(minWidth: 1000, minHeight: 640)
         .onOpenURL { session.handleOpenURLs([$0]) }
     }

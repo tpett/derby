@@ -56,6 +56,7 @@ extension VisualQAScenario {
         [
             Shot(
                 "admin-welcome", width: 1440, height: 900, ManagementView(navigation: AppNavigation(), session: empty)),
+            Shot("window-help", width: 720, height: 900, HelpView()),
             Shot("sheet-create-event", width: 520, height: 700, CreateEventView(session: empty)),
             Shot(
                 "card-interrupted-heat", width: 900, height: 190,

@@ -39,4 +39,13 @@ enum SidebarScreen: CaseIterable, Identifiable {
 @Observable
 final class AppNavigation {
     var selection: SidebarScreen = .raceControl
+    var settingsNotice: String?
+
+    func openSettings(hasEvent: Bool) {
+        guard hasEvent else {
+            settingsNotice = "Event Settings belong to an event. Create or open an event first."
+            return
+        }
+        selection = .settings
+    }
 }

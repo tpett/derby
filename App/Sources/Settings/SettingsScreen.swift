@@ -44,8 +44,7 @@ struct SettingsScreen: View {
         .navigationTitle("Event Settings")
         .toolbar {
             Button("Audit Log", systemImage: "list.bullet.clipboard") { showsAudit = true }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-                .help("Show every change made to this event (Shift-Command-L)")
+                .help("Show every change made to this event")
         }
         .onDisappear { model.cancelLogoChange() }
         .sheet(isPresented: $showsAudit) {

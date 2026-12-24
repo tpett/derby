@@ -27,6 +27,8 @@ struct DerbyApp: App {
                             session.requestOpen(url)
                         }
                     }
+                    Divider()
+                    Button("Clear Menu") { session.clearRecentEvents() }
                 }
                 .disabled(session.recents.urls.isEmpty)
             }
@@ -54,8 +56,10 @@ struct DerbyApp: App {
                     }
                 }
                 .keyboardShortcut("p")
+                .help(PrintCommand.helpText(for: command) ?? "")
                 .disabled({ if case .unavailable = command { true } else { false } }())
             }
+            ShellCommands(navigation: navigation, session: session)
             ProjectorCommands(host: projector, session: session)
             CommandMenu("Go") {
                 ForEach(SidebarScreen.allCases) { screen in
@@ -64,5 +68,6 @@ struct DerbyApp: App {
                 }
             }
         }
+        Window("Derby Help", id: HelpView.windowID) { HelpView() }
     }
 }
