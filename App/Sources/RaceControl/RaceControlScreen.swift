@@ -41,7 +41,10 @@ struct RaceControlScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Race Control")
-        .onChange(of: PromptTrigger(model: model)) { model.refreshPrompts() }
+        .onChange(of: PromptTrigger(model: model)) {
+            model.reconcileTimerResult()
+            model.refreshPrompts()
+        }
         .alert(
             "Re-run this heat?",
             isPresented: Binding(

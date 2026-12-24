@@ -20,6 +20,13 @@ extension RaceControlModel {
         }
     }
 
+    func swapChoices(for heat: ScheduledHeat) -> [Int] {
+        if heat.status == .done {
+            return heat.lanes.indices.filter { heat.lanes[$0] != nil }.map { $0 + 1 }
+        }
+        return Array(1...max(laneCount, heat.lanes.count, 1))
+    }
+
     func beginSwap(heat id: Int) {
         guard let heat = snapshot.schedule.heats.first(where: { $0.id == id }) else {
             fail("That heat no longer exists.")

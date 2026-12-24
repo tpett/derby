@@ -15,7 +15,7 @@ struct TiesCard: View {
                         Text(tie.cars.joined(separator: ", "))
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.color(.inkMuted))
-                        if let status = tie.status {
+                        if let status = tie.progress {
                             Text(status).font(.system(size: 14, weight: .semibold))
                         }
                         Button("Build run-off") { model.buildRunOff(tie) }

@@ -20,7 +20,7 @@ struct CurrentHeatCard: View {
                 ForEach(model.lanes) { lane in
                     LaneRow(model: model, lane: lane, focus: focus)
                 }
-                if model.swapHeat == heat.id { SwapPicker(model: model, laneCount: model.lanes.count) }
+                if model.swapHeat == heat.id { SwapPicker(model: model, lanes: model.swapChoices(for: heat)) }
                 actions(heat)
             } else {
                 Text("No heat is staged. Stage the next heat from Up next.")
@@ -174,13 +174,13 @@ private struct LaneRow: View {
 
 struct SwapPicker: View {
     let model: RaceControlModel
-    let laneCount: Int
+    let lanes: [Int]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Pick two lanes to swap").font(.system(size: 14, weight: .semibold))
             HStack {
-                ForEach(1...max(laneCount, 1), id: \.self) { lane in
+                ForEach(lanes, id: \.self) { lane in
                     Toggle(
                         "Lane \(lane)",
                         isOn: Binding(

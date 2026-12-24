@@ -40,7 +40,12 @@ private struct CompletedRow: View {
             ForEach(editing ? model.editedCells(heat: row.id) : row.cells) { cell in
                 cellView(cell, editing: editing)
             }
-            if model.swapHeat == row.id { SwapPicker(model: model, laneCount: row.cells.count) }
+            if model.swapHeat == row.id {
+                SwapPicker(
+                    model: model,
+                    lanes: model.snapshot.schedule.heats.first { $0.id == row.id }
+                        .map(model.swapChoices) ?? [])
+            }
             if editing {
                 if let blocker = model.editBlocker {
                     Text(blocker).font(.system(size: 14)).foregroundStyle(Theme.color(.red))

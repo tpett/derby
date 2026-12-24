@@ -6,8 +6,7 @@ struct TieRow: Identifiable, Equatable {
     var title: String
     var place: Int
     var cars: [String]
-    /// What is already under way for these cars; nil when nothing has been built.
-    var status: String?
+    var progress: String?
     var buildBlocker: String?
 
     var id: String {
@@ -26,7 +25,7 @@ extension RaceControlModel {
                     let number = entry?.carNumber.map { "#\($0)" } ?? "No number"
                     return "\(number) \(entry?.racerName ?? "")"
                 },
-                status: status(of: tie),
+                progress: progress(of: tie),
                 buildBlocker: tie.openRound == nil
                     ? nil : "A run-off for these cars is waiting to be raced.")
         }
@@ -49,7 +48,7 @@ extension RaceControlModel {
         }
     }
 
-    private func status(of tie: RunOffTie) -> String? {
+    private func progress(of tie: RunOffTie) -> String? {
         if tie.openRound != nil { return "Run-off built. Stage it from Up next." }
         if tie.racedRounds > 0 { return "Raced and still tied. Build another run-off." }
         return nil

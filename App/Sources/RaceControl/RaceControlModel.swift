@@ -29,13 +29,18 @@ final class RaceControlModel {
     private var draftHeat: Int?
     private var noResultDismissed: Int?
     private var savedHeat: Int?
+    private var seenTimerResult: String?
     var lastAccepted: Int?
     var dismissedPrompts: Set<RunPromptRow.ID> = []
     var promptProposals: [RunPromptRow.ID: RunPromptProposal] = [:]
 
     static let arming = "Wait for the timer to finish arming."
 
-    init(engine: RaceEngine) { self.engine = engine }
+    init(engine: RaceEngine) {
+        self.engine = engine
+        adoptSavedDraft()
+        refreshPrompts()
+    }
 
     var timerIndicator: TimerIndicator { TimerIndicator.make(engine.timerState.connection) }
 
@@ -134,11 +139,38 @@ final class RaceControlModel {
     func releaseSavedResult() throws {
         guard let current, savedHeat == current.id else { return }
         savedHeat = nil
-        if hasPendingResult { try engine.discardPending(heat: current.id) }
+        if hasPendingResult { try engine.discardDraft(heat: current.id) }
+    }
+
+    private func adoptSavedDraft() {
+        guard let current, current.status == .staged, !pendingRuns.isEmpty,
+            pendingRuns.allSatisfy({ $0.source == .manual })
+        else { return }
+        savedHeat = current.id
+        draftHeat = current.id
+        for row in lanes where row.isEditable {
+            drafts[row.lane] = LaneDraft(time: row.time, outcome: row.outcome)
+        }
+    }
+
+    func reconcileTimerResult() {
+        guard let current, current.status == .armed || current.status == .running,
+            let first = pendingRuns.first, first.source == .timer
+        else { return }
+        let key = "\(current.id)-\(first.attempt)"
+        guard seenTimerResult != key else { return }
+        seenTimerResult = key
+        guard draftHeat == current.id, !drafts.isEmpty else { return }
+        clearDrafts()
+        succeed("The timer's result replaced the times you typed.")
     }
 
     func syncPending() {
         guard let current, !isBusy else { return }
+        guard current.status == .staged else {
+            refreshPrompts()
+            return
+        }
         let rows = lanes
         let unfinished = rows.contains {
             $0.isEditable && ($0.outcome == .jumpedRail || $0.outcome == .disabled)
@@ -206,11 +238,10 @@ final class RaceControlModel {
         }
         guard let next, !isBusy else { return }
         isBusy = true
-        defer { isBusy = false }
+        clearDrafts()
+        noResultDismissed = nil
         do {
             let outcome = try await engine.stageHeat(next.id)
-            clearDrafts()
-            noResultDismissed = nil
             if case .stagedArmFailed(let error) = outcome {
                 fail("Staged, but the gate was not armed. " + Self.text(of: error))
             } else {
@@ -219,6 +250,8 @@ final class RaceControlModel {
         } catch {
             fail(error)
         }
+        isBusy = false
+        syncPending()
     }
 
     var armBlocker: String? {
@@ -305,6 +338,7 @@ final class RaceControlModel {
     }
 
     func accept() {
+        reconcileTimerResult()
         if let blocker = acceptBlocker {
             fail(blocker)
             return

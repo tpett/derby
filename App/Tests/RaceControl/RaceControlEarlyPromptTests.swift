@@ -156,7 +156,7 @@ final class RaceControlEarlyPromptTests: XCTestCase {
             XCTAssertEqual(reopened.prompts.map(\.confirmLabel), ["Re-run heat"])
             XCTAssertNil(reopened.armBlocker)
             await reopened.arm()
-            XCTAssertEqual(reopened.lanes.map(\.time), ["3.1", "", "3.3", "3.4"])
+            XCTAssertEqual(reopened.lanes.map(\.time), ["3.100", "", "3.300", "3.400"])
             XCTAssertEqual(reopened.lanes[1].outcome, .jumpedRail)
         }
     }
