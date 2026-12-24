@@ -16,7 +16,7 @@ private final class Pty: @unchecked Sendable {
         try #require(openpty(&master, &slave, &name, nil, nil) == 0)
         close(slave)
         self.master = master
-        path = String(cString: name)
+        path = String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     deinit { closeMaster() }
