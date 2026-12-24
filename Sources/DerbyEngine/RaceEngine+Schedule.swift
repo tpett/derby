@@ -272,7 +272,7 @@ extension RaceEngine {
     {
         let ids = Set(heats.compactMap(\.id))
         for run in try tx.runRecords() where ids.contains(run.heatID) {
-            try tx.delete(run, reason: nil)
+            try deleteRun(run, in: tx)
         }
         for lane in try tx.heatLaneRecords() where ids.contains(lane.heatID) {
             try tx.deleteLane(lane)

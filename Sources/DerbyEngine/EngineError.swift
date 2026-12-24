@@ -59,4 +59,22 @@ public enum EngineError: Error, Equatable, Sendable {
     case duplicateCarInHeat(EntryID)
     case entryWithdrawn(EntryID)
     case entryNotSchedulable(EntryID)
+    /// The heat machine refused the step; nothing was written.
+    case heatRefused(HeatWarning)
+    /// Discard or accept the heat's pending result before arming it.
+    case pendingResultExists(heat: Int)
+    case invalidLaneResult(lane: Int, LaneResultFault)
+    /// The lineup or sensor mapping changed while the timer was arming, so the arming no longer matches.
+    case armingSuperseded(heat: Int64)
+}
+
+public enum LaneResultFault: Equatable, Sendable {
+    case invalidTime
+    case missingTime
+    case timeWithUnfinishedOutcome
+    case noCarInLane
+    case unknownLane
+    case duplicateLane
+    /// The saved result is for a different car than the lane now holds.
+    case stalePendingResult
 }

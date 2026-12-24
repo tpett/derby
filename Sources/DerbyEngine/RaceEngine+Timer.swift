@@ -58,6 +58,12 @@ extension RaceEngine {
     }
 
     public func armTimer(heat heatID: Int64) async throws {
+        try await armTimer(heat: heatID, beforeArming: {}, afterArmed: {})
+    }
+
+    func armTimer(
+        heat heatID: Int64, beforeArming: () throws -> Void, afterArmed: () throws -> Void
+    ) async throws {
         let session = try attachedTimer()
         try await session.gate.run {
             try requireCurrent(session)
@@ -65,14 +71,35 @@ extension RaceEngine {
                 throw EngineError.heatNotFound(heatID)
             }
             guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
-            let mapping = currentLaneMapping()
-            let sensors = Set(
-                try store.occupiedHeatLanes(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
+            try beforeArming()
+            let armed = try armingFingerprint(heat: heatID, reportingFaults: true)
             stopTestRun()
-            try await resetAndArm(session, sensors: sensors)
+            try await resetAndArm(session, sensors: armed.sensors)
             await drainTimerEvents()
             try requireCurrent(session)
+            guard try armingFingerprint(heat: heatID, reportingFaults: false) == armed else {
+                throw EngineError.armingSuperseded(heat: heatID)
+            }
+            try afterArmed()
         }
+    }
+
+    private struct ArmingFingerprint: Equatable {
+        var lanes: [HeatLaneRecord]
+        var sensorByLane: [Int: Int]
+        var sensors: Set<Int> { Set(sensorByLane.values) }
+    }
+
+    private func armingFingerprint(heat heatID: Int64, reportingFaults: Bool) throws -> ArmingFingerprint {
+        let settings = reportingFaults ? effectiveTimerSettings() : (try? timerSettings()) ?? TimerSettings()
+        let mapping = settings.laneMapping(laneCount: snapshot.settings.laneCount)
+        let lanes = try store.occupiedHeatLanes(heat: heatID)
+        return ArmingFingerprint(
+            lanes: lanes,
+            sensorByLane: Dictionary(
+                uniqueKeysWithValues: lanes.compactMap { lane in
+                    mapping.sensor(forLane: lane.lane).map { (lane.lane, $0) }
+                }))
     }
 
     public func startTestRun() async throws {
@@ -288,7 +315,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func heat(_ record: HeatRecord, in tx: AuditTransaction) throws -> Heat {
+    nonisolated static func heat(_ record: HeatRecord, in tx: AuditTransaction) throws -> Heat {
         let runs = try tx.unacceptedRuns(heat: record.id!)
         let pending = runs.first.map { first in
             PendingResult(
