@@ -207,7 +207,7 @@ final class CameraSheetModelTests: XCTestCase {
         await model.open()
         let first = Task { await model.capture() }
         while provider.captureCount == 0 { await Task.yield() }
-        XCTAssertEqual(model.phase, .capturing)
+        XCTAssertTrue(model.isCapturing)
         XCTAssertNotNil(model.captureBlocker)
         await model.capture()
         gate.open()
@@ -265,6 +265,71 @@ final class CameraSheetModelTests: XCTestCase {
         await capturing.value
         XCTAssertTrue(recorder.attached.isEmpty)
         XCTAssertFalse(model.isFinished)
+    }
+
+    func testAnUnplugDuringCaptureDropsTheStalePhotoAndKeepsCaptureBusyUntilItReturns() async {
+        let provider = FakeCaptureProvider(cameras: [FakeCaptureProvider.builtIn, FakeCaptureProvider.usb])
+        let gate = CameraGate()
+        let recorder = Recorder()
+        let model = make(provider, recorder: recorder)
+        await model.open()
+        await model.select("usb-1")
+        provider.beforeCapture = { await gate.wait() }
+        let first = Task { await model.capture() }
+        while provider.captureCount == 0 { await Task.yield() }
+
+        provider.unplug("usb-1")
+        await model.pendingRefresh?.value
+        XCTAssertEqual(model.phase, .live)
+        XCTAssertTrue(model.isCapturing)
+        XCTAssertNotNil(model.captureBlocker)
+        await model.capture()
+        XCTAssertEqual(provider.captureCount, 1)
+
+        gate.open()
+        await first.value
+        XCTAssertTrue(recorder.attached.isEmpty)
+        XCTAssertFalse(model.isFinished)
+        XCTAssertFalse(model.isCapturing)
+        XCTAssertEqual(model.message, "The camera changed. Take the photo again.")
+        provider.beforeCapture = {}
+        await model.capture()
+        XCTAssertEqual(provider.captureCount, 2)
+        XCTAssertTrue(model.isFinished)
+    }
+
+    func testAnUnplugWhileSavingStillFinishesThatPhotoAndBlocksASecondCapture() async {
+        let provider = FakeCaptureProvider(cameras: [FakeCaptureProvider.builtIn, FakeCaptureProvider.usb])
+        let gate = CameraGate()
+        let model = CameraSheetModel(provider: provider) { _ in
+            await gate.wait()
+            return nil
+        }
+        await model.open()
+        await model.select("usb-1")
+        let first = Task { await model.capture() }
+        while !model.isCapturing || provider.captureCount == 0 { await Task.yield() }
+        await Task.yield()
+
+        provider.unplug("usb-1")
+        await model.pendingRefresh?.value
+        XCTAssertEqual(model.phase, .live)
+        await model.capture()
+        XCTAssertEqual(provider.captureCount, 1)
+
+        gate.open()
+        await first.value
+        XCTAssertTrue(model.isFinished)
+        XCTAssertFalse(model.isCapturing)
+    }
+
+    func testClosingTwiceStopsTheCameraOnce() async {
+        let provider = FakeCaptureProvider()
+        let model = make(provider)
+        await model.open()
+        model.close()
+        model.close()
+        XCTAssertEqual(provider.stopCount, 1)
     }
 }
 

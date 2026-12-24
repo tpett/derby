@@ -454,6 +454,32 @@ final class RosterModelTests: XCTestCase {
         }
     }
 
+    func testAnUnsavedCapturedPhotoIsRemovedWhenTheModelGoesAway() async throws {
+        try await withSettingsFixture { f in
+            let capture = try f.writeFile("capture.png", try f.pngData(width: 40, height: 30))
+            var model: RosterModel? = RosterModel(engine: f.engine)
+            fill(try XCTUnwrap(model), number: "2")
+            await model?.attachCapture(from: capture)
+            let preview = try XCTUnwrap(model?.photoURL)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: preview.path))
+            model = nil
+            XCTAssertFalse(FileManager.default.fileExists(atPath: preview.path))
+        }
+    }
+
+    func testDiscardingTheCapturedPhotoRemovesItAndClearsThePreview() async throws {
+        try await withSettingsFixture { f in
+            let capture = try f.writeFile("capture.png", try f.pngData(width: 40, height: 30))
+            let m = RosterModel(engine: f.engine)
+            fill(m, number: "2")
+            await m.attachCapture(from: capture)
+            let preview = try XCTUnwrap(m.photoURL)
+            m.discardCapturedPhoto()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: preview.path))
+            XCTAssertNil(m.photoURL)
+        }
+    }
+
     func testACapturedPhotoForASavedRacerIsStoredAtOnce() async throws {
         try await withSettingsFixture { f in
             let id = try f.engine.addEntry(details(), carNumber: 2)
