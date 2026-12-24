@@ -27,6 +27,7 @@ final class FakeTicker: BackupTicker {
 
 struct DiskFull: Error {}
 
+/// Runs one backup at a time and to completion, as the production coordinator does.
 actor FakeCoordinator: BackupTriggering {
     struct Call: Equatable {
         var destination: BackupDestination
@@ -36,6 +37,10 @@ actor FakeCoordinator: BackupTriggering {
     let destination: BackupDestination
     private(set) var calls: [Call] = []
     private(set) var finished = 0
+    private(set) var maxConcurrent = 0
+    private var active = 0
+    private var busy = false
+    private var queue: [CheckedContinuation<Void, Never>] = []
     var failure: (any Error)?
     var gate: OpenGate?
 
@@ -47,9 +52,30 @@ actor FakeCoordinator: BackupTriggering {
 
     func fail(with error: (any Error)?) { failure = error }
 
+    private func acquire() async {
+        if busy {
+            await withCheckedContinuation { queue.append($0) }
+        } else {
+            busy = true
+        }
+    }
+
+    private func release() {
+        if queue.isEmpty {
+            busy = false
+        } else {
+            queue.removeFirst().resume()
+        }
+    }
+
     func trigger(_ trigger: BackupTrigger, now: Timestamp) async throws -> BackupReport? {
+        await acquire()
+        defer { release() }
+        active += 1
+        maxConcurrent = max(maxConcurrent, active)
         calls.append(Call(destination: destination, now: now))
         if let gate { await gate.wait() }
+        active -= 1
         finished += 1
         if let failure { throw failure }
         return BackupReport(
@@ -113,5 +139,33 @@ final class ClockBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return Timestamp(microsecondsSinceEpoch: micros)
+    }
+}
+
+@MainActor
+final class VirtualTicker: BackupTicker {
+    private(set) var now: Int64 = 0
+    private(set) var starts = 0
+    private var interval: Int64 = 0
+    private var deadline: Int64?
+    private var tick: (@MainActor () -> Void)?
+
+    func start(every microseconds: Int64, _ tick: @escaping @MainActor () -> Void) {
+        starts += 1
+        interval = microseconds
+        deadline = now + microseconds
+        self.tick = tick
+    }
+
+    func stop() {
+        deadline = nil
+        tick = nil
+    }
+
+    func advance(to time: Int64) {
+        now = time
+        guard let due = deadline, time >= due, let tick else { return }
+        deadline = time + interval
+        tick()
     }
 }

@@ -254,6 +254,7 @@ final class EventSessionBackupTests: XCTestCase {
     private final class Rig {
         var tickers: [ManualTicker] = []
         var backups = RecordingBackups()
+        var held: (folder: String, backups: RecordingBackups)?
     }
 
     private func makeSession(_ rig: Rig) -> EventSession {
@@ -264,7 +265,12 @@ final class EventSessionBackupTests: XCTestCase {
                 rig.tickers.append(ticker)
                 return ticker
             },
-            makeBackupCoordinator: { _, _, _ in rig.backups })
+            makeBackupCoordinator: { store, _, _ in
+                if let held = rig.held, store.folder.lastPathComponent == held.folder {
+                    return held.backups
+                }
+                return rig.backups
+            })
     }
 
     private func isOpen(_ store: EventStore) -> Bool {
@@ -310,6 +316,26 @@ final class EventSessionBackupTests: XCTestCase {
         let finished = await rig.backups.finished
         XCTAssertEqual(finished, 1)
         XCTAssertFalse(isOpen(engine.store))
+    }
+
+    func testALaterIdleStoreClosesWhileAnEarlierBackupStaysBlocked() async throws {
+        let rig = Rig()
+        let gate = Gate()
+        rig.held = ("One.derby", RecordingBackups(holding: gate))
+        let session = makeSession(rig)
+        try create(session, "One")
+        let first = try XCTUnwrap(session.engine)
+        try first.updateSettings { $0.backupFolder = "/Volumes/Backup" }
+        try first.backUpNow()
+        try create(session, "Two")
+        let second = try XCTUnwrap(session.engine)
+        session.close()
+        await session.waitForRetirement(of: second)
+        XCTAssertFalse(isOpen(second.store))
+        XCTAssertTrue(isOpen(first.store))
+        await gate.open()
+        await session.waitForRetirement()
+        XCTAssertFalse(isOpen(first.store))
     }
 
     func testOpeningAnotherEventRetiresTheFirstOnesTimer() async throws {

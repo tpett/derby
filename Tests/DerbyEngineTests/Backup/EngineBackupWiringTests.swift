@@ -69,12 +69,20 @@ struct EngineBackupWiringTests {
         }
     }
 
-    @Test func aLinkIntoTheEventFolderIsRefusedToo() async throws {
+    @Test func aLinkIntoTheEventFolderIsRefusedWhenTheBackupTriesToRun() async throws {
         try await withEngine { h in
+            let fakes = FakeCoordinators()
             let link = h.scratch.appendingPathComponent("alias")
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: h.store.folder)
             try configure(h, folder: link.path)
+            h.engine.startBackups(ticker: FakeTicker(), makeCoordinator: fakes.make)
+            #expect(h.engine.backupStatus.readiness == .ready(BackupDestination(folder: link)))
+            try h.engine.backUpNow()
+            await h.engine.waitForBackups()
             #expect(h.engine.backupStatus.readiness == .unusable(.backupInsideEvent))
+            #expect(h.engine.backupStatus.failure == nil)
+            #expect(await fakes.calls().isEmpty)
+            #expect(throws: EngineError.backupInsideEvent) { try h.engine.backUpNow() }
         }
     }
 
@@ -245,6 +253,109 @@ struct EngineBackupWiringTests {
             h.engine.startBackups(ticker: first, makeCoordinator: FakeCoordinators().make)
             h.engine.startBackups(ticker: FakeTicker(), makeCoordinator: FakeCoordinators().make)
             #expect(!first.isRunning)
+        }
+    }
+
+    @Test func anAcceptBetweenTicksRestartsTheFiveMinuteWaitFromThatBackup() async throws {
+        try await withEngine { h in
+            let minute: Int64 = 60 * 1_000_000
+            let clock = ClockBox(0)
+            let engine = try RaceEngine(store: h.store, clock: { clock.now })
+            let fakes = FakeCoordinators()
+            let ticker = VirtualTicker()
+            try engine.updateSettings { $0.backupFolder = folder }
+            engine.startBackups(ticker: ticker, makeCoordinator: fakes.make)
+
+            clock.advance(by: 4 * minute)
+            ticker.advance(to: 4 * minute)
+            let heat = try h.raceHeat(.staged)
+            try engine.accept(heat: heat.id, typed: fourTyped)
+            await engine.waitForBackups()
+
+            for step: Int64 in [5, 8] {
+                clock.advance(by: (step * minute) - clock.now.microsecondsSinceEpoch)
+                ticker.advance(to: step * minute)
+                await engine.waitForBackups()
+            }
+            #expect(await fakes.calls().map(\.now) == [at(4 * minute)])
+            clock.advance(by: 9 * minute - clock.now.microsecondsSinceEpoch)
+            ticker.advance(to: 9 * minute)
+            await engine.waitForBackups()
+            #expect(await fakes.calls().map(\.now) == [at(4 * minute), at(9 * minute)])
+        }
+    }
+
+    private func acceptNext(_ engine: RaceEngine, _ h: EngineHarness, sequence: Int) async throws {
+        let heat = try h.raceHeat(sequence: sequence)
+        try await engine.stageHeat(heat.id)
+        try engine.accept(heat: heat.id, typed: fourTyped)
+    }
+
+    @Test func twoQuickAcceptsEachWriteABackupOneAfterTheOtherToOneCoordinator() async throws {
+        try await withEngine { h in
+            let clock = ClockBox(1_000_000)
+            let engine = try RaceEngine(store: h.store, clock: { clock.now })
+            let fakes = FakeCoordinators()
+            let gate = OpenGate()
+            fakes.gate = gate
+            try engine.updateSettings { $0.backupFolder = folder }
+            engine.startBackups(ticker: FakeTicker(), makeCoordinator: fakes.make)
+            try await acceptNext(engine, h, sequence: 1)
+            clock.advance(by: 1_000_000)
+            try await acceptNext(engine, h, sequence: 2)
+            await gate.open()
+            await engine.waitForBackups()
+            #expect(await fakes.calls().map(\.now) == [at(1_000_000), at(2_000_000)])
+            #expect(fakes.made.count == 1)
+            #expect(await fakes.made[0].maxConcurrent == 1)
+            #expect(engine.backupStatus.lastSuccess == at(2_000_000))
+        }
+    }
+
+    @Test func aTickIsDroppedButAManualBackupQueuesBehindARunningAcceptBackup() async throws {
+        try await withEngine { h in
+            let clock = ClockBox(1_000_000)
+            let engine = try RaceEngine(store: h.store, clock: { clock.now })
+            let fakes = FakeCoordinators()
+            let gate = OpenGate()
+            fakes.gate = gate
+            let ticker = FakeTicker()
+            try engine.updateSettings { $0.backupFolder = folder }
+            engine.startBackups(ticker: ticker, makeCoordinator: fakes.make)
+            try await acceptNext(engine, h, sequence: 1)
+            clock.advance(by: 301_000_000)
+            ticker.fire()
+            try engine.backUpNow()
+            await gate.open()
+            await engine.waitForBackups()
+            #expect(await fakes.calls().map(\.now) == [at(1_000_000), at(302_000_000)])
+            #expect(await fakes.made[0].maxConcurrent == 1)
+        }
+    }
+
+    @Test func aBackupWaitsForAnotherProcessHoldingTheDestinationThenWritesItsSnapshot() async throws {
+        try await withEngine { h in
+            let clock = ClockBox(1_000_000)
+            let engine = try RaceEngine(store: h.store, clock: { clock.now })
+            let destination = h.scratch.appendingPathComponent("shared", isDirectory: true)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            let descriptor = open(
+                destination.appendingPathComponent(".derby-backup.lock").path,
+                O_CREAT | O_RDWR, 0o600)
+            #expect(descriptor >= 0)
+            #expect(flock(descriptor, LOCK_EX) == 0)
+            try engine.updateSettings { $0.backupFolder = destination.path }
+            engine.startBackups(ticker: FakeTicker())
+            try await acceptNext(engine, h, sequence: 1)
+            #expect(engine.backupStatus.isRunning)
+            clock.advance(by: 1_000_000)
+            try await acceptNext(engine, h, sequence: 2)
+            #expect(try BackupDestination(folder: destination).snapshots().isEmpty)
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+            await engine.waitForBackups()
+            #expect(try BackupDestination(folder: destination).snapshots().count == 2)
+            #expect(engine.backupStatus.failure == nil)
         }
     }
 
