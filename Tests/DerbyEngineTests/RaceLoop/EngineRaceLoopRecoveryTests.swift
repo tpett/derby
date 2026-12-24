@@ -33,6 +33,41 @@ struct EngineRaceLoopRecoveryTests {
         }
     }
 
+    @Test(arguments: [HeatStatus.armed, .running], [true, false])
+    func reopeningReportsWhichHeatWasRestagedAndWhetherItKeptTimes(
+        status: HeatStatus, withPending: Bool
+    ) async throws {
+        try await withEngine { h in
+            let heat = try h.raceHeat(status)
+            if withPending { try h.seedPending(heat, standardTimes) }
+            let (engine, store) = try reopen(h)
+            defer { try? store.close() }
+            #expect(
+                engine.interruptedHeatRecovery
+                    == InterruptedHeatRecovery(heatID: Int64(heat.id), hadPendingResult: withPending))
+        }
+    }
+
+    @Test(arguments: [HeatStatus.queued, .staged, .done, .voided])
+    func anOrdinaryReopenReportsNoRecovery(status: HeatStatus) async throws {
+        try await withEngine { h in
+            try h.raceHeat(status)
+            let (engine, store) = try reopen(h)
+            defer { try? store.close() }
+            #expect(engine.interruptedHeatRecovery == nil)
+        }
+    }
+
+    @Test func acknowledgingTheRecoveryClearsIt() async throws {
+        try await withEngine { h in
+            try h.raceHeat(.armed)
+            let (engine, store) = try reopen(h)
+            defer { try? store.close() }
+            engine.acknowledgeInterruptedHeatRecovery()
+            #expect(engine.interruptedHeatRecovery == nil)
+        }
+    }
+
     @Test func theRestoreIsOneAuditedCommandAndANormalReopenWritesNothing() async throws {
         try await withEngine { h in
             try h.raceHeat(.armed, sequence: 1)
