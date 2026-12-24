@@ -23,7 +23,6 @@ private func run(_ b: HeatBoard, _ input: HeatInput) -> (HeatBoard, [HeatWarning
 
 private func status(_ b: HeatBoard, _ id: Int = 1) -> HeatStatus? { b.heat(id)?.status }
 
-
 @Test func queuedToStagedOnStage() {
     let (b, w) = run(board(heat(1, .queued)), .stage(heat: 1))
     #expect(status(b) == .staged)
@@ -116,7 +115,6 @@ private func status(_ b: HeatBoard, _ id: Int = 1) -> HeatStatus? { b.heat(id)?.
     #expect(b.heat(1)?.hasAcceptedRuns == false)
 }
 
-
 private func expectIllegal(_ from: HeatStatus, _ input: HeatInput, pending: PendingResult? = nil) {
     let start = board(heat(1, from, pending: pending, accepted: from == .done))
     let (b, w) = run(start, input)
@@ -185,7 +183,6 @@ private func expectIllegal(_ from: HeatStatus, _ input: HeatInput, pending: Pend
     #expect(b == start)
     #expect(w == [.unknownHeat(9)])
 }
-
 
 @Test func nextIsFirstQueuedBySequence() {
     let b = HeatBoard(heats: [
@@ -322,7 +319,6 @@ private func expectIllegal(_ from: HeatStatus, _ input: HeatInput, pending: Pend
     #expect(w.isEmpty)
 }
 
-
 @Test func resultBeforeArmingIsDiscardedWithWarning() {
     let start = board(heat(1, .staged))
     let (b, w) = run(start, .timerResult(lanes: timerLanes))
@@ -357,7 +353,6 @@ private func expectIllegal(_ from: HeatStatus, _ input: HeatInput, pending: Pend
     #expect(b == start)
     #expect(w == [.gateIgnoredNotArmed])
 }
-
 
 @Test func rerunBeforeAcceptanceAbortsToStagedAndCanBeArmedAgain() {
     var (b, _) = run(board(heat(1, .running, pending: typed)), .abort(heat: 1))
