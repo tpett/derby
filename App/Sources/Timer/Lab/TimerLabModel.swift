@@ -62,6 +62,7 @@ final class TimerLabModel {
         didSet {
             guard draft != oldValue else { return }
             issues = draft.validate()
+            pruneInputs()
             retest()
         }
     }
@@ -79,6 +80,7 @@ final class TimerLabModel {
     private(set) var isConfirmingDelete = false
     private(set) var pendingChange: PendingChange?
     @ObservationIgnored var closeHandler: () -> Void = {}
+    @ObservationIgnored private var exitCompletion: ((Bool) -> Void)?
 
     struct Recording: Sendable {
         var segments: [Data]
@@ -224,7 +226,10 @@ final class TimerLabModel {
         guard let change = pendingChange, canSaveBeforeLeaving else { return }
         pendingChange = nil
         save()
-        guard !isDirty else { return }
+        guard !isDirty else {
+            if change == .exit { finishExit(false) }
+            return
+        }
         perform(change)
     }
 
@@ -235,13 +240,61 @@ final class TimerLabModel {
         perform(change)
     }
 
-    func requestExit(_ completion: @escaping (Bool) -> Void) { completion(true) }
+    func cancelPendingChange() {
+        if pendingChange == .exit { finishExit(false) }
+        pendingChange = nil
+    }
 
-    func removeRule(at index: Int) { draft.rules.remove(at: index) }
+    func requestExit(_ completion: @escaping (Bool) -> Void) {
+        exitCompletion = completion
+        if isDirty { request(.exit) } else { finishExit(true) }
+    }
 
-    func cancelPendingChange() { pendingChange = nil }
+    func removeRule(at index: Int) {
+        inputErrors = Self.keys(of: inputErrors, removingRule: index)
+        inputDrafts = Self.keys(of: inputDrafts, removingRule: index)
+        draft.rules.remove(at: index)
+    }
+
+    private func finishExit(_ proceed: Bool) {
+        let completion = exitCompletion
+        exitCompletion = nil
+        completion?(proceed)
+    }
+
+    private static func keys(of values: [String: String], removingRule index: Int) -> [String: String] {
+        var kept: [String: String] = [:]
+        for (key, value) in values {
+            guard key.hasPrefix("rules["), let close = key.firstIndex(of: "]"),
+                let position = Int(key[key.index(key.startIndex, offsetBy: 6)..<close])
+            else {
+                kept[key] = value
+                continue
+            }
+            if position < index {
+                kept[key] = value
+            } else if position > index {
+                kept["rules[\(position - 1)" + key[close...]] = value
+            }
+        }
+        return kept
+    }
+
+    private func pruneInputs() {
+        guard !inputErrors.isEmpty || !inputDrafts.isEmpty else { return }
+        var live: Set<String> = [
+            "laneMap.laneCount", "laneMap.offset", "noTimeAtOrAbove", "commands.arm.maskLaneCount",
+        ]
+        if draft.framing.kind == .fixedLength { live.insert("framing.length") }
+        for (index, rule) in draft.rules.enumerated() where rule.kind.readsResults {
+            live.insert("rules[\(index)].result.timeDecimals")
+        }
+        inputErrors = inputErrors.filter { live.contains($0.key) }
+        inputDrafts = inputDrafts.filter { live.contains($0.key) }
+    }
 
     private func request(_ change: PendingChange) {
+        if pendingChange == .exit, change != .exit { finishExit(false) }
         if isDirty { pendingChange = change } else { perform(change) }
     }
 
@@ -251,7 +304,7 @@ final class TimerLabModel {
         case .duplicate: performDuplicate()
         case .importProfile(let url): performImport(url)
         case .close: closeHandler()
-        case .exit: break
+        case .exit: finishExit(true)
         }
     }
 

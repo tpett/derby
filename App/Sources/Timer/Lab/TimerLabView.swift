@@ -33,6 +33,7 @@ struct TimerLabView: View {
             }
         }
         .onAppear { model.closeHandler = close }
+        .background(TimerLabExitGuardInstaller(model: model))
         .onDisappear { Task { await model.stopCapture() } }
         .interactiveDismissDisabled(model.isDirty)
         .alert(
