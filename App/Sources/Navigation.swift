@@ -1,4 +1,3 @@
-import DerbyEngine
 import Observation
 import SwiftUI
 
@@ -40,5 +39,4 @@ enum SidebarScreen: CaseIterable, Identifiable {
 @Observable
 final class AppNavigation {
     var selection: SidebarScreen = .raceControl
-    var engine: RaceEngine?
 }

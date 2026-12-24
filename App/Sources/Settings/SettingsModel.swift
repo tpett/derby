@@ -23,6 +23,7 @@ final class SettingsModel {
     var finalistsPerLevel = ""
     var standingsTopN = ""
     var backupFolder = ""
+    var resultTimeout = ""
 
     private(set) var errors: [SettingsFieldID: String] = [:]
     private(set) var pending: ScoringProposal?
@@ -31,10 +32,17 @@ final class SettingsModel {
     private(set) var isChangingLogo = false
 
     @ObservationIgnored let engine: RaceEngine
+    @ObservationIgnored private let timerTimeout: any TimerTimeoutSetting
+    @ObservationIgnored private var seen: [SettingsFieldID: String] = [:]
+    @ObservationIgnored private var logoTask: Task<Void, Never>?
     @ObservationIgnored private let assessBackup: @Sendable (URL) -> [BackupWarning]
 
-    init(engine: RaceEngine, assessBackup: (@Sendable (URL) -> [BackupWarning])? = nil) {
+    init(
+        engine: RaceEngine, assessBackup: (@Sendable (URL) -> [BackupWarning])? = nil,
+        timerTimeout: any TimerTimeoutSetting = InMemoryTimerTimeout()
+    ) {
         self.engine = engine
+        self.timerTimeout = timerTimeout
         let eventFolder = engine.store.folder
         self.assessBackup =
             assessBackup ?? { destination in
@@ -64,8 +72,29 @@ final class SettingsModel {
 
     var pendingLines: [String] { pending.map(SettingsMessages.lines(for:)) ?? [] }
 
+    func levelDisabledReason(_ id: LevelID) -> String? {
+        guard let level = levels.first(where: { $0.id == id }), level.enabled,
+            let count = engine.snapshot.levelCarCounts[id], count > 0
+        else { return nil }
+        return SettingsMessages.message(
+            for: .levelHasCars(id, count: count), levelName: level.name)
+    }
+
+    var openClassDisabledReason: String? {
+        let count = engine.snapshot.openClassCarCount
+        guard settings.openClassEnabled, count > 0 else { return nil }
+        return SettingsMessages.message(for: .openClassHasCars(count: count), levelName: nil)
+    }
+
     func commit(_ field: SettingsFieldID) {
+        guard let text = draft(of: field), seen[field] != text else { return }
+        seen[field] = text
         switch field {
+        case .resultTimeout:
+            guard let seconds = Self.whole(text), seconds >= 1 else {
+                return fail(field, SettingsMessages.timeoutSeconds)
+            }
+            attempt(field) { try timerTimeout.setResultTimeoutSeconds(seconds) }
         case .title: attempt(.title) { try engine.setTitle(title) }
         case .troopLine: attempt(.troopLine) { try engine.setTroopLine(troopLine) }
         case .welcomeCheckin:
@@ -156,19 +185,37 @@ final class SettingsModel {
         }
     }
 
-    func chooseLogo(_ url: URL) async {
+    func startChoosingLogo(_ url: URL) {
+        guard !isChangingLogo else { return }
         isChangingLogo = true
-        defer { isChangingLogo = false }
+        logoTask = Task { await changeLogo(to: url) }
+    }
+
+    func finishLogoChange() async {
+        await logoTask?.value
+    }
+
+    func cancelLogoChange() {
+        logoTask?.cancel()
+    }
+
+    private func changeLogo(to url: URL) async {
+        defer {
+            isChangingLogo = false
+            logoTask = nil
+        }
         do {
             let update = try await engine.setLogo(from: url)
             errors[.logo] = nil
             noteCleanup(update)
+        } catch is CancellationError {
         } catch {
             record(error, for: .logo)
         }
     }
 
     func removeLogo() {
+        guard !isChangingLogo else { return }
         do {
             noteCleanup(try engine.removeLogo())
             errors[.logo] = nil
@@ -180,7 +227,7 @@ final class SettingsModel {
     private static let draftFields: [SettingsFieldID] = [
         .title, .troopLine, .welcomeCheckin, .welcomeRacing, .welcomeAwards,
         .setting(.weightLimit), .setting(.awardsPerLevel), .setting(.finalistsPerLevel),
-        .setting(.standingsTopN), .setting(.backupFolder),
+        .setting(.standingsTopN), .setting(.backupFolder), .resultTimeout,
     ]
 
     private static func whole(_ text: String) -> Int? {
@@ -225,7 +272,25 @@ final class SettingsModel {
         for change in proposal.changes { syncDraft(of: .setting(change.field)) }
     }
 
+    private func draft(of field: SettingsFieldID) -> String? {
+        switch field {
+        case .title: title
+        case .troopLine: troopLine
+        case .welcomeCheckin: welcomeCheckin
+        case .welcomeRacing: welcomeRacing
+        case .welcomeAwards: welcomeAwards
+        case .resultTimeout: resultTimeout
+        case .setting(.weightLimit): weightLimit
+        case .setting(.awardsPerLevel): awardsPerLevel
+        case .setting(.finalistsPerLevel): finalistsPerLevel
+        case .setting(.standingsTopN): standingsTopN
+        case .setting(.backupFolder): backupFolder
+        case .setting, .logo, .level: nil
+        }
+    }
+
     private func syncDraft(of field: SettingsFieldID) {
+        defer { seen[field] = draft(of: field) }
         let event = engine.snapshot.event
         switch field {
         case .title: title = event.title
@@ -233,6 +298,7 @@ final class SettingsModel {
         case .welcomeCheckin: welcomeCheckin = event.welcomeTimes.checkin ?? ""
         case .welcomeRacing: welcomeRacing = event.welcomeTimes.racing ?? ""
         case .welcomeAwards: welcomeAwards = event.welcomeTimes.awards ?? ""
+        case .resultTimeout: resultTimeout = String(timerTimeout.resultTimeoutSeconds)
         case .setting(.weightLimit): weightLimit = settings.weightLimit.text
         case .setting(.awardsPerLevel): awardsPerLevel = String(settings.awardsPerLevel)
         case .setting(.finalistsPerLevel): finalistsPerLevel = String(settings.finalistsPerLevel)

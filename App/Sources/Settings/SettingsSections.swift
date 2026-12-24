@@ -28,16 +28,16 @@ struct BrandingSection: View {
                 .foregroundStyle(Theme.color(.inkMuted))
             HStack {
                 Button("Choose logo file…", action: chooseLogo)
+                    .buttonStyle(SettingsButtonStyle())
                     .keyboardShortcut("l", modifiers: [.command, .option])
                     .disabled(model.isChangingLogo)
                     .help(
                         model.isChangingLogo
                             ? "Saving the logo" : "Choose a PNG logo (Option-Command-L)")
                 Button("Remove") { model.removeLogo() }
-                    .disabled(model.engine.snapshot.event.logoURL == nil)
-                    .help(
-                        model.engine.snapshot.event.logoURL == nil
-                            ? "There is no logo to remove" : "Remove the logo")
+                    .buttonStyle(SettingsButtonStyle())
+                    .disabled(model.engine.snapshot.event.logoURL == nil || model.isChangingLogo)
+                    .help(removeHelp)
             }
             SettingsNote(
                 text:
@@ -48,53 +48,79 @@ struct BrandingSection: View {
         }
     }
 
+    private var removeHelp: String {
+        if model.isChangingLogo { return "Saving the logo" }
+        return model.engine.snapshot.event.logoURL == nil
+            ? "There is no logo to remove" : "Remove the logo"
+    }
+
     private func chooseLogo() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await model.chooseLogo(url) }
+        model.startChoosingLogo(url)
     }
 }
 
 private struct BrandingPreviewView: View {
     let preview: BrandingPreview
 
+    private static let padding = 20
+    private static let spacing = 14
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Preview")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
-            HStack(spacing: 14) {
-                if let url = preview.logoURL, let image = NSImage(contentsOf: url) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 168, maxHeight: 56)
-                        .accessibilityLabel("Logo")
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(preview.title)
-                        .font(.custom(Theme.fontFamily, size: 40).weight(.heavy))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    if let troop = preview.troopLine {
-                        Text(troop)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Theme.color(.tan))
-                    }
-                }
-                Spacer(minLength: 0)
+            GeometryReader { proxy in
+                header(width: Int(proxy.size.width))
             }
-            .foregroundStyle(Theme.color(.cream))
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 72 + 32)
             .background(Theme.color(.navy))
             .overlay(alignment: .bottom) { Theme.color(.orange).frame(height: 3) }
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
+    }
+
+    private func header(width: Int) -> some View {
+        let logo = loadedLogo
+        let titleWidth = max(
+            0, width - 2 * Self.padding - (logo.map { Int($0.size.width) + Self.spacing } ?? 0))
+        let fit = preview.titleFit(baseSize: 40, boxWidth: titleWidth)
+        return HStack(spacing: CGFloat(Self.spacing)) {
+            if let logo {
+                Image(nsImage: logo.image)
+                    .resizable()
+                    .frame(width: logo.size.width, height: logo.size.height)
+                    .accessibilityLabel("Logo")
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(preview.title)
+                    .font(CondensedFont.font(size: CGFloat(fit.size)))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let troop = preview.troopLine {
+                    Text(troop)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.color(.tan))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.color(.cream))
+        .padding(.horizontal, CGFloat(Self.padding))
+        .frame(maxHeight: .infinity)
+    }
+
+    private var loadedLogo: (image: NSImage, size: CGSize)? {
+        guard let url = preview.logoURL, let image = NSImage(contentsOf: url),
+            let rep = image.representations.first,
+            let size = preview.logoSize(imageWidth: rep.pixelsWide, imageHeight: rep.pixelsHigh)
+        else { return nil }
+        return (image, CGSize(width: size.width, height: size.height))
     }
 }
 
@@ -139,6 +165,7 @@ struct RaceRulesSection: View {
                     Text("Each level races separately").tag(Grouping.separate)
                 }
                 .labelsHidden()
+                .frame(minHeight: SettingsLayout.minControlHeight)
                 .disabled(model.groupingLockedReason != nil)
                 .help(model.groupingLockedReason ?? "How heats are grouped")
                 FieldError(message: model.errors[.setting(.grouping)])
@@ -156,7 +183,10 @@ struct RaceRulesSection: View {
             flag("Drop each car's slowest run", .dropSlowest, model.settings.dropSlowest) {
                 $0.dropSlowest = $1
             }
-            flag("Allow an Open class", .openClassEnabled, model.settings.openClassEnabled) {
+            flag(
+                "Allow an Open class", .openClassEnabled, model.settings.openClassEnabled,
+                disabledReason: model.openClassDisabledReason
+            ) {
                 $0.openClassEnabled = $1
             }
             flag("Merge body types in design awards", .mergeBodyTypes, model.settings.mergeBodyTypes) {
@@ -182,11 +212,12 @@ struct RaceRulesSection: View {
     }
 
     private func flag(
-        _ label: String, _ field: SettingsField, _ value: Bool,
+        _ label: String, _ field: SettingsField, _ value: Bool, disabledReason: String? = nil,
         _ apply: @escaping @Sendable (inout DerbyCore.Settings, Bool) -> Void
     ) -> some View {
         SettingsToggle(
             label: label, isOn: value, model: model, field: .setting(field),
+            disabledReason: disabledReason,
             set: { new in model.edit(field) { apply(&$0, new) } })
     }
 }
@@ -201,7 +232,7 @@ struct LevelsSection: View {
                     if let id = level.id {
                         SettingsToggle(
                             label: level.name, isOn: level.enabled, model: model,
-                            field: .level(id),
+                            field: .level(id), disabledReason: model.levelDisabledReason(id),
                             set: { model.setLevel(id, enabled: $0) })
                     }
                 }
@@ -215,7 +246,12 @@ struct RaceControlSection: View {
     let model: SettingsModel
 
     var body: some View {
+        @Bindable var model = model
         SettingsCard(title: "Race Control") {
+            SettingsTextField(
+                label: "Seconds to wait for a result after the gate opens",
+                text: $model.resultTimeout, field: .resultTimeout, model: model,
+                help: "After this many seconds with no result, the banner offers keep waiting, enter by hand or re-run")
             SettingsToggle(
                 label: "Stage and arm in one step", isOn: model.settings.stageAndArm,
                 model: model, field: .setting(.stageAndArm),
@@ -249,6 +285,7 @@ struct BackupsSection: View {
                 field: .setting(.backupFolder), model: model,
                 help: "A full folder path, for example on an external volume")
             Button("Choose folder…", action: chooseFolder)
+                .buttonStyle(SettingsButtonStyle())
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .help("Choose the backup folder (Option-Command-B)")
             ForEach(model.backupWarnings, id: \.self) { warning in

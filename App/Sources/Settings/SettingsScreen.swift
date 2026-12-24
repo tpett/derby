@@ -43,6 +43,7 @@ struct SettingsScreen: View {
                 .keyboardShortcut("l", modifiers: [.command, .shift])
                 .help("Show every change made to this event (Shift-Command-L)")
         }
+        .onDisappear { model.cancelLogoChange() }
         .sheet(isPresented: $showsAudit) {
             AuditSheet(provider: EngineAuditProvider(store: engine.store))
         }
@@ -58,7 +59,7 @@ struct SettingsScreen: View {
     private var header: some View {
         HStack {
             Text("EVENT SETTINGS")
-                .font(.custom(Theme.fontFamily, size: 48).weight(.heavy))
+                .font(CondensedFont.font(size: 48, weight: 800))
             Spacer()
             StatusPill(status: model.status)
         }
@@ -133,6 +134,31 @@ private struct StatusPill: View {
     }
 }
 
+enum SettingsLayout {
+    static let minControlHeight: CGFloat = 44
+}
+
+struct SettingsButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .padding(.horizontal, 18)
+            .frame(minHeight: SettingsLayout.minControlHeight)
+            .foregroundStyle(Theme.color(.navy))
+            .background(
+                RoundedRectangle(cornerRadius: 10).stroke(Theme.color(.navy), lineWidth: 2)
+            )
+            .background(
+                configuration.isPressed ? Theme.color(.cardLine) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 10)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .opacity(isEnabled ? 1 : 0.5)
+    }
+}
+
 struct SettingsCard<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
@@ -140,7 +166,7 @@ struct SettingsCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(title.uppercased())
-                .font(.custom(Theme.fontFamily, size: 28).weight(.bold))
+                .font(CondensedFont.font(size: 28, weight: 700))
             content
         }
         .padding(24)
@@ -178,7 +204,7 @@ struct SettingsTextField: View {
                     if !isFocused { model.commit(field) }
                 }
                 .onSubmit { model.commit(field) }
-                .onDisappear { if focused { model.commit(field) } }
+                .onDisappear { model.commit(field) }
                 .help(help)
                 .accessibilityLabel(label)
             FieldError(message: model.errors[field])
@@ -214,6 +240,8 @@ struct SettingsToggle: View {
             )
             .toggleStyle(.checkbox)
             .font(.system(size: 16, weight: .medium))
+            .frame(minHeight: SettingsLayout.minControlHeight, alignment: .leading)
+            .contentShape(Rectangle())
             .disabled(disabledReason != nil)
             .help(disabledReason ?? label)
             FieldError(message: model.errors[field])

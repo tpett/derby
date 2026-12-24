@@ -5,6 +5,7 @@ import DerbyStore
 enum SettingsFieldID: Hashable {
     case title, troopLine, logo
     case welcomeCheckin, welcomeRacing, welcomeAwards
+    case resultTimeout
     case setting(SettingsField)
     case level(LevelID)
 }
@@ -14,6 +15,7 @@ enum SettingsMessages {
     static let weightFormat = "Enter a weight such as 5.00."
     static let oneToThree = "Enter 1, 2 or 3."
     static let positiveWhole = "Enter a whole number of 1 or more."
+    static let timeoutSeconds = "Enter a whole number of seconds, 1 or more."
     static let fullPath = "Enter a full path, such as /Volumes/Backup."
 
     static func message(for error: EngineError, levelName: String?) -> String {
@@ -52,7 +54,9 @@ enum SettingsMessages {
         switch warning {
         case .synced:
             "This folder may be synced to the cloud. Pick a folder that is not synced."
-        case .sameDiskAsEvent, .destinationOnInternalDisk:
+        case .sameDiskAsEvent:
+            "This folder is on the same disk as this event. One disk failure would lose both."
+        case .destinationOnInternalDisk:
             "This folder is on the laptop's own disk. If the laptop fails, the backups go with it."
         }
     }
