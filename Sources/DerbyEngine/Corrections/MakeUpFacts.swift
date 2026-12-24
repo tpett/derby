@@ -1,7 +1,6 @@
 import DerbyCore
 import DerbyStore
 
-/// The stored state make-up and reinstate plans are computed from.
 struct MakeUpFacts {
     var heats: [HeatRecord]
     var lanes: [HeatLaneRecord]
@@ -29,7 +28,6 @@ struct MakeUpFacts {
             scheduleBuilt: state.schedule != nil)
     }
 
-    /// Why this car cannot get make-ups, if it cannot.
     func blocker(for entry: Entry) -> EngineError? {
         let placed =
             entry.class == .open
@@ -67,7 +65,6 @@ struct MakeUpFacts {
 }
 
 extension RaceEngine {
-    /// Nothing is made when the car cannot be scheduled or no schedule was built.
     nonisolated static func scheduleMakeUps(for record: EntryRecord, in tx: AuditTransaction) throws
         -> [Int]
     {
@@ -90,7 +87,6 @@ extension RaceEngine {
         try planned.map { Int(try insert($0, sequence: $0.sequence, scheduleID: nil, in: tx)) }
     }
 
-    /// Later heats move down one place, so the new heat is the next one raced.
     nonisolated static func makeRoomForNextHeat(in tx: AuditTransaction) throws -> Int {
         let heats = try tx.heatRecords()
         let sequence = nextSequence(in: heats)

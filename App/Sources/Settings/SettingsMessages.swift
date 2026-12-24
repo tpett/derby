@@ -82,6 +82,7 @@ enum SettingsMessages {
         case .invalidLaneResult(let lane, let fault): laneMessage(lane, fault)
         case .armingSuperseded: "The lineup changed while arming. Arm the heat again."
         case .correctionRefused(let error): correctionMessage(error)
+        case .laneOccupied(_, let lane): "Lane \(lane) is already taken in this heat."
         case .runNotFound(_, let lane): "Lane \(lane) has no accepted result in this heat."
         }
     }

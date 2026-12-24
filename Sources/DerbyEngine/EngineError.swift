@@ -69,6 +69,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case correctionRefused(CorrectionError)
     /// The heat has no accepted run in that lane.
     case runNotFound(heat: Int, lane: Int)
+    /// The lane already holds a run or a car in that heat.
+    case laneOccupied(heat: Int, lane: Int)
 }
 
 public enum LaneResultFault: Equatable, Sendable {

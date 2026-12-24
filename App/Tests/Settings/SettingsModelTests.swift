@@ -645,6 +645,7 @@ final class SettingsMessagesTests: XCTestCase {
             .correctionRefused(.emptyLineup), .correctionRefused(.swapNotAllowed(.armed)),
             .correctionRefused(.carNotInHeat(EntryID(1))), .correctionRefused(.noCarInLane(2)),
             .correctionRefused(.invalidLanes(1, 1)), .runNotFound(heat: 1, lane: 2),
+            .laneOccupied(heat: 1, lane: 2),
         ]
         for error in errors {
             XCTAssertFalse(SettingsMessages.message(for: error, levelName: "Hawks").isEmpty, "\(error)")

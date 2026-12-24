@@ -26,25 +26,15 @@ extension RaceEngine {
             switch proposal.prompt.action {
             case .rerunHeat(let plan):
                 return RunPromptOutcome(
-                    removed: nil, rerun: try Self.perform(plan, in: tx, note: CorrectionBaseline.retryNote))
+                    removed: nil, rerun: try Self.perform(plan, in: tx))
             case .removeCar:
                 try Self.removeCar(proposal.prompt.entry, because: "Disabled in heat \(heat)", in: tx)
                 return RunPromptOutcome(removed: proposal.prompt.entry, rerun: nil)
             case .removeCarAndRerunOthers(let car, let others):
                 try Self.removeCar(car, because: "Second jumped rail in heat \(heat)", in: tx)
-                guard let others, let source = baseline.lineup else {
-                    return RunPromptOutcome(removed: car, rerun: nil)
-                }
-                if source.heat.status == .done {
-                    let id = try Self.insertNextHeat(others, in: tx)
-                    return RunPromptOutcome(removed: car, rerun: .newHeat(id))
-                }
-                let plan = try Self.planned {
-                    try Corrections.rerunHeat(source, sequence: baseline.nextSequence)
-                }
-                return RunPromptOutcome(
-                    removed: car,
-                    rerun: try Self.perform(plan, in: tx, note: CorrectionBaseline.retryNote))
+                guard let others else { return RunPromptOutcome(removed: car, rerun: nil) }
+                let id = try Self.insertNextHeat(others, in: tx)
+                return RunPromptOutcome(removed: car, rerun: .newHeat(id))
             }
         }
     }

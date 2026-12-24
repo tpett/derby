@@ -2,7 +2,6 @@ import DerbyCore
 import DerbyStore
 
 extension RaceEngine {
-    /// What reinstating the car would refill and make up, without writing anything.
     public func previewReinstate(_ id: EntryID) throws -> ReinstatePlan {
         guard let entry = snapshot.roster.first(where: { $0.id == id }) else {
             throw EngineError.entryNotFound(id)
@@ -13,9 +12,7 @@ extension RaceEngine {
         return try MakeUpFacts.load(from: self).reinstate(back)
     }
 
-    /// Withdrawn lanes fill again because heats keep their cars. With `scheduleMakeUps` the
-    /// counting heats for the lanes it missed while out are made in the same transaction; a car
-    /// that cannot be scheduled then stays withdrawn.
+    /// With `scheduleMakeUps`, a car that cannot be scheduled stays withdrawn.
     @discardableResult
     public func reinstate(_ id: EntryID, scheduleMakeUps: Bool = false) throws -> ReinstateOutcome {
         try execute("reinstate-entry") { tx in
@@ -29,9 +26,10 @@ extension RaceEngine {
             guard scheduleMakeUps else {
                 return ReinstateOutcome(refilledLanes: plan.refilledLanes, makeUpHeats: [])
             }
+            if let blocker = facts.blocker(for: entry) { throw blocker }
             return ReinstateOutcome(
                 refilledLanes: plan.refilledLanes,
-                makeUpHeats: try Self.insert(try facts.makeUps(for: entry), in: tx))
+                makeUpHeats: try Self.insert(plan.makeUps, in: tx))
         }
     }
 }

@@ -11,17 +11,11 @@ struct CorrectionBaseline: Sendable, Equatable {
     /// Only the cars that raced in the heat.
     var entries: [EntryRecord]
     var laneCount: Int
-    /// Jumped rails of results the operator discarded or aborted on a prompt; those runs are gone
-    /// from `runs` but still count towards a second jumped rail.
-    var retriedJumps: [Run]
-
-    static let retryNote = "retried-after-prompt"
 
     static func load(heat id: Int, in tx: AuditTransaction) throws -> CorrectionBaseline {
         try CorrectionBaseline(
             heatID: id, heats: tx.heatRecords(), lanes: tx.heatLaneRecords(), runs: tx.runRecords(),
-            allEntries: tx.entryRecords(), laneCount: tx.settingsRecord().settings.laneCount,
-            audit: tx.runAuditEntries(command: RaceEngine.promptCommand))
+            allEntries: tx.entryRecords(), laneCount: tx.settingsRecord().settings.laneCount)
     }
 
     static func load(heat id: Int, from store: EventStore, laneCount: Int) throws
@@ -31,12 +25,12 @@ struct CorrectionBaseline: Sendable, Equatable {
         return try CorrectionBaseline(
             heatID: id, heats: schedule.heats, lanes: schedule.lanes,
             runs: store.loadRunRecords(), allEntries: store.loadEntryRecords(),
-            laneCount: laneCount, audit: store.runAuditEntries(command: RaceEngine.promptCommand))
+            laneCount: laneCount)
     }
 
     private init(
         heatID: Int, heats: [HeatRecord], lanes: [HeatLaneRecord], runs: [RunRecord],
-        allEntries: [EntryRecord], laneCount: Int, audit: [AuditEntryRecord]
+        allEntries: [EntryRecord], laneCount: Int
     ) {
         self.heatID = heatID
         self.heats = heats
@@ -45,7 +39,6 @@ struct CorrectionBaseline: Sendable, Equatable {
         self.laneCount = laneCount
         let racers = Set(lanes.filter { $0.heatID == Int64(heatID) }.map(\.entryID))
         entries = allEntries.filter { racers.contains($0.id!) }
-        retriedJumps = audit.compactMap { Self.retriedJump($0.reason) }
     }
 
     var record: HeatRecord? { heats.first { $0.id == Int64(heatID) } }
@@ -117,7 +110,14 @@ struct CorrectionBaseline: Sendable, Equatable {
             return LaneResult(lane: run.lane, timeUs: run.timeUs, outcome: run.outcome)
         }
         let under = Set(reviewed.map(\.id))
-        let history = runs.filter { !under.contains($0.id) }.map(Run.init(record:)) + retriedJumps
+        let discarded = entries.flatMap { entry in
+            (0..<entry.discardedJumpedRails).map {
+                Run(
+                    heatID: 0, attempt: $0, lane: 0, entryID: EntryID(entry.id!), timeUs: nil,
+                    outcome: .jumpedRail, acceptedAt: nil)
+            }
+        }
+        let history = runs.filter { !under.contains($0.id) }.map(Run.init(record:)) + discarded
         do {
             return try Corrections.prompts(
                 for: source, result: result, history: history, sequence: nextSequence)
@@ -130,23 +130,5 @@ struct CorrectionBaseline: Sendable, Equatable {
         Heat(
             id: Int(record.id!), stage: record.stage, kind: record.kind, sequence: record.sequence,
             counts: record.counts, status: record.status)
-    }
-
-    private static func retriedJump(_ reason: String?) -> Run? {
-        guard let reason else { return nil }
-        var fields: [Substring: Substring] = [:]
-        for token in reason.split(separator: " ") {
-            let pair = token.split(separator: "=", maxSplits: 1)
-            if pair.count == 2 { fields[pair[0]] = pair[1] }
-        }
-        guard fields["note"] == Substring(retryNote), fields["outcome"] == "jumped_rail",
-            let heat = fields["heat"].flatMap({ Int($0) }),
-            let entry = fields["entry"].flatMap({ Int64($0) }),
-            let attempt = fields["attempt"].flatMap({ Int($0) }),
-            let lane = fields["lane"].flatMap({ Int($0) })
-        else { return nil }
-        return Run(
-            heatID: heat, attempt: attempt, lane: lane, entryID: EntryID(entry), timeUs: nil,
-            outcome: .jumpedRail, acceptedAt: nil)
     }
 }
