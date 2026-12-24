@@ -15,6 +15,11 @@ struct BackupTriggerTests {
         #expect(schedule.isDue(.acceptedHeat, lastBackup: last, now: at(5 * hour)))
     }
 
+    @Test(arguments: [nil, at(0), at(10 * hour)] as [Timestamp?])
+    func aManualBackupIsAlwaysDue(last: Timestamp?) {
+        #expect(schedule.isDue(.manual, lastBackup: last, now: at(5 * hour)))
+    }
+
     @Test func intervalIsDueWithNoPriorBackup() {
         #expect(schedule.isDue(.interval, lastBackup: nil, now: at(0)))
     }
