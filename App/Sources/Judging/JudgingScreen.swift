@@ -186,28 +186,37 @@ struct RulingControls: View {
     let row: JudgingBoard.Row
 
     var body: some View {
+        let rulesLabel =
+            row.rulingChoices.count < row.eligible.count ? "Race Judge picks" : "Race Judge rules"
         HStack(spacing: 8) {
-            Menu(row.rulingChoices.count < row.eligible.count ? "Race Judge picks" : "Race Judge rules") {
+            Menu {
                 ForEach(row.rulingChoices) { car in
                     Button(car.label) { model.rule(key: row.key, entry: car.id) }
                 }
+            } label: {
+                Text(rulesLabel).frame(minHeight: RosterLayout.minControlHeight)
             }
+            .disabled(!row.canRule)
             .help(row.ruleBlocker ?? "Record the Race Judge's decision for \(row.title)")
-            Menu("Record winner directly") {
+            .accessibilityLabel("\(rulesLabel) for \(row.title)")
+            Menu {
                 ForEach(row.eligible) { car in
                     Button(car.label) { model.recordWinner(key: row.key, entry: car.id) }
                 }
+            } label: {
+                Text("Record winner directly").frame(minHeight: RosterLayout.minControlHeight)
             }
+            .disabled(!row.canRule)
             .help(row.ruleBlocker ?? "Set the winner of \(row.title) without entering ballots")
+            .accessibilityLabel("Record winner directly for \(row.title)")
             if row.canClearRuling {
                 Button("Clear ruling") { model.clearRuling(key: row.key) }
                     .buttonStyle(RosterButtonStyle())
                     .help("Remove the recorded decision for \(row.title)")
+                    .accessibilityLabel("Clear ruling for \(row.title)")
             }
         }
         .menuStyle(.button)
-        .frame(minHeight: RosterLayout.minControlHeight)
-        .disabled(!row.canRule && !row.canClearRuling)
     }
 }
 
@@ -259,6 +268,7 @@ struct FlaggedCard: View {
                     Button("Clear") { model.clear(flag) }
                         .buttonStyle(RosterButtonStyle())
                         .help("Delete this ignored entry")
+                        .accessibilityLabel("Clear: \(flag.message)")
                 }
             }
         }

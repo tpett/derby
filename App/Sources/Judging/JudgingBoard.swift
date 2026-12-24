@@ -140,16 +140,16 @@ struct JudgingBoard {
         }
         let eligible = award.eligible.map(car).sorted(by: carOrder)
         var rulingChoices = eligible
-        var decidedByVotes = false
         var decidedByRuling = false
         switch award.status {
         case .tied(let tied):
             let tiedSet = Set(tied)
             rulingChoices = eligible.filter { tiedSet.contains($0.id) }
-        case .decided(_, .votes): decidedByVotes = true
+        case .decided(_, .votes): break
         case .decided(_, .ruling): decidedByRuling = true
         case .awaitingVotes: break
         }
+        let decidedByVotes = ballotsDecide(award)
         return Row(
             key: award.key, title: award.title, cells: cells, eligible: eligible,
             rulingChoices: rulingChoices, result: resultText(award, rulingChoices: rulingChoices),
@@ -157,6 +157,15 @@ struct JudgingBoard {
             ruleBlocker: decidedByVotes ? "The judges' votes already decided this award." : nil,
             canClearRuling: decidedByRuling || award.ignoredRuling != nil,
             isDecided: Self.isDecided(award))
+    }
+
+    /// The engine refuses a ruling once ballots alone pick a winner, whatever ruling already exists.
+    private func ballotsDecide(_ award: DesignAwardResult) -> Bool {
+        let counts = Array(award.tally.values)
+        guard !judges.isEmpty, counts.reduce(0, +) == judges.count, let top = counts.max() else {
+            return false
+        }
+        return counts.filter { $0 == top }.count == 1
     }
 
     private func resultText(_ award: DesignAwardResult, rulingChoices: [Car]) -> String {
