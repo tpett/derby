@@ -8,11 +8,13 @@ let carD = EntryID(4)
 func lineup(
     heat id: Int = 1, status: HeatStatus, stage: HeatStage = .main, counts: Bool = true,
     kind: HeatKind = .scheduled, group: String = "level-1",
-    lanes: [EntryID?] = [carA, carB, carC, carD]
+    lanes: [EntryID?] = [carA, carB, carC, carD], pending: Bool? = nil
 ) -> HeatLineup {
     HeatLineup(
         heat: Heat(
             id: id, stage: stage, kind: kind, sequence: id, counts: counts, status: status,
+            pending: (pending ?? (status == .staged))
+                ? PendingResult(source: .manual, lanes: []) : nil,
             hasAcceptedRuns: status == .done),
         groupKey: group, lanes: lanes)
 }
@@ -30,4 +32,8 @@ func result(_ outcomes: LaneOutcome...) -> [LaneResult] {
     outcomes.enumerated().map {
         LaneResult(lane: $0.offset + 1, timeUs: $0.element == .finished ? 3_000_000 : nil, outcome: $0.element)
     }
+}
+
+func carIDs(_ count: Int) -> [EntryID?] {
+    (0..<count).map { EntryID(Int64($0 + 1)) }
 }
