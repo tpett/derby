@@ -92,7 +92,6 @@ public enum DesignAwardBasis: Hashable, Sendable {
 
 public enum DesignAwardStatus: Hashable, Sendable {
     case awaitingVotes(missingJudges: Int)
-    /// Entries sharing the top vote count, ascending.
     case tied([EntryID])
     case decided(winner: EntryID, basis: DesignAwardBasis)
 }
@@ -114,9 +113,7 @@ public struct DesignAwardReport: Hashable, Sendable {
 
     public var awards: [DesignAwardResult]
     public var hasTooFewJudges: Bool
-    /// Votes that belong to no shown award, plus every vote ignored within one.
     public var ignoredVotes: [IgnoredVote]
-    /// Rulings for awards that are not shown; rulings ignored within one are on the award.
     public var ignoredRulings: [AwardRuling]
 }
 
