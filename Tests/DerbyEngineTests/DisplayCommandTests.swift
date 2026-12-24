@@ -19,7 +19,11 @@ struct DisplayCommandTests {
         try await withEngine { h in
             let scene = DisplayScene.standings(.level(LevelID(2)))
             try h.engine.setDisplayScene(scene, manualHold: true)
-            let reopened = try RaceEngine(store: h.store)
+            let folder = h.store.folder
+            try h.store.close()
+            let reopenedStore = try EventStore.open(at: folder)
+            defer { try? reopenedStore.close() }
+            let reopened = try RaceEngine(store: reopenedStore)
             #expect(reopened.snapshot.display.displayScene == scene)
             #expect(reopened.snapshot.display.manualHold)
         }

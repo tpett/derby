@@ -25,4 +25,9 @@ struct DisplayPagingTests {
         #expect(DisplayPaging.rowsPerPage == 10)
         #expect(DisplayPaging.pageSeconds == 8)
     }
+
+    @Test func hugeRowCountsDoNotOverflow() {
+        #expect(DisplayPaging.pageCount(rows: Int.max, topN: nil) == Int.max / 10 + 1)
+        #expect(DisplayPaging.pageCount(rows: Int.max - 1, topN: Int.max) == Int.max / 10 + 1)
+    }
 }

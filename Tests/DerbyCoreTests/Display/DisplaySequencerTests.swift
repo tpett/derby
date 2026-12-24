@@ -276,13 +276,38 @@ struct DisplayPickTests {
         #expect(s.scene == .podium(.open))
     }
 
-    @Test func aRestoredHeldSceneStaysAndARestoredUnheldSceneAlsoHasNoSequence() {
+    @Test func aRestoredHeldSceneStaysPut() {
         var held = SceneSequencer(scene: .heatResult, manualHold: true, since: sec(0))
         held.advance(to: sec(500), settings: Settings(), standingsRows: 8)
         #expect(held.scene == .heatResult)
-        var unheld = SceneSequencer(scene: .upNext, manualHold: false, since: sec(0))
-        unheld.advance(to: sec(500), settings: Settings(), standingsRows: 8)
-        #expect(unheld.scene == .upNext)
+    }
+
+    @Test(arguments: [DisplayScene.heatResult, .standings(.allLevels), .upNext])
+    func aRestoredUnheldSceneRestartsNoSequence(scene: DisplayScene) {
+        var s = SceneSequencer(scene: scene, manualHold: false, since: sec(0))
+        s.advance(to: sec(500), settings: Settings(), standingsRows: 8)
+        #expect(s.scene == scene)
+        #expect(s.nextChange(settings: Settings(), standingsRows: 8) == nil)
+    }
+
+    @Test func stagingOverAPickedNowRacingRemembersItAndItsHold() {
+        var s = idle(.welcome)
+        s.handle(.picked(.nowRacing), at: sec(1), settings: Settings())
+        s.handle(.staged, at: sec(2), settings: Settings())
+        #expect(s.manualHold == false)
+        s.handle(.unstaged, at: sec(3), settings: Settings())
+        #expect(s.scene == .nowRacing)
+        #expect(s.manualHold)
+        s.handle(.unstaged, at: sec(4), settings: Settings())
+        #expect(s.scene == .nowRacing)
+    }
+
+    @Test func aRestoredPickedNowRacingSurvivesStagingAndUnstaging() {
+        var s = SceneSequencer(scene: .nowRacing, manualHold: true, since: sec(0))
+        s.handle(.staged, at: sec(1), settings: Settings())
+        s.handle(.unstaged, at: sec(2), settings: Settings())
+        #expect(s.scene == .nowRacing)
+        #expect(s.manualHold)
     }
 }
 
