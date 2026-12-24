@@ -194,5 +194,67 @@ func makeModel(
 
 struct FixedPorts: SerialPortListing {
     let names: [String]
-    func portNames() -> [String] { names }
+    var systemNames: [String] = []
+    func portNames(includeSystem: Bool) -> [String] { includeSystem ? (names + systemNames).sorted() : names }
+}
+
+final class ScriptedSerialLink: SerialLink, @unchecked Sendable {
+    let events: AsyncStream<SerialLinkEvent>
+    private let continuation: AsyncStream<SerialLinkEvent>.Continuation
+    private let lock = NSLock()
+    private var _opens: [SerialSettings] = []
+    private var _closes = 0
+    private var _sent: [Data] = []
+    private var _openError: Int32?
+
+    init() { (events, continuation) = AsyncStream.makeStream() }
+
+    var opens: [SerialSettings] { lock.withLock { _opens } }
+    var closes: Int { lock.withLock { _closes } }
+
+    func failOpens(with code: Int32?) { lock.withLock { _openError = code } }
+    func inject(_ event: SerialLinkEvent) { continuation.yield(event) }
+    func inject(_ text: String) { continuation.yield(.received(Data(text.utf8))) }
+
+    func open(settings: SerialSettings) {
+        let failure = lock.withLock {
+            _opens.append(settings)
+            return _openError
+        }
+        continuation.yield(failure.map { .error(code: $0) } ?? .opened)
+    }
+
+    func close() {
+        lock.withLock { _closes += 1 }
+        continuation.yield(.closed)
+    }
+
+    func send(_ data: Data) -> Bool {
+        lock.withLock { _sent.append(data) }
+        return true
+    }
+}
+
+@MainActor
+final class LinkSource {
+    private(set) var paths: [String] = []
+    private(set) var latest: ScriptedSerialLink?
+
+    func make(_ path: String) -> ScriptedSerialLink {
+        paths.append(path)
+        let link = ScriptedSerialLink()
+        latest = link
+        return link
+    }
+}
+
+@MainActor
+func makeUSBHub(
+    _ f: SettingsFixture, source: LinkSource, scheduler: ManualScheduler = ManualScheduler(),
+    profile: TimerProfile? = BuiltInTimerProfiles.fastTrack, port: String? = "/dev/cu.usbserial-1"
+) throws -> TimerHub {
+    if let profile { try f.engine.updateTimerSettings { $0.profile = profile } }
+    let hub = TimerHub(engine: f.engine, scheduler: scheduler, makeLink: { source.make($0) })
+    if let port { hub.selectSerialPort(port) }
+    return hub
 }
