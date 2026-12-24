@@ -72,7 +72,6 @@ public struct Heat: Sendable, Hashable {
     }
 }
 
-/// Operator commands name a heat; timer events apply to whichever heat is active.
 public enum HeatInput: Sendable, Hashable {
     case stage(heat: Int)
     case unstage(heat: Int)
