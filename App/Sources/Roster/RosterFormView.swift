@@ -260,8 +260,9 @@ struct RosterPhotoView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            preview
-                .frame(height: 165)
+            Color.clear
+                .aspectRatio(4 / 3, contentMode: .fit)
+                .overlay { preview }
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14).stroke(
@@ -275,6 +276,7 @@ struct RosterPhotoView: View {
                 } isTargeted: {
                     isTargeted = $0
                 }
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Car photo")
             Button("Take photo…") { showsCamera = true }
                 .buttonStyle(RosterButtonStyle(kind: .primary))

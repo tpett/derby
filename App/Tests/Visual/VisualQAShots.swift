@@ -84,12 +84,35 @@ extension VisualQAScenario {
         return shots
     }
 
+    private func rosterModelWithLargePhoto() -> RosterModel {
+        let model = RosterModel(engine: midEngine)
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 480, pixelsHigh: 270, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return model }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSGradient(starting: .systemOrange, ending: .systemIndigo)?.draw(
+            in: NSRect(x: 0, y: 0, width: 480, height: 270), angle: 0)
+        NSGraphicsContext.restoreGraphicsState()
+        rep.size = CGSize(width: 4800, height: 2700)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("derby-qa-large-photo.png")
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        model.draft.racerName = "Pat Example"
+        model.draft.pendingPhoto = url
+        return model
+    }
+
     private func sheetShots() -> [Shot] {
         [
             Shot(
                 "admin-welcome", needs: .welcome, width: 1440, height: 900,
                 ManagementView(navigation: AppNavigation(), session: self.empty)),
             Shot("window-help", width: 720, height: 900, HelpView()),
+            Shot(
+                "roster-form-large-photo", needs: .midRace, width: 1000, height: 640,
+                RosterFormView(model: self.rosterModelWithLargePhoto()).padding(20)
+                    .background(Theme.color(.paper))),
             Shot("sheet-create-event", needs: .welcome, width: 520, height: 700, CreateEventView(session: self.empty)),
             Shot(
                 "card-interrupted-heat", width: 900, height: 190,
