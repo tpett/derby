@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# TDD loop: swift test, optionally filtered. Usage: script/test [filter]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=script/env
+source script/env
+if [ $# -gt 0 ]; then
+    exec swift test --filter "$1"
+fi
+exec swift test

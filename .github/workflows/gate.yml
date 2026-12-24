@@ -1,0 +1,13 @@
+name: gate
+on:
+  pull_request:
+  push:
+    branches: [master]
+jobs:
+  gate:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate
+        run: |
+          script/gate
