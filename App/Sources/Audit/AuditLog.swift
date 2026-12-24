@@ -98,12 +98,21 @@ private struct RowSortKey: Comparable {
 
     static func < (a: Self, b: Self) -> Bool {
         let (x, y) = (a.entry, b.entry)
-        if x.id != y.id { return (x.id ?? .max) < (y.id ?? .max) }
+        if x.id != y.id { return optionalLess(x.id, y.id) }
         if x.at != y.at { return x.at < y.at }
         if x.entity != y.entity { return x.entity < y.entity }
-        if x.entityID != y.entityID { return (x.entityID ?? .min) < (y.entityID ?? .min) }
-        if x.field != y.field { return (x.field ?? "") < (y.field ?? "") }
-        if x.old != y.old { return (x.old ?? "") < (y.old ?? "") }
-        return (x.new ?? "") < (y.new ?? "")
+        if x.entityID != y.entityID { return optionalLess(x.entityID, y.entityID) }
+        if x.field != y.field { return optionalLess(x.field, y.field) }
+        if x.old != y.old { return optionalLess(x.old, y.old) }
+        if x.new != y.new { return optionalLess(x.new, y.new) }
+        return optionalLess(x.reason, y.reason)
+    }
+
+    private static func optionalLess<T: Comparable>(_ a: T?, _ b: T?) -> Bool {
+        switch (a, b) {
+        case (nil, _?): true
+        case (_, nil): false
+        case (let a?, let b?): a < b
+        }
     }
 }

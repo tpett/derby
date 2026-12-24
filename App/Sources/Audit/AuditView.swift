@@ -19,8 +19,13 @@ struct AuditView: View {
                 if model.groups.isEmpty {
                     Text("No changes recorded yet.")
                 } else {
-                    List(model.groups) { group in
-                        AuditGroupRow(group: group)
+                    VStack(spacing: 0) {
+                        if model.showsRefreshFailure {
+                            RefreshFailureBanner { Task { await model.load() } }
+                        }
+                        List(model.groups) { group in
+                            AuditGroupRow(group: group)
+                        }
                     }
                 }
             }
@@ -62,5 +67,19 @@ private struct AuditGroupRow: View {
                 Text(group.timestamp).foregroundStyle(.secondary).monospacedDigit()
             }
         }
+    }
+}
+
+private struct RefreshFailureBanner: View {
+    let reload: () -> Void
+
+    var body: some View {
+        HStack {
+            Label("Refresh failed. Showing the last loaded entries.", systemImage: "exclamationmark.triangle")
+            Spacer()
+            Button("Reload", action: reload)
+        }
+        .padding(8)
+        .background(.yellow.opacity(0.25))
     }
 }

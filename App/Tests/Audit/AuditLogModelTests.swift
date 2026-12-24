@@ -222,4 +222,21 @@ final class AuditLogOverlappingLoadTests: XCTestCase {
         XCTAssertEqual(model.groups.map(\.id), ["new"])
         XCTAssertEqual(model.state, .loaded)
     }
+
+    func testRefreshFailureIsFlaggedOnlyWhenGroupsAreAlreadyShown() async {
+        let provider = InMemoryAuditProvider(entries: [])
+        let model = AuditLogModel(provider: provider)
+        provider.setFailing(true)
+        await model.load()
+        XCTAssertFalse(model.showsRefreshFailure)
+        provider.setFailing(false)
+        provider.append(entry(1, group: "a"))
+        await model.load()
+        provider.setFailing(true)
+        await model.load()
+        XCTAssertTrue(model.showsRefreshFailure)
+        provider.setFailing(false)
+        await model.load()
+        XCTAssertFalse(model.showsRefreshFailure)
+    }
 }
