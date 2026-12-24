@@ -22,13 +22,20 @@ public struct LaneMap: Hashable, Sendable, Codable {
     }
 
     public func sensor(forTimerLane lane: Int) -> Int? {
-        guard reversed else { return lane + offset }
-        guard (1...max(laneCount, 1)).contains(lane) else { return nil }
-        return laneCount + 1 - lane + offset
+        var value = lane
+        if reversed {
+            guard (1...max(laneCount, 1)).contains(lane) else { return nil }
+            value = laneCount + 1 - lane
+        }
+        let (sum, overflow) = value.addingReportingOverflow(offset)
+        return overflow ? nil : sum
     }
 
-    public func timerLane(forSensor sensor: Int) -> Int {
-        let lane = sensor - offset
-        return reversed ? laneCount + 1 - lane : lane
+    public func timerLane(forSensor sensor: Int) -> Int? {
+        let (lane, overflow) = sensor.subtractingReportingOverflow(offset)
+        guard !overflow else { return nil }
+        guard reversed else { return lane }
+        let (flipped, flippedOverflow) = (laneCount + 1).subtractingReportingOverflow(lane)
+        return flippedOverflow ? nil : flipped
     }
 }

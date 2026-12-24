@@ -85,3 +85,32 @@ import Testing
     #expect(try CaptureInput.bytes(from: log, format: .timerLog) == Data([0x31, 0x0D, 0x0A]))
     #expect(throws: CaptureInputError.self) { try CaptureInput.bytes(from: "garbage", format: .timerLog) }
 }
+
+@Test func aSavedLogKeepsConnectionBoundariesSoASplitFrameIsNotMerged() throws {
+    let log = """
+        2026-12-23T04:26:40.000Z evt opened /dev/cu.a
+        2026-12-23T04:26:41.000Z rx 5B 41 3D 33 2E 30 |A=3.0|
+        2026-12-23T04:26:42.000Z evt opened /dev/cu.a
+        2026-12-23T04:26:43.000Z rx 5B 30 31 21 0D 0A |01!..|
+        """
+    let segments = try CaptureInput.segments(fromLog: log)
+    #expect(segments.count == 2)
+    let report = ProfileTester.test(profile: BuiltInTimerProfiles.fastTrack, segments: segments)
+    #expect(report.heats.isEmpty)
+    #expect(report.firstFailure != nil)
+    #expect(report.unterminatedByteCount == 0)
+}
+
+@Test func retainedRowsAreCappedWhileTotalsKeepCounting() {
+    let wire = String(repeating: "A=1.000!\r\n", count: 1500)
+    let report = ProfileTester.test(profile: BuiltInTimerProfiles.fastTrack, bytes: Data(wire.utf8))
+    #expect(report.heats.count == ProfileTester.maximumHeats)
+    #expect(report.heatCount == 1500)
+    #expect(report.lineCount == 1500)
+    #expect(report.lines.count == ProfileTester.maximumLines)
+}
+
+@Test func inputBeyondTheByteCapIsCountedAsNotTested() {
+    let bytes = Data(repeating: 0x0D, count: ProfileTester.maximumBytes + 10)
+    #expect(ProfileTester.test(profile: BuiltInTimerProfiles.fastTrack, bytes: bytes).truncatedBytes == 10)
+}

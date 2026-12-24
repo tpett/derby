@@ -61,12 +61,21 @@ public enum CaptureInput {
     }
 
     private static func inboundBytes(ofLog text: String) throws -> Data {
+        try segments(fromLog: text).reduce(into: Data()) { $0.append($1) }
+    }
+
+    /// The inbound bytes of each connection in a saved log; every `opened` event starts a new one.
+    public static func segments(fromLog text: String) throws -> [Data] {
         do {
-            var data = Data()
+            var segments = [Data()]
             for entry in try TimerLog.parse(text) {
-                if case .bytes(_, .inbound, let bytes) = entry { data.append(bytes) }
+                switch entry {
+                case .event(_, let event) where TimerLog.isOpenedEvent(event): segments.append(Data())
+                case .bytes(_, .inbound, let bytes): segments[segments.count - 1].append(bytes)
+                default: break
+                }
             }
-            return data
+            return segments.filter { !$0.isEmpty }
         } catch TimerLogError.malformedLine(let number) {
             throw CaptureInputError.notATimerLog(line: number)
         }

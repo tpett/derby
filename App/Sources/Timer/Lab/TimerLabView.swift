@@ -205,7 +205,7 @@ private struct CaptureCard: View {
     private func runOpen() {
         let panel = NSOpenPanel()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.loadFile(url)
+        Task { await model.loadFile(url) }
     }
 }
 

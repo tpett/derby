@@ -84,4 +84,15 @@ struct EngineTimerProfileTests {
             await h.engine.detachTimer()
         }
     }
+
+    @Test func anUnreadableLineBecomesABoundedNotice() async throws {
+        try await withTimerRig { rig in
+            let limit = TimerState.noticeLimit
+            for index in 0..<(limit + 20) { rig.engine.handleTimerEvent(.unreadable("line \(index)")) }
+            #expect(rig.engine.timerState.notices.count == limit)
+            #expect(rig.warnings.last == .unreadableLine("line \(limit + 19)"))
+            rig.engine.handleTimerEvent(.unreadable(String(repeating: "x", count: 5000)))
+            #expect(rig.warnings.last == .unreadableLine(String(repeating: "x", count: 200)))
+        }
+    }
 }

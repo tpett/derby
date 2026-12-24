@@ -26,7 +26,6 @@ struct LabTextField: View {
 }
 
 extension Binding where Value == String? {
-    /// An optional text value as a field: empty means nil.
     var orEmpty: Binding<String> {
         Binding<String>(
             get: { wrappedValue ?? "" },
@@ -35,7 +34,6 @@ extension Binding where Value == String? {
 }
 
 extension Binding where Value == Int {
-    /// Typing something that is not a whole number leaves the value as it was.
     var asText: Binding<String> {
         Binding<String>(
             get: { String(wrappedValue) },

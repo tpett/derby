@@ -102,13 +102,7 @@ struct TimerProfileEditor: View {
     private var noTimeMilliseconds: Binding<String> {
         Binding(
             get: { model.draft.noTimeAtOrAbove.map { String($0 / 1000) } ?? "" },
-            set: { text in
-                if text.isEmpty {
-                    model.draft.noTimeAtOrAbove = nil
-                } else if let ms = Int(text) {
-                    model.draft.noTimeAtOrAbove = ms * 1000
-                }
-            })
+            set: { model.setNoTimeMilliseconds($0) })
     }
 
     private var reading: some View {

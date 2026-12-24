@@ -37,11 +37,13 @@ public struct CompiledTimerProfile: Sendable {
     let forceEndCommand: Data?
     let connectCommand: Data?
     private let arm: ArmPlan?
+    let usesPartialResults: Bool
 
     init(profile: TimerProfile) throws {
         self.profile = profile
         rules = try profile.rules.map { rule in
-            let matcher = try rule.result.map { template in
+            let template = rule.kind.readsResults ? rule.result : nil
+            let matcher = try template.map { template in
                 ResultMatcher(
                     entry: try ParsedTemplate(parsing: template.entry).elements,
                     separator: try ParsedTemplate(parsing: template.separator).elements,
@@ -51,6 +53,7 @@ public struct CompiledTimerProfile: Sendable {
             }
             return Rule(kind: rule.kind, lead: try ByteEscapes.decode(rule.lead), exact: rule.exact, matcher: matcher)
         }
+        usesPartialResults = profile.rules.contains { $0.kind == .resultPart }
         resetCommand = try profile.commands.reset.map { Data(try ByteEscapes.decode($0)) }
         forceEndCommand = try profile.commands.forceEnd.map { Data(try ByteEscapes.decode($0)) }
         connectCommand = try profile.commands.connect.map { Data(try ByteEscapes.decode($0)) }
@@ -122,7 +125,7 @@ struct ArmPlan: Sendable {
     }
 
     func command(sensors: Set<Int>) -> Data? {
-        let occupied = Set(sensors.map(laneMap.timerLane(forSensor:)))
+        let occupied = Set(sensors.compactMap(laneMap.timerLane(forSensor:)))
         var bytes = clear ?? []
         if let mask {
             for lane in 1...count where !occupied.contains(lane) {

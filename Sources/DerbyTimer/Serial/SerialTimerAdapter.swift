@@ -82,10 +82,12 @@ public actor SerialTimerAdapter: TimerAdapter {
     }
 
     public func reset() async throws {
+        parser.discardPartialInput()
         try transmit(parser.resetCommand)
     }
 
     public func arm(lanes: Set<Int>) async throws {
+        parser.discardPartialInput()
         try transmit(parser.armCommand(lanes: lanes))
     }
 
@@ -181,6 +183,7 @@ public actor SerialTimerAdapter: TimerAdapter {
             case .result(let lanes): continuation.yield(.result(lanes))
             }
         }
+        for diagnostic in parser.takeDiagnostics() { continuation.yield(.unreadable(diagnostic.message)) }
     }
 
     private func drop(reason: String?) {

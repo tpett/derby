@@ -112,3 +112,22 @@ private func custom(_ id: String, name: String = "Custom") -> TimerProfile {
     try Data("[1,2]".utf8).write(to: file)
     #expect(throws: ProfileFileError.self) { try store.importProfile(from: file) }
 }
+
+@Test func oversizeProfileFilesAreRefusedBeforeTheyAreRead() throws {
+    let dir = try scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = TimerProfileStore(directory: dir)
+    let big = dir.appendingPathComponent("big.json")
+    FileManager.default.createFile(atPath: big.path, contents: nil)
+    let handle = try FileHandle(forWritingTo: big)
+    try handle.truncate(atOffset: UInt64(TimerProfileStore.maximumFileBytes + 1))
+    try handle.close()
+    #expect(throws: ProfileFileError.tooLarge(bytes: TimerProfileStore.maximumFileBytes + 1)) {
+        try store.importProfile(from: big)
+    }
+    let listing = try store.list()
+    #expect(listing.problems.map(\.fileName) == ["big.json"])
+    #expect(
+        ProfileFileError.tooLarge(bytes: 300_000).message
+            == "This file is 300000 bytes; profile files are limited to 262144.")
+}

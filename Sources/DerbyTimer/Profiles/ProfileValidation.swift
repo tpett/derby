@@ -18,6 +18,10 @@ public struct ProfileValidationError: Error, Equatable, Sendable {
 }
 
 extension TimerProfile {
+    static let maximumMarkers = 8
+    static let maximumMarkerBytes = 16
+    public static let maximumNoTimeMicroseconds = 3_600_000_000
+
     public func validate() -> [ProfileIssue] {
         var issues: [ProfileIssue] = []
         func add(_ field: String, _ message: String) { issues.append(ProfileIssue(field: field, message: message)) }
@@ -41,6 +45,12 @@ extension TimerProfile {
         if !(1...2).contains(serial.stopBits) { add("serial.stopBits", "Stop bits must be 1 or 2.") }
         validateFraming(add: add, escaped: escaped)
         if let noTimeAtOrAbove, noTimeAtOrAbove <= 0 { add("noTimeAtOrAbove", "The no-time limit must be above zero.") }
+        if let noTimeAtOrAbove, noTimeAtOrAbove > Self.maximumNoTimeMicroseconds {
+            add("noTimeAtOrAbove", "The no-time limit can be at most one hour.")
+        }
+        if !(-1000...1000).contains(laneMap.offset) {
+            add("laneMap.offset", "Lane offset must be between -1000 and 1000.")
+        }
         if !(1...16).contains(laneMap.laneCount) { add("laneMap.laneCount", "Lane count must be between 1 and 16.") }
         validateRules(add: add, escaped: escaped)
         escaped("commands.reset", commands.reset ?? "")
@@ -53,8 +63,16 @@ extension TimerProfile {
     public func compiled() throws -> CompiledTimerProfile {
         let issues = validate()
         guard issues.isEmpty else { throw ProfileValidationError(issues: issues) }
-        return try CompiledTimerProfile(profile: self)
+        do {
+            return try CompiledTimerProfile(profile: self)
+        } catch let error as TemplateError {
+            throw ProfileValidationError(issues: [ProfileIssue(field: "rules", message: error.message)])
+        } catch let error as ByteEscapeError {
+            throw ProfileValidationError(issues: [ProfileIssue(field: "rules", message: error.message)])
+        }
     }
+
+    private func byteCount(_ text: String) -> Int { (try? ByteEscapes.decode(text))?.count ?? 0 }
 
     private func validateFraming(add: (String, String) -> Void, escaped: (String, String) -> Void) {
         switch framing.kind {
@@ -62,11 +80,17 @@ extension TimerProfile {
             if framing.terminators.isEmpty {
                 add("framing.terminators", "Add at least one line terminator, such as \\r\\n.")
             }
+            if framing.terminators.count > Self.maximumMarkers {
+                add("framing.terminators", "Use at most \(Self.maximumMarkers) terminators.")
+            }
             for terminator in framing.terminators {
                 if terminator.isEmpty {
                     add("framing.terminators", "A terminator cannot be empty.")
                 } else {
                     escaped("framing.terminators", terminator)
+                    if byteCount(terminator) > Self.maximumMarkerBytes {
+                        add("framing.terminators", "A terminator can be at most \(Self.maximumMarkerBytes) bytes.")
+                    }
                 }
             }
         case .fixedLength:
@@ -78,6 +102,12 @@ extension TimerProfile {
             if framing.end.isEmpty { add("framing.end", "End bytes cannot be empty.") }
             escaped("framing.start", framing.start)
             escaped("framing.end", framing.end)
+            if byteCount(framing.start) > Self.maximumMarkerBytes {
+                add("framing.start", "Start bytes can be at most \(Self.maximumMarkerBytes) bytes.")
+            }
+            if byteCount(framing.end) > Self.maximumMarkerBytes {
+                add("framing.end", "End bytes can be at most \(Self.maximumMarkerBytes) bytes.")
+            }
         }
     }
 
@@ -94,7 +124,10 @@ extension TimerProfile {
                 case .result, .resultPart, .model: break
                 }
             }
-            guard rule.kind.readsResults else { continue }
+            guard rule.kind.readsResults else {
+                if rule.result != nil { add("\(path).result", "Only result rules take an entry template.") }
+                continue
+            }
             guard let template = rule.result else {
                 add("\(path).result", "A result rule needs an entry template.")
                 continue

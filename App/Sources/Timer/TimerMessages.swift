@@ -11,6 +11,8 @@ enum TimerMessages {
                 + " which has no car. It was not saved."
         case .unmappedSensor(let sensor): "The timer reported sensor \(sensor), which no lane uses."
         case .storeFailure: "The timer traffic could not be saved."
+        case .unreadableLine(let detail):
+            "The timer sent something the profile could not read. \(detail)"
         case .invalidTimerSettings:
             "The timer settings are not valid. The defaults apply until they are edited."
         }

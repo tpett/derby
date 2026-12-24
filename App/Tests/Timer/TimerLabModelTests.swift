@@ -50,7 +50,9 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.select(BuiltInTimerProfiles.champSmartLine.id)
+            await lab.settle()
             lab.duplicate()
+            await lab.settle()
             XCTAssertEqual(lab.selectedID, "champ-smartline-copy")
             XCTAssertFalse(lab.isBuiltInSelected)
             XCTAssertEqual(lab.custom.map(\.id), ["champ-smartline-copy"])
@@ -62,6 +64,7 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.duplicate()
+            await lab.settle()
             XCTAssertFalse(lab.isDirty)
             lab.draft.serial.baudRate = 19200
             XCTAssertTrue(lab.isDirty)
@@ -76,6 +79,7 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.duplicate()
+            await lab.settle()
             lab.draft.serial.dataBits = 9
             XCTAssertEqual(lab.message(for: "serial.dataBits"), "Data bits must be 5, 6, 7 or 8.")
             XCTAssertNil(lab.message(for: "serial.stopBits"))
@@ -88,6 +92,7 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.duplicate()
+            await lab.settle()
             lab.delete()
             XCTAssertTrue(lab.custom.isEmpty)
             XCTAssertTrue(lab.isBuiltInSelected)
@@ -100,6 +105,7 @@ final class TimerLabModelTests: XCTestCase {
             lab.inputFormat = .text
             lab.pastedText = "A=3.001! B=3.002\" C=3.003#\\r\\n"
             lab.usePastedText()
+            await lab.settle()
             XCTAssertNil(lab.error)
             XCTAssertEqual(lab.report.heats.count, 1)
             XCTAssertEqual(lab.report.heats[0].map(\.time), [3_001_000, 3_002_000, 3_003_000])
@@ -117,8 +123,10 @@ final class TimerLabModelTests: XCTestCase {
             lab.inputFormat = .hex
             lab.pastedText = "41 3D"
             lab.usePastedText()
+            await lab.settle()
             lab.pastedText = "41 ZZ"
             lab.usePastedText()
+            await lab.settle()
             XCTAssertEqual(lab.error, "\"ZZ\" is not a hex byte.")
             XCTAssertEqual(lab.capturedBytes, Data([0x41, 0x3D]))
         }
@@ -130,11 +138,13 @@ final class TimerLabModelTests: XCTestCase {
             lab.inputFormat = .text
             lab.pastedText = "1 3.000 2 3.100\\r\\n"
             lab.usePastedText()
+            await lab.settle()
             XCTAssertEqual(lab.report.firstFailure?.lineNumber, 1)
             XCTAssertEqual(
                 lab.failureText,
                 "Line 1, column 1: Expected a lane letter but found `1`.\n1 3.000 2 3.100\n^")
             lab.select(BuiltInTimerProfiles.dtx000.id)
+            await lab.settle()
             XCTAssertNil(lab.report.firstFailure)
             XCTAssertNil(lab.failureText)
             XCTAssertEqual(lab.report.heats.first?.map(\.lane), [1, 2])
@@ -150,7 +160,8 @@ final class TimerLabModelTests: XCTestCase {
                 """
             let url = try f.writeFile("capture.log", Data(log.utf8))
             lab.select(BuiltInTimerProfiles.dtx000.id)
-            lab.loadFile(url)
+            await lab.settle()
+            await lab.loadFile(url)
             XCTAssertNil(lab.error)
             XCTAssertEqual(lab.capturedBytes, Data("1 3.0\r\n".utf8))
             XCTAssertEqual(lab.report.heats.count, 1)
@@ -161,7 +172,8 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.select(BuiltInTimerProfiles.dtx000.id)
-            lab.loadFile(try f.writeFile("raw.bin", Data("2 3.5\r\n".utf8)))
+            await lab.settle()
+            await lab.loadFile(try f.writeFile("raw.bin", Data("2 3.5\r\n".utf8)))
             XCTAssertEqual(lab.capturedBytes, Data("2 3.5\r\n".utf8))
         }
     }
@@ -170,6 +182,7 @@ final class TimerLabModelTests: XCTestCase {
         try await withSettingsFixture { f in
             let lab = makeLab(f)
             lab.duplicate()
+            await lab.settle()
             let url = f.scratch.appendingPathComponent("shared.json")
             lab.exportProfile(to: url)
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
@@ -187,6 +200,7 @@ final class TimerLabModelTests: XCTestCase {
             let lab = makeLab(f)
             XCTAssertNil(lab.activeProfile)
             lab.select(BuiltInTimerProfiles.champSmartLine.id)
+            await lab.settle()
             lab.useForEvent()
             XCTAssertEqual(try f.engine.timerSettings().profile, BuiltInTimerProfiles.champSmartLine)
             XCTAssertEqual(lab.activeProfile?.id, "champ-smartline")
@@ -226,6 +240,7 @@ final class TimerLabModelTests: XCTestCase {
             let link = CaptureLink()
             let lab = makeLab(f, link: link)
             lab.select(BuiltInTimerProfiles.dtx000.id)
+            await lab.settle()
             XCTAssertNil(lab.captureDisabledReason)
             await lab.startCapture()
             XCTAssertEqual(link.opens, [9600])
@@ -257,5 +272,80 @@ final class TimerLabModelTests: XCTestCase {
             try f.engine.updateTimerSettings { $0.profile = BuiltInTimerProfiles.pdt }
             XCTAssertEqual(screen.eventProfileName, BuiltInTimerProfiles.pdt.name)
         }
+    }
+
+    func testAnOversizeFileIsRefusedBeforeItIsRead() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            let url = f.scratch.appendingPathComponent("huge.bin")
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: UInt64(TimerLabModel.maximumFileBytes + 1))
+            try handle.close()
+            await lab.loadFile(url)
+            XCTAssertEqual(lab.error?.hasPrefix("huge.bin is too large to test"), true)
+            XCTAssertTrue(lab.capturedBytes.isEmpty)
+        }
+    }
+
+    func testASavedLogKeepsItsConnectionBoundaries() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            let log = """
+                2026-12-23T04:26:40.000Z evt opened /dev/cu.a
+                2026-12-23T04:26:41.000Z rx 5B 41 3D 33 2E 30 |A=3.0|
+                2026-12-23T04:26:42.000Z evt opened /dev/cu.a
+                2026-12-23T04:26:43.000Z rx 5B 30 31 21 0D 0A |01!..|
+                """
+            await lab.loadFile(try f.writeFile("split.log", Data(log.utf8)))
+            await lab.settle()
+            XCTAssertTrue(lab.report.heats.isEmpty)
+            XCTAssertNotNil(lab.report.firstFailure)
+        }
+    }
+
+    func testRapidEditsLeaveTheReportForTheLatestProfile() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            lab.inputFormat = .text
+            lab.pastedText = "1 3.000\\r\\n"
+            lab.usePastedText()
+            lab.select(BuiltInTimerProfiles.fastTrack.id)
+            lab.select(BuiltInTimerProfiles.dtx000.id)
+            await lab.settle()
+            XCTAssertEqual(lab.report.heats.count, 1)
+            XCTAssertNil(lab.report.firstFailure)
+        }
+    }
+
+    func testAnAbsurdNoTimeLimitIsRejectedAndLeavesTheDraftAlone() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            lab.duplicate()
+            let before = lab.draft
+            lab.setNoTimeMilliseconds("99999999999999999999")
+            XCTAssertEqual(lab.draft, before)
+            XCTAssertEqual(
+                lab.message(for: "noTimeAtOrAbove"), "Enter a whole number of milliseconds, at most 3600000.")
+            lab.setNoTimeMilliseconds("5000")
+            XCTAssertEqual(lab.draft.noTimeAtOrAbove, 5_000_000)
+            XCTAssertNil(lab.message(for: "noTimeAtOrAbove"))
+        }
+    }
+
+    func testInputBeyondTheTestCapIsSaidToBeUntested() async throws {
+        try await withSettingsFixture { f in
+            let lab = makeLab(f)
+            await lab.loadFile(
+                try f.writeFile("big.bin", Data(repeating: 0x0D, count: ProfileTester.maximumBytes + 10)))
+            await lab.settle()
+            XCTAssertTrue(lab.summaryText.contains("10 bytes not tested"))
+        }
+    }
+
+    func testTheTimerScreenShowsUnreadableLineWarnings() {
+        XCTAssertEqual(
+            TimerMessages.text(for: .unreadableLine("Could not read `x`")),
+            "The timer sent something the profile could not read. Could not read `x`")
     }
 }

@@ -6,6 +6,12 @@ public enum ParserEvent: Sendable, Hashable {
     case result([LaneResult])
 }
 
+public struct ParserDiagnostic: Sendable, Hashable {
+    public let message: String
+
+    public init(message: String) { self.message = message }
+}
+
 public protocol TimerParser: Sendable {
     var resetCommand: Data? { get }
     var forceEndCommand: Data? { get }
@@ -16,10 +22,14 @@ public protocol TimerParser: Sendable {
     mutating func consume(_ bytes: Data) -> [ParserEvent]
     /// Called on every (re)connect so a line cut off by a disconnect cannot join new bytes.
     mutating func discardPartialInput()
+    /// Lines the parser could not read since the last call; bounded per read.
+    mutating func takeDiagnostics() -> [ParserDiagnostic]
 }
 
 extension TimerParser {
     public var connectCommand: Data? { nil }
+
+    public mutating func takeDiagnostics() -> [ParserDiagnostic] { [] }
 
     public mutating func feed(_ bytes: Data) -> [ParserEvent] {
         consume(bytes).map { event in

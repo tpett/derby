@@ -27,4 +27,6 @@ public enum TimerEvent: Sendable, Hashable {
     case gateOpened
     case result([LaneResult])
     case raw(direction: Direction, bytes: Data)
+    /// A line the parser could not read; nothing was derived from it.
+    case unreadable(String)
 }

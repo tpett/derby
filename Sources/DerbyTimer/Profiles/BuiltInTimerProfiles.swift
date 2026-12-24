@@ -29,9 +29,10 @@ public enum BuiltInTimerProfiles {
         profile.notes =
             "BestTrack Champ and eTekGadget SmartLine. Lane and place characters follow the timer's ol and op settings."
         profile.rules = [
+            LineRule(kind: .ignore, lead: "?", exact: true),
             LineRule(
                 kind: .result,
-                result: ResultTemplate(entry: "{lane}={time}{place?}", laneLabels: .auto, placeStyle: .auto))
+                result: ResultTemplate(entry: "{lane}={time}{place?}", laneLabels: .auto, placeStyle: .auto)),
         ]
         profile.commands = ProfileCommands(
             reset: "r\\r", forceEnd: "ra\\r",

@@ -27,6 +27,8 @@ struct LabLineRow: Equatable, Identifiable {
 @MainActor
 @Observable
 final class TimerLabModel {
+    static let maximumFileBytes = 8 << 20
+    static let maximumNoTimeMilliseconds = TimerProfile.maximumNoTimeMicroseconds / 1000
     static let hexByteLimit = 4096
     static let hexBytesPerRow = 8
     static let lineRowLimit = 200
@@ -37,6 +39,8 @@ final class TimerLabModel {
     private(set) var issues: [ProfileIssue] = []
     private(set) var report = ProfileTestReport()
     private(set) var capturedBytes = Data()
+    private(set) var isTesting = false
+    private(set) var captureTruncated = false
     private(set) var hexRows: [String] = []
     private(set) var hexTruncated = false
     private(set) var captureState = RawCapture.State.idle
@@ -58,6 +62,11 @@ final class TimerLabModel {
     @ObservationIgnored private let store: TimerProfileStore
     @ObservationIgnored private let makeCaptureLink: (@MainActor () -> (any SerialLink)?)?
     @ObservationIgnored private var capture: RawCapture?
+    @ObservationIgnored private var capturedSegments: [Data] = []
+    @ObservationIgnored private var testGeneration = 0
+    @ObservationIgnored private var testTask: Task<Void, Never>?
+    @ObservationIgnored private var loadGeneration = 0
+    private var inputErrors: [String: String] = [:]
 
     init(
         hub: TimerHub, store: TimerProfileStore,
@@ -127,6 +136,7 @@ final class TimerLabModel {
     var isCapturing: Bool { captureState == .opening || captureState == .capturing }
 
     func message(for field: String) -> String? {
+        if let typed = inputErrors[field] { return typed }
         let found = issues.filter { $0.field == field }.map(\.message)
         return found.isEmpty ? nil : found.joined(separator: " ")
     }
@@ -165,7 +175,10 @@ final class TimerLabModel {
     var summaryText: String {
         if !report.validationIssues.isEmpty { return "The profile has problems, so nothing was tested." }
         if capturedBytes.isEmpty { return "Capture, paste or open some timer bytes to test this profile." }
-        var parts = ["\(capturedBytes.count) bytes", "\(report.lineCount) lines", "\(report.heats.count) results"]
+        var parts = ["\(capturedBytes.count) bytes", "\(report.lineCount) lines", "\(report.heatCount) results"]
+        if report.truncatedBytes > 0 { parts.append("\(report.truncatedBytes) bytes not tested") }
+        if captureTruncated { parts.append("the capture buffer filled, so later bytes were dropped") }
+        if report.heatCount > report.heats.count { parts.append("showing the first \(report.heats.count) results") }
         if report.unmatchedLineCount > 0 { parts.append("\(report.unmatchedLineCount) not matched") }
         if report.unterminatedByteCount > 0 {
             parts.append("\(report.unterminatedByteCount) bytes with no line ending")
@@ -177,6 +190,7 @@ final class TimerLabModel {
     func select(_ id: String) {
         guard let next = profiles.first(where: { $0.id == id }) else { return }
         selectedID = id
+        inputErrors = [:]
         draft = next
         issues = draft.validate()
         retest()
@@ -243,17 +257,56 @@ final class TimerLabModel {
         }
     }
 
-    func loadFile(_ url: URL) {
-        guard let data = attempt({ try Data(contentsOf: url) }) else { return }
-        if let text = String(data: data, encoding: .utf8),
-            let entries = try? TimerLog.parse(text), !entries.isEmpty,
-            let bytes = try? CaptureInput.bytes(from: text, format: .timerLog)
-        {
-            setBytes(bytes)
-            succeed("Loaded the received bytes from \(url.lastPathComponent).")
+    func loadFile(_ url: URL) async {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= Self.maximumFileBytes else {
+            error =
+                "\(url.lastPathComponent) is too large to test (\(size) bytes; the limit is \(Self.maximumFileBytes))."
+            status = nil
+            return
+        }
+        loadGeneration += 1
+        let generation = loadGeneration
+        let loaded = await Task.detached { Self.readRecording(url) }.value
+        guard generation == loadGeneration else { return }
+        switch loaded {
+        case .success(let recording):
+            setSegments(recording.segments)
+            succeed(
+                recording.isLog
+                    ? "Loaded the received bytes from \(url.lastPathComponent)."
+                    : "Loaded \(url.lastPathComponent) as raw bytes.")
+        case .failure(let failure):
+            error = TimerProfileStore.message(failure)
+            status = nil
+        }
+        await settle()
+    }
+
+    private nonisolated static func readRecording(_ url: URL) -> Result<(segments: [Data], isLog: Bool), any Error> {
+        do {
+            let data = try Data(contentsOf: url)
+            if let text = String(data: data, encoding: .utf8), let entries = try? TimerLog.parse(text),
+                !entries.isEmpty,
+                let segments = try? CaptureInput.segments(fromLog: text)
+            {
+                return .success((segments, true))
+            }
+            return .success(([data], false))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func setNoTimeMilliseconds(_ text: String) {
+        inputErrors["noTimeAtOrAbove"] = nil
+        if text.isEmpty {
+            draft.noTimeAtOrAbove = nil
+        } else if let milliseconds = Int(text), (0...Self.maximumNoTimeMilliseconds).contains(milliseconds) {
+            draft.noTimeAtOrAbove = milliseconds * 1000
         } else {
-            setBytes(data)
-            succeed("Loaded \(url.lastPathComponent) as raw bytes.")
+            inputErrors["noTimeAtOrAbove"] =
+                "Enter a whole number of milliseconds, at most \(Self.maximumNoTimeMilliseconds)."
         }
     }
 
@@ -275,6 +328,8 @@ final class TimerLabModel {
         let bytes = await capture.bytes
         if state != captureState { captureState = state }
         if case .failed(let code) = state { error = "The port stopped with error \(code)." }
+        let truncated = await capture.isTruncated
+        if truncated != captureTruncated { captureTruncated = truncated }
         if bytes != capturedBytes { setBytes(bytes) }
     }
 
@@ -312,14 +367,42 @@ final class TimerLabModel {
     }
 
     private func setBytes(_ bytes: Data) {
+        setSegments(bytes.isEmpty ? [] : [bytes])
+    }
+
+    private func setSegments(_ segments: [Data]) {
+        capturedSegments = segments
+        let bytes = segments.reduce(into: Data()) { $0.append($1) }
         capturedBytes = bytes
         hexRows = HexDump.lines(bytes.prefix(Self.hexByteLimit), bytesPerLine: Self.hexBytesPerRow)
         hexTruncated = bytes.count > Self.hexByteLimit
         retest()
     }
 
+    func settle() async {
+        await testTask?.value
+    }
+
     private func retest() {
-        report = ProfileTester.test(profile: draft, bytes: capturedBytes)
+        testGeneration += 1
+        let generation = testGeneration
+        testTask?.cancel()
+        let profile = draft
+        let segments = capturedSegments
+        isTesting = true
+        testTask = Task { [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
+                ProfileTester.test(profile: profile, segments: segments)
+            }
+            let result = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: {
+                worker.cancel()
+            }
+            guard let self, generation == self.testGeneration else { return }
+            report = result
+            isTesting = false
+        }
     }
 
     private func reloadLibrary() {

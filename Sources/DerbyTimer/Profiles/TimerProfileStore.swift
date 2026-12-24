@@ -12,6 +12,8 @@ public struct ProfileListing: Sendable {
 
 /// Custom profiles as one `<id>.json` file each, so they can be copied between laptops and events.
 public struct TimerProfileStore: Sendable {
+    public static let maximumFileBytes = 262_144
+
     public let directory: URL
 
     public init(directory: URL) {
@@ -71,7 +73,7 @@ public struct TimerProfileStore: Sendable {
 
     @discardableResult
     public func importProfile(from url: URL) throws -> TimerProfile {
-        var profile = try TimerProfile.decode(Data(contentsOf: url))
+        var profile = try TimerProfile.decode(Self.boundedData(url))
         let issues = profile.validate()
         guard issues.isEmpty else { throw ProfileValidationError(issues: issues) }
         let taken = try takenIDs()
@@ -95,10 +97,16 @@ public struct TimerProfileStore: Sendable {
     }
 
     private func read(_ url: URL) throws -> TimerProfile {
-        let profile = try TimerProfile.decode(Data(contentsOf: url))
+        let profile = try TimerProfile.decode(Self.boundedData(url))
         let issues = profile.validate()
         guard issues.isEmpty else { throw ProfileValidationError(issues: issues) }
         return profile
+    }
+
+    private static func boundedData(_ url: URL) throws -> Data {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= maximumFileBytes else { throw ProfileFileError.tooLarge(bytes: size) }
+        return try Data(contentsOf: url)
     }
 
     public static func message(_ error: any Error) -> String {

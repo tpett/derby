@@ -57,13 +57,16 @@ public struct ProfileFramer: Sendable {
             return
         }
         if discarding {
-            let keep = (terminators.map(\.count).max() ?? 1)
-            if buffer.count > keep { buffer.removeFirst(buffer.count - keep) }
+            trim(toLast: terminators.map(\.count).max() ?? 1)
         } else if buffer.count > Self.maximumFrameLength {
             discarding = true
-            let keep = (terminators.map(\.count).max() ?? 1)
-            buffer.removeFirst(buffer.count - keep)
+            trim(toLast: terminators.map(\.count).max() ?? 1)
         }
+    }
+
+    private mutating func trim(toLast keep: Int) {
+        let keep = max(keep, 1)
+        if buffer.count > keep { buffer.removeFirst(buffer.count - keep) }
     }
 
     private mutating func appendFixed(_ byte: UInt8, _ length: Int, _ frames: inout [[UInt8]]) {
@@ -86,7 +89,7 @@ public struct ProfileFramer: Sendable {
             }
             return
         }
-        if buffer.count > start.count { buffer.removeFirst(buffer.count - start.count) }
+        trim(toLast: start.count)
         if !start.isEmpty, buffer == start {
             buffer.removeAll(keepingCapacity: true)
             inFrame = true
