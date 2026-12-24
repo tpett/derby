@@ -33,11 +33,11 @@ final class RaceControlStageTests: XCTestCase {
                 of: StageNextCard(model: m), size: CGSize(width: 520, height: 600))
             let joined = shown.joined(separator: "\n")
             for lane in m.nextLanes {
-                guard case .car(let number, let racer) = lane.occupant else {
+                guard case .car(let car) = lane.occupant else {
                     return XCTFail("lane \(lane.lane) is empty")
                 }
-                XCTAssertTrue(joined.contains(racer), "\(racer) missing from \(shown)")
-                XCTAssertTrue(joined.contains(number), "\(number) missing from \(shown)")
+                XCTAssertTrue(joined.contains(car.racer), "\(car.racer) missing from \(shown)")
+                XCTAssertTrue(joined.contains(car.number), "\(car.number) missing from \(shown)")
             }
         }
     }

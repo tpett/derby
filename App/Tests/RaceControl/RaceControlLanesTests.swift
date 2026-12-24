@@ -5,11 +5,11 @@ import XCTest
 @testable import DerbyApp
 
 final class RaceControlLanesTests: XCTestCase {
-    private func entry(_ id: Int64, number: Int?, withdrawn: Bool = false, removed: Bool = false)
-        -> Entry
-    {
+    private func entry(
+        _ id: Int64, number: Int?, car: String = "Car", withdrawn: Bool = false, removed: Bool = false
+    ) -> Entry {
         Entry(
-            id: EntryID(id), racerName: "Racer \(id)", carName: "Car", carNumber: number,
+            id: EntryID(id), racerName: "Racer \(id)", carName: car, carNumber: number,
             levelID: LevelID(1), class: .official, bodyType: .wood,
             withdrawnAt: withdrawn ? Date(timeIntervalSince1970: 1) : nil,
             removedAt: removed ? Date(timeIntervalSince1970: 1) : nil)
@@ -31,7 +31,7 @@ final class RaceControlLanesTests: XCTestCase {
     func testEveryLaneOfTheTrackGetsARowEvenWhenTheLineupIsShort() {
         let result = rows([EntryID(1)], laneCount: 3, entries: four)
         XCTAssertEqual(result.map(\.lane), [1, 2, 3])
-        XCTAssertEqual(result[0].occupant, .car(number: "#10", racer: "Racer 1"))
+        XCTAssertEqual(result[0].occupant, .car(LaneCar(number: "#10", racer: "Racer 1", name: "Car")))
         XCTAssertEqual(result[1].occupant, .empty)
         XCTAssertFalse(result[1].isEditable)
     }
@@ -42,7 +42,28 @@ final class RaceControlLanesTests: XCTestCase {
 
     func testACarWithoutANumberIsNamedAsSuch() {
         let result = rows([EntryID(7)], entries: [entry(7, number: nil)])
-        XCTAssertEqual(result[0].occupant, .car(number: "No number", racer: "Racer 7"))
+        XCTAssertEqual(
+            result[0].occupant, .car(LaneCar(number: "No number", racer: "Racer 7", name: "Car")))
+    }
+
+    func testAnUnnumberedCarIsIdentifiedByItsCarName() {
+        let result = rows([EntryID(7)], entries: [entry(7, number: nil, car: "Blue Streak")])
+        guard case .car(let car) = result[0].occupant else { return XCTFail("lane is not a car") }
+        XCTAssertEqual(car.title, "No number · Blue Streak")
+        XCTAssertEqual(car.spokenLabel, "No number, Blue Streak, racer Racer 7")
+    }
+
+    func testANumberedCarShowsItsNumberBeforeItsName() {
+        let result = rows([EntryID(1)], entries: [entry(1, number: 12, car: "Sasquatch Express")])
+        guard case .car(let car) = result[0].occupant else { return XCTFail("lane is not a car") }
+        XCTAssertEqual(car.title, "#12 · Sasquatch Express")
+    }
+
+    func testACarWithABlankNameIsIdentifiedByNumberAlone() {
+        let result = rows([EntryID(1)], entries: [entry(1, number: 12, car: "  ")])
+        guard case .car(let car) = result[0].occupant else { return XCTFail("lane is not a car") }
+        XCTAssertEqual(car.title, "#12")
+        XCTAssertEqual(car.spokenLabel, "#12, racer Racer 1")
     }
 
     func testWithdrawnAndRemovedCarsHoldTheirLaneButTakeNoTime() {

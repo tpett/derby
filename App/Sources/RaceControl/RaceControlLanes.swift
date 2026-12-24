@@ -6,9 +6,19 @@ struct LaneDraft: Equatable {
     var outcome: LaneOutcome = .finished
 }
 
+struct LaneCar: Equatable {
+    var number: String
+    var racer: String
+    var name: String
+
+    var title: String { name.isEmpty ? number : "\(number) · \(name)" }
+
+    var spokenLabel: String { "\(name.isEmpty ? number : "\(number), \(name)"), racer \(racer)" }
+}
+
 struct RaceControlLane: Identifiable, Equatable {
     enum Occupant: Equatable {
-        case car(number: String, racer: String)
+        case car(LaneCar)
         case empty
         /// A withdrawn or removed car keeps its lane in the heat but takes no time.
         case absent(reason: String)
@@ -74,7 +84,9 @@ enum RaceControlLanes {
         if entry.isRemoved { return .absent(reason: "Removed") }
         if entry.isWithdrawn { return .absent(reason: "Withdrawn") }
         return .car(
-            number: entry.carNumber.map { "#\($0)" } ?? "No number", racer: entry.racerName)
+            LaneCar(
+                number: entry.carNumber.map { "#\($0)" } ?? "No number", racer: entry.racerName,
+                name: entry.carName.trimmingCharacters(in: .whitespacesAndNewlines)))
     }
 
     static func problem(_ lane: Int, _ draft: LaneDraft) -> String? {

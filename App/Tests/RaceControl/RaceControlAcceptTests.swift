@@ -14,10 +14,10 @@ final class RaceControlAcceptTests: XCTestCase {
                 XCTAssertEqual(m.lanes.map(\.lane), Array(1...count))
                 XCTAssertEqual(m.lanes.filter(\.isEditable).count, count)
                 for lane in m.lanes {
-                    guard case .car(let number, _) = lane.occupant else {
+                    guard case .car(let car) = lane.occupant else {
                         return XCTFail("lane \(lane.lane) empty")
                     }
-                    XCTAssertTrue(number.hasPrefix("#"))
+                    XCTAssertTrue(car.number.hasPrefix("#"))
                 }
             }
         }
@@ -177,7 +177,7 @@ final class RaceControlAcceptTests: XCTestCase {
             let m = RaceControlModel(engine: f.engine)
             await m.stageNext()
             let labels = m.lanes.compactMap { lane -> String? in
-                if case .car(let number, _) = lane.occupant { number } else { nil }
+                if case .car(let car) = lane.occupant { car.number } else { nil }
             }
             XCTAssertTrue(labels.contains("No number"))
             XCTAssertEqual(labels.count, 4)

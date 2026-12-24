@@ -17,11 +17,17 @@ struct StageNextCard: View {
                         .font(Theme.font(size: 16, weight: .bold))
                         .frame(width: 20, alignment: .leading)
                     switch lane.occupant {
-                    case .car(let number, let racer):
-                        Text(racer).font(Theme.font(size: 16)).lineLimit(1)
+                    case .car(let car):
+                        VStack(alignment: .leading) {
+                            Text(car.racer).font(Theme.font(size: 16)).lineLimit(1)
+                            if !car.name.isEmpty {
+                                Text(car.name).font(Theme.font(size: 14))
+                                    .foregroundStyle(Theme.color(.inkMuted)).lineLimit(1)
+                            }
+                        }
                         Spacer(minLength: 8)
-                        Text(number).font(Theme.font(size: 16, weight: .semibold))
-                            .foregroundStyle(Theme.color(.inkMuted))
+                        Text(car.number).font(Theme.font(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.color(.inkMuted)).fixedSize()
                     case .empty:
                         Text("Empty lane").foregroundStyle(Theme.color(.inkMuted))
                     case .absent(let reason):

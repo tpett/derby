@@ -31,10 +31,16 @@ private struct CompletedRow: View {
         let expanded = model.isExpanded(heat: row.id)
         let editing = model.editingHeat == row.id
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                heading(expanded: expanded)
-                Spacer(minLength: 0)
-                if !editing { actions.layoutPriority(1) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    heading(expanded: expanded, wraps: false)
+                    Spacer(minLength: 0)
+                    if !editing { actions }
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    heading(expanded: expanded, wraps: true)
+                    if !editing { actions }
+                }
             }
             if expanded {
                 ForEach(editing ? model.editedCells(heat: row.id) : row.cells) { cell in
@@ -56,7 +62,7 @@ private struct CompletedRow: View {
         }
     }
 
-    private func heading(expanded: Bool) -> some View {
+    private func heading(expanded: Bool, wraps: Bool) -> some View {
         let busy = model.editingHeat == row.id || model.swapHeat == row.id
         return Button {
             model.toggleExpanded(heat: row.id)
@@ -67,20 +73,20 @@ private struct CompletedRow: View {
                     .accessibilityHidden(true)
                 Text(row.title)
                     .font(Theme.font(size: 18, weight: .bold))
-                    .lineLimit(1)
+                    .multilineTextAlignment(.leading)
                 HeatStatusChip(status: row.status)
                 if !row.counts {
                     Text("Does not count").font(Theme.font(size: 13)).foregroundStyle(Theme.color(.inkMuted))
-                        .lineLimit(1)
                 }
             }
+            .fixedSize(horizontal: !wraps, vertical: true)
         }
         .buttonStyle(TargetRowButtonStyle())
         .disabled(busy)
         .accessibilityLabel(row.title)
         .accessibilityValue(row.disclosureValue(expanded: expanded))
         .accessibilityHint(row.disclosureHint(expanded: expanded, busy: busy) ?? "")
-        .help(busy ? "Finish or cancel the change to hide the lanes" : expanded ? "Hide the lanes" : row.summary)
+        .help(busy ? "\(row.title). Finish or cancel the change to hide the lanes" : row.tooltip(expanded: expanded))
     }
 
     private var editControls: some View {
