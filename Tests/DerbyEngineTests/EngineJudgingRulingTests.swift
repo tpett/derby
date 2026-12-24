@@ -82,7 +82,7 @@ struct EngineJudgingRulingTests {
                 try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
             }
             let before = try h.auditRows().count
-            let expected = EngineError.self
+            let expected = EngineError.awardAlreadyDecided(creativeWoodL1, winner: cars[0])
             #expect(throws: expected) { try h.engine.setRuling(key: creativeWoodL1, entry: cars[1]) }
             #expect(throws: expected) { try h.engine.setRuling(key: creativeWoodL1, entry: cars[0]) }
             #expect(throws: expected) {
@@ -102,7 +102,7 @@ struct EngineJudgingRulingTests {
             for judge in judges {
                 try h.engine.castVote(judge: judge, key: creativeWoodL1, entry: cars[0])
             }
-            #expect(throws: EngineError.self) {
+            #expect(throws: EngineError.awardAlreadyDecided(creativeWoodL1, winner: cars[0])) {
                 try h.engine.setRuling(key: creativeWoodL1, entry: cars[1])
             }
             try h.engine.clearRuling(key: creativeWoodL1)

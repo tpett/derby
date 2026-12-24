@@ -146,6 +146,7 @@ extension RaceEngine {
         _ key: AwardKey, _ entry: EntryID, in tx: AuditTransaction
     ) throws {
         try requireEligible(entry, for: key, in: tx)
+        try requireUndecidedByVotes(key, in: tx)
         if let existing = try tx.rulingRecord(key: key) {
             guard existing.entryID != entry.rawValue else { return }
             var updated = existing
@@ -167,6 +168,20 @@ extension RaceEngine {
     {
         guard let record = try tx.judgeRecord(id: id) else { throw EngineError.judgeNotFound(id) }
         return record
+    }
+
+    private nonisolated static func requireUndecidedByVotes(
+        _ key: AwardKey, in tx: AuditTransaction
+    ) throws {
+        let report = DesignAwards.resolve(
+            levels: try tx.levelRecords().map(Level.init(record:)),
+            entries: try tx.entryRecords().map(Entry.init(record:)),
+            settings: try tx.settingsRecord().settings,
+            judges: try tx.judgeRecords().map { JudgeID($0.id!) },
+            votes: try tx.voteRecords().compactMap(\.vote), rulings: [])
+        if case .decided(let winner, _)? = report.awards.first(where: { $0.key == key })?.status {
+            throw EngineError.awardAlreadyDecided(key, winner: winner)
+        }
     }
 
     private nonisolated static func requireEligible(

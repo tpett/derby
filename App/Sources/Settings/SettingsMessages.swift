@@ -59,6 +59,7 @@ enum SettingsMessages {
         case .judgeNameRequired: "Enter the judge's name."
         case .judgeNotFound: "That judge is no longer on the panel."
         case .awardNotFound: "That award is no longer offered."
+        case .awardAlreadyDecided: "The judges' votes already decided this award."
         case .entryNotEligibleForAward: "That car is not in this award's group."
         }
     }

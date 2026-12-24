@@ -42,4 +42,6 @@ public enum EngineError: Error, Equatable, Sendable {
     /// The award is hidden, merged away, or has no eligible car.
     case awardNotFound(AwardKey)
     case entryNotEligibleForAward(EntryID, AwardKey)
+    /// The judges' votes already pick a winner, so no ruling or direct winner is recorded.
+    case awardAlreadyDecided(AwardKey, winner: EntryID)
 }

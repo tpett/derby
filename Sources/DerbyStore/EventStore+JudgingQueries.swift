@@ -83,7 +83,6 @@ extension AuditTransaction {
         try fetchOne(JudgeRecord.filter(Column("id") == id.rawValue))
     }
 
-    /// In display order.
     public func judgeRecords() throws -> [JudgeRecord] {
         try fetchAll(JudgeRecord.order(Column("sort_order"), Column("id")))
     }
