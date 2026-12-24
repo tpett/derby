@@ -291,7 +291,31 @@ func otherStagesNeverEnterMainAverages(stage: HeatStage) {
         run(heat: 3, lane: 2, us: nil, outcome: .jumpedRail, at: 3),
         run(heat: 1, lane: 3, us: nil, outcome: .dnf, at: 1),
         run(heat: 1, lane: 4, us: nil, outcome: .jumpedRail, entry: EntryID(2), at: 1),
-        run(heat: 1, lane: 4, us: nil, outcome: .jumpedRail, at: nil),
     ]
     #expect(Scoring.jumpedRailCount(entry: car, runs: runs) == 2)
+}
+
+@Test func jumpedRailCountIncludesUnacceptedAttempts() {
+    let runs = [
+        run(attempt: 1, lane: 1, us: nil, outcome: .jumpedRail, at: nil),
+        run(attempt: 2, lane: 1, us: nil, outcome: .jumpedRail, at: nil),
+        run(attempt: 1, lane: 2, us: nil, outcome: .jumpedRail, entry: EntryID(2), at: nil),
+    ]
+    #expect(Scoring.jumpedRailCount(entry: car, runs: runs) == 2)
+}
+
+@Test func twoLaneTrackDropsTheSlowerOfTwoFinishedRuns() {
+    let runs = [run(lane: 1, us: 3_300_000), run(lane: 2, us: 3_100_000)]
+    #expect(score(runs, lanes: 2).state == .complete(Average(hundredMicros: 31_000)))
+}
+
+@Test func equalAcceptedAtResolvesIndependentOfInputOrder() {
+    let heats = heatList(mainHeat, Heat(id: 2, kind: .oneOff, sequence: 2, status: .done))
+    let a = run(heat: 1, attempt: 1, lane: 1, us: 3_000_000, at: 4)
+    let b = run(heat: 1, attempt: 2, lane: 1, us: 3_100_000, at: 4)
+    let c = run(heat: 2, attempt: 2, lane: 1, us: 3_200_000, at: 4)
+    let key = CountingKey(entry: car, stage: .main, lane: 1)
+    for order in [[a, b, c], [c, b, a], [b, a, c], [b, c, a], [a, c, b], [c, a, b]] {
+        #expect(Scoring.countingRuns(runs: order, heats: heats)[key] == c)
+    }
 }
