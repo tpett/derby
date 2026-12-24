@@ -146,11 +146,9 @@ struct PhotoStoreTests {
             let saved = try store.savePhoto(entryID: entry, imageData: png)
             #expect(saved.originalFile == "photos/\(entry)-original.png")
             #expect(try Data(contentsOf: store.folder.appendingPathComponent(saved.originalFile)) == png)
-            #expect(
-                try #require(
-                    DecodedImage(
-                        try Data(contentsOf: store.folder.appendingPathComponent(try #require(saved.cropFile))))
-                ).typeIdentifier == "public.jpeg")
+            let cropFile = try #require(saved.cropFile)
+            let crop = try Data(contentsOf: store.folder.appendingPathComponent(cropFile))
+            #expect(try #require(DecodedImage(crop)).typeIdentifier == "public.jpeg")
         }
     }
 
@@ -192,8 +190,10 @@ struct PhotoStoreTests {
             #expect(throws: PhotoError.entryNotFound(99)) {
                 try store.savePhoto(entryID: 99, imageData: makeJPEG(picture: Self.picture, orientation: 1))
             }
-            #expect(try photos(store).isEmpty)
-            #expect(try files(in: store).isEmpty)
+            let rows = try photos(store)
+            let names = try files(in: store)
+            #expect(rows.isEmpty)
+            #expect(names.isEmpty)
         }
     }
 
