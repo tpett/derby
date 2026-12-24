@@ -8,7 +8,6 @@ public struct Average: Sendable, Hashable, Comparable {
 
     public static func < (a: Self, b: Self) -> Bool { a.hundredMicros < b.hundredMicros }
 
-    /// Exact mean of `times`, rounded half up. `nil` when `times` is empty.
     init?(roundingMeanOf times: [Int]) {
         guard !times.isEmpty else { return nil }
         let divisor = times.count * 100
@@ -65,7 +64,7 @@ public enum Scoring {
     ) -> CarScore {
         let counting = countingRuns(
             runs: runs.filter { $0.entryID == entry }, heats: heats, stage: stage)
-        let laneRuns = (1...max(laneCount, 1)).compactMap {
+        let laneRuns = (0..<laneCount).map { $0 + 1 }.compactMap {
             counting[CountingKey(entry: entry, stage: stage, lane: $0)]
         }
         let finishedTimes = laneRuns.compactMap(\.finishedTimeUs)
@@ -79,7 +78,7 @@ public enum Scoring {
             let unfinished = laneRuns.count - finished
             var kept = finishedTimes
             var remainingUnfinished = unfinished
-            if dropSlowest && laneRuns.count > 1 {
+            if dropSlowest {
                 if unfinished > 0 {
                     remainingUnfinished -= 1
                 } else if let slowest = kept.indices.max(by: { kept[$0] < kept[$1] }) {
@@ -116,9 +115,8 @@ public enum Scoring {
             .min { $0.finishedTimeUs! < $1.finishedTimeUs! }
     }
 
-    /// Counts every accepted run for the entry: counting, replaced, in any heat or stage.
     public static func jumpedRailCount(entry: EntryID, runs: [Run]) -> Int {
-        runs.filter { $0.entryID == entry && $0.acceptedAt != nil && $0.outcome == .jumpedRail }
+        runs.filter { $0.entryID == entry && $0.outcome == .jumpedRail }
             .count
     }
 

@@ -21,7 +21,6 @@ public struct Run: Sendable, Hashable {
         self.acceptedAt = acceptedAt
     }
 
-    /// Only a finished run with a non-negative time has a usable time.
     public var finishedTimeUs: Int? {
         guard outcome == .finished, let timeUs, timeUs >= 0 else { return nil }
         return timeUs
