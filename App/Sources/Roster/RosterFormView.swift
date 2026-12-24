@@ -256,6 +256,7 @@ struct RosterFormView: View {
 struct RosterPhotoView: View {
     let model: RosterModel
     @State private var isTargeted = false
+    @State private var showsCamera = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -275,10 +276,23 @@ struct RosterPhotoView: View {
                     isTargeted = $0
                 }
                 .accessibilityLabel("Car photo")
+            Button("Take photo…") { showsCamera = true }
+                .buttonStyle(RosterButtonStyle(kind: .primary))
+                .frame(maxWidth: .infinity)
+                .disabled(model.busyReason != nil)
+                .help(model.busyReason ?? "Take a photo of the car with a camera")
             Button("Choose file…", action: choose)
                 .buttonStyle(RosterButtonStyle())
                 .frame(maxWidth: .infinity)
                 .help("Choose a photo of the car, or drop an image on the preview")
+        }
+        .sheet(isPresented: $showsCamera) {
+            CameraSheetHost(
+                attach: { url in
+                    await model.attachCapture(from: url)
+                        ? nil : model.message?.text ?? "The photo was not saved."
+                },
+                onChooseFile: choose)
         }
     }
 

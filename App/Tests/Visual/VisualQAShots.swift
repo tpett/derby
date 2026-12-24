@@ -12,7 +12,7 @@ extension VisualQAScenario {
     }
 
     func shots() -> [Shot] {
-        managementShots() + sheetShots() + publicShots()
+        managementShots() + sheetShots() + cameraShots() + publicShots()
     }
 
     private func managementShots() -> [Shot] {
@@ -197,5 +197,28 @@ struct PublicSceneData {
         return DesignAwardsScene(
             group: group, carsByEntry: byID, title: snapshot.event.title, troopLine: snapshot.event.troopLine,
             logo: nil, showPhotos: true, photos: photos, onKey: { _ in })
+    }
+}
+
+@MainActor
+extension VisualQAScenario {
+    func cameraShots() -> [Shot] {
+        func sheet(_ provider: FakeCaptureProvider, message: String? = nil) -> some View {
+            let model = CameraSheetModel(provider: provider) { _ in message }
+            let backdrop = LinearGradient(
+                colors: [Theme.color(.photoA), Theme.color(.sky)], startPoint: .top, endPoint: .bottom)
+            return CameraSheetView(
+                model: model, onChooseFile: {}, onOpenSystemSettings: {}, preview: { backdrop })
+        }
+        return [
+            Shot(
+                "sheet-camera-live", width: 608, height: 640,
+                sheet(
+                    FakeCaptureProvider(cameras: [
+                        FakeCaptureProvider.builtIn, FakeCaptureProvider.usb, FakeCaptureProvider.phone,
+                    ]))),
+            Shot("sheet-camera-denied", width: 608, height: 640, sheet(FakeCaptureProvider(authorization: .denied))),
+            Shot("sheet-camera-none", width: 608, height: 640, sheet(FakeCaptureProvider(cameras: []))),
+        ]
     }
 }

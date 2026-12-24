@@ -191,3 +191,17 @@ What the evidence does not cover (one macOS version, one laptop, lighting, one r
 ### Untested assumptions
 Each [INFERENCE] above that was not checked, and anything marked "not tried":
 ```
+
+## Bead 3.4: Camera capture sheet (built against the default; M0.4b pending)
+
+The sheet is built on the documented defaults, without a verdict: a 4:3 centered preview, a photo through `AVCapturePhotoOutput` as JPEG, and the `Roster` "Take photo…" button. Nothing here was tried on hardware; the AVFoundation class (`AVCaptureProvider`) is untested by design and everything else runs against `FakeCaptureProvider`.
+
+- **Entitlement.** `App/Derby.entitlements` holds `com.apple.security.device.camera`, wired by `CODE_SIGN_ENTITLEMENTS` in `project.yml`. Hardened runtime stays on. A `BundleTests` case asserts the running app holds it. The owner should also run `codesign -d --entitlements - DerbyApp.app` on the built app. `NSCameraUsageDescription` and `NSCameraUseContinuityCameraDeviceType` were already in `App/Info.plist`.
+- **Capture path.** The sheet writes the JPEG to a temporary file and hands it to `RosterModel.attachCapture`, which uses the 3.2 pipeline (`RaceEngine.setPhoto`: EXIF rotation, centered 4:3 crop, 1200x900). For an unsaved racer the model keeps a copy until the racer is saved or the form moves on. The sheet deletes its own file in every case.
+- **Permission.** All four states are handled. `notDetermined` asks once; `denied` and `restricted` show guidance and (for denied) "Open System Settings"; the app re-checks when it becomes active, so revoking and regranting works while the sheet is open. "Choose file instead…" is always offered, as is "Try again".
+- **Seams that M0.4b can change** (each is one place):
+  - Framing (check C): `CameraFraming` in `CameraPreview.swift` (aspect ratio and `videoGravity`). If a plain 4:3 crop frames the car badly, change it to the native aspect and `.resizeAspect`; the saved photo is still cropped by the pipeline.
+  - Recovery (check E): the "Try again" button and the `CameraSheetModel` reload on connect and disconnect notifications already cover manual re-pick. If replug needs more, it belongs in `CameraSessionDriver.start`.
+  - Focus and exposure lock (items 26, 27): not built; add in `AVSessionBackend.setInput` if the owner wants it.
+  - Interruption (items 28, 29): only notifications are used (`wasInterrupted`, `runtimeError`); they put the sheet in "The camera stopped" with Try again.
+- **Owner checks left:** built-in camera, a USB camera, an iPhone through Continuity, the permission prompt, deny and revoke, unplug and replug.

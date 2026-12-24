@@ -1,3 +1,4 @@
+import Security
 import UniformTypeIdentifiers
 import XCTest
 
@@ -7,6 +8,12 @@ final class BundleTests: XCTestCase {
     func testCameraKeysArePresent() {
         XCTAssertFalse((info["NSCameraUsageDescription"] as? String ?? "").isEmpty)
         XCTAssertEqual(info["NSCameraUseContinuityCameraDeviceType"] as? Bool, true)
+    }
+
+    func testTheSignedAppHoldsTheCameraEntitlementUnderHardenedRuntime() throws {
+        let task = try XCTUnwrap(SecTaskCreateFromSelf(nil))
+        let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.device.camera" as CFString, nil)
+        XCTAssertEqual(value as? Bool, true)
     }
 
     func testDerbyPackageTypeIsExported() throws {

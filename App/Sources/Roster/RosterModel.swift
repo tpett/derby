@@ -27,12 +27,15 @@ final class RosterModel {
     }
 
     let engine: RaceEngine
-    var draft: RosterDraft
+    var draft: RosterDraft {
+        didSet { releaseCapturedPhotoIfReplaced() }
+    }
     var filter = RosterFilter()
     var focusRequest: Focus?
     private(set) var message: Message?
     private(set) var busyReason: String?
     private let storePhoto: @MainActor (EntryID, URL) async throws -> Void
+    private let capturedPhoto = CapturedPhotoFile()
 
     init(
         engine: RaceEngine,
@@ -214,22 +217,57 @@ final class RosterModel {
         }
     }
 
-    func attachPhoto(from url: URL) async {
-        guard busyReason == nil else { return }
+    /// False when the photo was not taken up; `message` then says why.
+    @discardableResult
+    func attachPhoto(from url: URL) async -> Bool {
+        guard busyReason == nil else { return false }
         guard let id = draft.entryID else {
             draft.pendingPhoto = url
             message = nil
-            return
+            return true
         }
         busyReason = "Saving the photo…"
         defer { busyReason = nil }
         do {
             try await storePhoto(id, url)
             message = Message(text: "Photo saved.", isError: false)
+            return true
         } catch is CancellationError {
+            return false
         } catch {
             message = errorMessage(error)
+            return false
         }
+    }
+
+    /// Like `attachPhoto`, for a file the caller deletes afterwards. An unsaved racer keeps a copy
+    /// until the photo is saved or the form moves on.
+    @discardableResult
+    func attachCapture(from url: URL) async -> Bool {
+        guard draft.entryID == nil else { return await attachPhoto(from: url) }
+        guard busyReason == nil else { return false }
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("derby-pending-\(UUID().uuidString).\(url.pathExtension)")
+        do {
+            try FileManager.default.copyItem(at: url, to: copy)
+        } catch {
+            message = Message(text: "The photo could not be kept: \(error.localizedDescription)", isError: true)
+            return false
+        }
+        capturedPhoto.adopt(copy)
+        draft.pendingPhoto = copy
+        message = nil
+        return true
+    }
+
+    func discardCapturedPhoto() {
+        if let copy = capturedPhoto.url, draft.pendingPhoto == copy { draft.pendingPhoto = nil }
+        capturedPhoto.remove()
+    }
+
+    private func releaseCapturedPhotoIfReplaced() {
+        guard let copy = capturedPhoto.url, draft.pendingPhoto != copy else { return }
+        capturedPhoto.remove()
     }
 
     private func resetDraft() {
@@ -251,7 +289,9 @@ final class RosterModel {
             return nil
         }
         guard let photo = draft.pendingPhoto else { return id }
+        let ownedCopy = capturedPhoto.url == photo ? capturedPhoto.release() : nil
         draft.pendingPhoto = nil
+        defer { ownedCopy.map { try? FileManager.default.removeItem(at: $0) } }
         do {
             try await storePhoto(id, photo)
         } catch {
