@@ -76,6 +76,11 @@ public enum EngineError: Error, Equatable, Sendable {
     /// A run-off for these cars is still waiting on its heats.
     case runOffAlreadyBuilt(heatIDs: [Int])
     case runOffPlanRefused(RunOffPlanError)
+    case championDisabled
+    /// No level has a car with a finished run, so there is nobody to race.
+    case championHasNoFinalists
+    /// A champion heat already has an accepted run, so the race can no longer be rebuilt.
+    case championRaceLocked
 }
 
 public enum LaneResultFault: Equatable, Sendable {

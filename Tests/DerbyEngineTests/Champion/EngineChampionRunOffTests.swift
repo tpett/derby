@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct EngineChampionRunOffTests {
     /// Five finalists raced so that the cars at `times` tie; others finish behind.
-    private func raced(_ h: EngineHarness, tied times: [Int: Int]) async throws -> [EntryID] {
+    private func raced(_ h: EngineHarness, tied times: [Int: Int]) throws -> [EntryID] {
         let cars = try h.seedFiveLevels()
         try h.builtChampion()
         var byCar: [Int64: Int] = [:]
@@ -26,7 +26,7 @@ struct EngineChampionRunOffTests {
 
     @Test func aTieForAPodiumPlaceIsListedUnderTheChampionGroup() async throws {
         try await withEngine { h in
-            let cars = try await raced(h, tied: [0: 3_000_000, 1: 3_000_000])
+            let cars = try raced(h, tied: [0: 3_000_000, 1: 3_000_000])
             let tie = try championTie(h)
             #expect(tie.place == 1 && tie.entries == [cars[0], cars[1]])
             #expect(h.engine.snapshot.runOffs.ties.allSatisfy { $0.group == .champion })
@@ -35,14 +35,14 @@ struct EngineChampionRunOffTests {
 
     @Test func aTieBelowThePodiumIsNotListed() async throws {
         try await withEngine { h in
-            _ = try await raced(h, tied: [0: 3_000_000, 1: 3_100_000, 2: 3_200_000, 3: 3_800_000, 4: 3_800_000])
+            _ = try raced(h, tied: [0: 3_000_000, 1: 3_100_000, 2: 3_200_000, 3: 3_800_000, 4: 3_800_000])
             #expect(h.engine.snapshot.runOffs.ties.isEmpty)
         }
     }
 
     @Test func theRunOffIsAChampionRunOffHeatInTheChampionGroup() async throws {
         try await withEngine { h in
-            let cars = try await raced(h, tied: [0: 3_000_000, 1: 3_000_000])
+            let cars = try raced(h, tied: [0: 3_000_000, 1: 3_000_000])
             let build = try h.engine.buildRunOff(for: try championTie(h), lanes: .randomDraw(seed: 4))
             let heats = try h.store.database.read {
                 try HeatRecord.filter(Column("stage") == "champion_runoff").fetchAll($0)
@@ -58,7 +58,7 @@ struct EngineChampionRunOffTests {
 
     @Test func theChampionRunOffSettlesTheChampionStandingsOnly() async throws {
         try await withEngine { h in
-            let cars = try await raced(h, tied: [0: 3_000_000, 1: 3_000_000])
+            let cars = try raced(h, tied: [0: 3_000_000, 1: 3_000_000])
             let build = try h.engine.buildRunOff(for: try championTie(h), lanes: .randomDraw(seed: 4))
             try h.acceptRunOff(
                 heat: build.heatIDs[0], times: [(cars[0], 3_300_000), (cars[1], 3_200_000)], acceptedAt: 30)
@@ -72,7 +72,7 @@ struct EngineChampionRunOffTests {
 
     @Test func aRunOffThatTiesAgainListsTheTieAgainAndCanBeRebuilt() async throws {
         try await withEngine { h in
-            let cars = try await raced(h, tied: [0: 3_000_000, 1: 3_000_000])
+            let cars = try raced(h, tied: [0: 3_000_000, 1: 3_000_000])
             let first = try h.engine.buildRunOff(for: try championTie(h), lanes: .randomDraw(seed: 4))
             try h.acceptRunOff(
                 heat: first.heatIDs[0], times: [(cars[0], 3_100_000), (cars[1], 3_100_000)], acceptedAt: 30)
@@ -88,7 +88,7 @@ struct EngineChampionRunOffTests {
         try await withEngine { h in
             let cars = try h.seedLevel(1, times: [3_000_000, 3_000_000])
             try h.seedLevel(2, times: [3_100_000])
-            try h.builtChampion()
+            try h.engine.confirm(try h.proposal())
             try h.raceChampion(Dictionary(uniqueKeysWithValues: cars.map { ($0.rawValue, 3_300_000) }))
             let ties = h.engine.snapshot.runOffs.ties
             #expect(ties.map(\.group) == [.level(levelOne), .champion])
@@ -107,7 +107,7 @@ struct EngineChampionRunOffTests {
 
     @Test func aStaleChampionTieIsRefused() async throws {
         try await withEngine { h in
-            _ = try await raced(h, tied: [0: 3_000_000, 1: 3_000_000])
+            _ = try raced(h, tied: [0: 3_000_000, 1: 3_000_000])
             let tie = try championTie(h)
             try h.store.database.write {
                 try $0.execute(

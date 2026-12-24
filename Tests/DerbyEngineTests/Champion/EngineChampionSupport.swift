@@ -58,6 +58,7 @@ extension EngineHarness {
         for heat in try championHeats() { try acceptChampionHeat(heat.id, times: times) }
     }
 
+    @discardableResult
     func builtChampion(seed: UInt64 = 1) throws -> ChampionBuild {
         guard case .built(let build) = try engine.buildChampionRace(seed: seed) else {
             throw ChampionTestError.expectedImmediateBuild
