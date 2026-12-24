@@ -13,6 +13,8 @@ final class CaptureController: NSObject, AVCapturePhotoCaptureDelegate {
     private var sequence = 0
     private var input: AVCaptureDeviceInput?
     private var observers: [NSObjectProtocol] = []
+    private let sessionQueue = DispatchQueue(label: "camera.session")
+    private let generations = Generation()
     private var kvo: [NSKeyValueObservation] = []
     private(set) var device: AVCaptureDevice?
     var onChange: (() -> Void)?
@@ -48,35 +50,64 @@ final class CaptureController: NSObject, AVCapturePhotoCaptureDelegate {
     }
 
     func select(_ newDevice: AVCaptureDevice?) {
-        stopObservingDevice()
-        session.beginConfiguration()
-        if let input { session.removeInput(input) }
-        input = nil
+        kvo.removeAll()
         device = nil
-        if let newDevice {
-            do {
-                let newInput = try AVCaptureDeviceInput(device: newDevice)
-                if session.canAddInput(newInput) {
-                    session.addInput(newInput)
-                    input = newInput
-                    device = newDevice
-                } else {
-                    log.write("evt canAddInput=false for \(newDevice.localizedName)")
+        let generation = generations.advance()
+        let session = session
+        let photoOutput = photoOutput
+        let previousInput = input
+        input = nil
+        let generations = generations
+        sessionQueue.async { [weak self] in
+            session.beginConfiguration()
+            if let previousInput { session.removeInput(previousInput) }
+            var added: AVCaptureDeviceInput?
+            var failure: String?
+            if let newDevice, generations.current == generation {
+                do {
+                    let newInput = try AVCaptureDeviceInput(device: newDevice)
+                    if session.canAddInput(newInput) {
+                        session.addInput(newInput)
+                        added = newInput
+                        let supported = newDevice.activeFormat.supportedMaxPhotoDimensions.map {
+                            PixelSize(width: Int($0.width), height: Int($0.height))
+                        }
+                        if let best = PhotoSizing.largest(supported: supported) {
+                            photoOutput.maxPhotoDimensions = CMVideoDimensions(
+                                width: Int32(best.width), height: Int32(best.height))
+                        }
+                    } else {
+                        failure = "canAddInput=false for \(newDevice.localizedName)"
+                    }
+                } catch {
+                    failure = "AVCaptureDeviceInput failed: \(error)"
                 }
-            } catch {
-                log.write("evt AVCaptureDeviceInput failed: \(error)")
+            }
+            session.commitConfiguration()
+            let wanted = added != nil && generations.current == generation
+            if wanted {
+                if !session.isRunning { session.startRunning() }
+            } else if session.isRunning {
+                session.stopRunning()
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, generations.current == generation else { return }
+                    if let failure { self.log.write("evt \(failure)") }
+                    self.input = added
+                    if let added {
+                        self.device = added.device
+                        CameraDevices.describe(added.device).forEach { self.log.write("evt \($0)") }
+                        let output = self.photoOutput
+                        self.log.write(
+                            "evt photoOutput codecs=\(output.availablePhotoCodecTypes.map(\.rawValue)) maxPhotoDimensions=\(output.maxPhotoDimensions.width)x\(output.maxPhotoDimensions.height)"
+                        )
+                        self.observeDevice(added.device)
+                    }
+                    self.onChange?()
+                }
             }
         }
-        session.commitConfiguration()
-        if let device {
-            CameraDevices.describe(device).forEach { log.write("evt \($0)") }
-            log.write("evt photoOutput codecs=\(photoOutput.availablePhotoCodecTypes.map(\.rawValue))")
-            observeDevice(device)
-            startSession()
-        } else {
-            stopSession()
-        }
-        onChange?()
     }
 
     private func observeDevice(_ device: AVCaptureDevice) {
@@ -90,52 +121,56 @@ final class CaptureController: NSObject, AVCapturePhotoCaptureDelegate {
             })
     }
 
-    private func stopObservingDevice() {
-        kvo.removeAll()
-    }
-
-    func startSession() {
-        guard !session.isRunning else { return }
-        let session = session
-        DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
-    }
-
-    func stopSession() {
-        guard session.isRunning else { return }
-        let session = session
-        DispatchQueue.global(qos: .userInitiated).async { session.stopRunning() }
-    }
-
     func setLocked(_ locked: Bool) {
         guard let device else { return }
-        do {
-            try device.lockForConfiguration()
-            defer { device.unlockForConfiguration() }
-            let focus: AVCaptureDevice.FocusMode = locked ? .locked : .continuousAutoFocus
-            if device.isFocusModeSupported(focus) { device.focusMode = focus }
-            let exposure: AVCaptureDevice.ExposureMode = locked ? .locked : .continuousAutoExposure
-            if device.isExposureModeSupported(exposure) { device.exposureMode = exposure }
-            log.write(
-                "evt focus=\(device.focusMode.rawValue) exposure=\(device.exposureMode.rawValue) requestedLock=\(locked)"
-            )
-        } catch {
-            log.write("evt lockForConfiguration failed: \(error)")
+        let log = log
+        sessionQueue.async {
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                let focus: AVCaptureDevice.FocusMode = locked ? .locked : .continuousAutoFocus
+                if device.isFocusModeSupported(focus) { device.focusMode = focus }
+                let exposure: AVCaptureDevice.ExposureMode = locked ? .locked : .continuousAutoExposure
+                if device.isExposureModeSupported(exposure) { device.exposureMode = exposure }
+                log.write(
+                    "evt focus=\(device.focusMode.rawValue) exposure=\(device.exposureMode.rawValue) requestedLock=\(locked)"
+                )
+            } catch {
+                log.write("evt lockForConfiguration failed: \(error)")
+            }
         }
     }
 
     func capture() {
-        guard device != nil, session.isRunning else {
-            log.write("evt capture refused: no running session")
+        guard let device else {
+            log.write("evt capture refused: no camera selected")
             return
         }
-        let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        if let largest = device?.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }) {
-            settings.maxPhotoDimensions = largest
+        let generation = generations.current
+        let generations = generations
+        let session = session
+        let photoOutput = photoOutput
+        let log = log
+        sessionQueue.async { [weak self] in
+            guard generations.current == generation, session.isRunning else {
+                log.write("evt capture refused: no running session")
+                return
+            }
+            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+            let supported = device.activeFormat.supportedMaxPhotoDimensions.map {
+                PixelSize(width: Int($0.width), height: Int($0.height))
+            }
+            let limit = PixelSize(
+                width: Int(photoOutput.maxPhotoDimensions.width), height: Int(photoOutput.maxPhotoDimensions.height))
+            if let size = PhotoSizing.largest(supported: supported, within: limit) {
+                settings.maxPhotoDimensions = CMVideoDimensions(width: Int32(size.width), height: Int32(size.height))
+            }
+            log.write(
+                "evt capture requested maxPhotoDimensions=\(settings.maxPhotoDimensions.width)x\(settings.maxPhotoDimensions.height)"
+            )
+            guard let self else { return }
+            photoOutput.capturePhoto(with: settings, delegate: self)
         }
-        log.write(
-            "evt capture requested maxPhotoDimensions=\(settings.maxPhotoDimensions.width)x\(settings.maxPhotoDimensions.height)"
-        )
-        photoOutput.capturePhoto(with: settings, delegate: self)
     }
 
     nonisolated func photoOutput(
@@ -206,5 +241,23 @@ final class CaptureController: NSObject, AVCapturePhotoCaptureDelegate {
         log.write(
             "evt saved \(croppedName) \(bytes)B pixels=\(cropped.width)x\(cropped.height) cropOf=\(upright.width)x\(upright.height) rect=\(rect)"
         )
+    }
+}
+
+final class Generation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    var current: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func advance() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
     }
 }

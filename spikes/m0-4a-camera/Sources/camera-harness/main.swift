@@ -46,13 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var kvo: [NSKeyValueObservation] = []
     private var observers: [NSObjectProtocol] = []
 
-    override init() {
-        let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CAMERA_OUT"] ?? "out", isDirectory: true)
-            .standardizedFileURL
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        outputDirectory = dir
-        log = HarnessLog(fileURL: dir.appendingPathComponent("harness.log"))
-        controller = CaptureController(log: log, outputDirectory: dir)
+    init(outputDirectory: URL, log: HarnessLog) {
+        self.outputDirectory = outputDirectory
+        self.log = log
+        controller = CaptureController(log: log, outputDirectory: outputDirectory)
         super.init()
     }
 
@@ -216,7 +213,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
-let delegate = MainActor.assumeIsolated { AppDelegate() }
+let outputDirectory = OutputDirectory.resolve(
+    override: ProcessInfo.processInfo.environment["CAMERA_OUT"], bundleURL: Bundle.main.bundleURL,
+    executableURL: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+let log: HarnessLog
+do {
+    try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+    log = try HarnessLog(fileURL: outputDirectory.appendingPathComponent("harness.log"))
+} catch {
+    let alert = NSAlert()
+    alert.messageText = "Cannot use output folder"
+    alert.informativeText =
+        "\(outputDirectory.path)\n\(error.localizedDescription)\nSet CAMERA_OUT to a writable folder."
+    alert.runModal()
+    exit(1)
+}
+let delegate = MainActor.assumeIsolated { AppDelegate(outputDirectory: outputDirectory, log: log) }
 app.delegate = delegate
 app.setActivationPolicy(.regular)
 app.activate(ignoringOtherApps: true)

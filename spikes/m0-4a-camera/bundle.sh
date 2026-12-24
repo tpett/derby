@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Builds out/CameraHarness.app. Camera permission needs a bundle with an Info.plist;
-# a bare executable would be attributed to the terminal. NO_ENTITLEMENT=1 signs
-# hardened-runtime without the camera entitlement, which is how the product app is
-# configured today.
+# NO_ENTITLEMENT=1 signs without the camera entitlement.
 set -euo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}

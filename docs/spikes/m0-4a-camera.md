@@ -41,7 +41,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./bundle.sh
 open out/CameraHarness.app
 ```
 
-`bundle.sh` wraps the executable in `out/CameraHarness.app`. The camera permission prompt needs a bundle with `NSCameraUsageDescription`; a bare executable's permission would be attributed to Terminal instead. The bundle is ad-hoc signed with hardened runtime and the `com.apple.security.device.camera` entitlement, which `Resources/camera.entitlements` carries. `NO_ENTITLEMENT=1 ./bundle.sh` signs it without the entitlement (see check 10).
+`bundle.sh` wraps the executable in `out/CameraHarness.app`. The camera permission prompt needs a bundle with `NSCameraUsageDescription`; a bare executable's permission would be attributed to Terminal instead. The bundle is ad-hoc signed with hardened runtime and the `com.apple.security.device.camera` entitlement, which `Resources/camera.entitlements` carries. `NO_ENTITLEMENT=1 ./bundle.sh` signs it without the entitlement (see check 32).
 
 Run the built `.app` from Finder or `open`, not by running the inner executable from a shell, so macOS asks for permission on behalf of the harness.
 
@@ -53,10 +53,12 @@ Nothing. The product `App/Info.plist` already has `NSCameraUsageDescription` and
 
 - On the macOS 26 SDK used here, `AVCaptureSession.isInterrupted` is marked unavailable on macOS, so the harness cannot poll it. It uses the interruption notifications only; whether they ever fire on macOS is check 9.
 - `.continuityCamera` and `.external` exist at the deployment target 14.0. `.externalUnknown` is deprecated since macOS 14 and is not used.
-- The product target is configured with `ENABLE_HARDENED_RUNTIME: YES` and has **no entitlements file** (`project.yml`, `App/`). [INFERENCE] Under hardened runtime a process without `com.apple.security.device.camera` gets no camera access, so the product Camera capture sheet likely needs that entitlement. Check 10 confirms it. This is a decision for bead 3.4 and is not changed here.
+- The product target is configured with `ENABLE_HARDENED_RUNTIME: YES` and has **no entitlements file** (`project.yml`, `App/`). Under hardened runtime a process without `com.apple.security.device.camera` is [INFERENCE] denied camera access. Bead 3.4 must add the entitlement regardless of what check 32 shows (see "What the product Camera capture sheet needs"). Nothing is changed here.
 - Toolchain: Swift 6.4.4, macOS 26.7.3 build machine. The harness builds in Swift 5 language mode because AVFoundation types are not fully `Sendable`.
 
 ## Checklist for the owner: M0.4b
+
+**The harness requires macOS 14.0 or later** (the deployment target, `LSMinimumSystemVersion` 14.0). On macOS 13 or earlier it will not launch, so none of the items below can be run there; record the macOS version, state that the harness cannot run, and the verdict is NO for the camera sheet on that laptop until it is upgraded or a lower-target harness is built.
 
 Run on the race laptop (the Mac that will run the event), with the real cameras, and the projector if one is attached. Record the macOS version first (`sw_vers`) and note each camera: name, connection (built-in, USB, via hub, iPhone), `device activeFormat` line from the log.
 
@@ -74,7 +76,7 @@ Tick each item and paste the matching log lines into a "M0.4b result" section of
 
 6. Built-in camera: listed as `built-in`, preview shows, capture works. Record its `activeFormat` size and `supportedMaxPhotoDimensions`.
 7. USB webcam: listed as `external`. Record the same lines. Try each USB port and a hub.
-8. **Continuity Camera** (iPhone as webcam): record the iPhone model and iOS version. Does it appear as `continuityCamera` without any user step in Control Center or the menu bar? Is it listed only when the phone is nearby, unlocked, on the same Apple ID, with Wi-Fi and Bluetooth on? Does it vanish when the phone is locked or walks away? **[OS]** Continuity Camera needs macOS 13 or later on the Mac and iOS 16 or later on the phone. [INFERENCE] The `NSCameraUseContinuityCameraDeviceType` key is expected to be required for the app to see it when built against a recent SDK; this harness sets it. If the race laptop is older than macOS 13, record that the type never appears and treat it as unavailable.
+8. **Continuity Camera** (iPhone as webcam): record the iPhone model and iOS version. Does it appear as `continuityCamera` without any user step in Control Center or the menu bar? Is it listed only when the phone is nearby, unlocked, on the same Apple ID, with Wi-Fi and Bluetooth on? Does it vanish when the phone is locked or walks away? **[OS]** Continuity Camera needs macOS 13 or later on the Mac and iOS 16 or later on the phone. [INFERENCE] The `NSCameraUseContinuityCameraDeviceType` key is expected to be required for the app to see it when built against a recent SDK; this harness sets it. On macOS 13 the type exists but the harness cannot run (see below); on macOS 14 or later it is available to the harness.
 9. A Mac with no built-in camera or a closed lid (clamshell): is the built-in camera absent or listed with `isSuspended=true`? The harness hides suspended devices.
 
 ### 3. Unplug and replug
@@ -116,15 +118,15 @@ Tick each item and paste the matching log lines into a "M0.4b result" section of
 
 ### 8. Hardened runtime and entitlement
 
-32. `NO_ENTITLEMENT=1 ./bundle.sh`, relaunch: is the permission prompt shown, is the camera available? Record the result, and then rebuild without the variable. This tells bead 3.4 whether the product target needs the camera entitlement added to `project.yml`.
+32. Observation only: `NO_ENTITLEMENT=1 ./bundle.sh`, relaunch: is the permission prompt shown, is the camera available? Record the result, then rebuild without the variable. It does not change the 3.4 requirement to add the entitlement.
 
 ## What the product Camera capture sheet (bead 3.4) needs to know
 
 Stated as design inputs; each rests on a checklist item above and is not yet confirmed.
 
 1. **Permission states are four, not two.** Handle `notDetermined` (request on first open of the sheet), `denied`, `restricted` and `authorized`. For `denied` and `restricted` show the guidance and a button that opens System Settings; do not retry the prompt. `CameraAuthorization` in the spike is a working model. Items 1-5 decide what revocation while open looks like.
-2. **Entitlement.** The product has hardened runtime on and no camera entitlement. Item 32 confirms whether it must be added.
-3. **Plist keys.** `NSCameraUsageDescription` is present; keep `NSCameraUseContinuityCameraDeviceType` if Continuity Camera is wanted (items 8, 32).
+2. **Entitlement (required).** Bead 3.4 MUST add a product entitlements file containing `com.apple.security.device.camera` = true and wire it with `CODE_SIGN_ENTITLEMENTS` in `project.yml`. Keep hardened runtime on and keep the existing plist keys. Verify on the signed product app: `codesign -d --entitlements - DerbyApp.app` shows the key, and the permission prompt, preview and capture work. The no-entitlement run (item 32) is an observation only; it does not decide whether to add the entitlement.
+3. **Plist keys.** `NSCameraUsageDescription` is present; keep `NSCameraUseContinuityCameraDeviceType` if Continuity Camera is wanted (item 8).
 4. **Device list is live.** Use discovery session KVO plus connect and disconnect notifications; keep the chosen camera across refreshes, fall back to the first one when it disappears (`CameraCatalog.selection`). Hide suspended devices.
 5. **No camera is a valid state.** The sheet needs a "no camera" message and should still allow importing a photo file if the spec has that; check the spec before adding it.
 6. **Crop to 4:3 at save time.** Webcams are often 16:9, so the preview must show the same 4:3 area that will be saved. The harness preview and `Crop.centered4x3` do this; the car photo framing is item 16.
@@ -133,6 +135,57 @@ Stated as design inputs; each rests on a checklist item above and is not yet con
 9. **Photos are never committed.** Real photos of children are private (AGENTS.md); fixtures for tests must be synthetic.
 10. **Storage.** Item 20 gives the real size per photo; use it to choose whether to store the native or only the cropped JPEG in the event file.
 
-## Owner reports
+## M0.4b acceptance gate
 
-When done, add an "M0.4b result" section with: macOS version, cameras tried, the answer to each numbered item (or "not tried"), and the log excerpts. M0.4b writes the YES/NO verdict from it; the verdict must separate what was observed from what is still assumed.
+**YES (camera capture is viable on the race laptop) requires all of these, on real hardware:**
+
+- **A. Runs.** The harness launches on the race laptop's macOS (14.0 or later) and the permission prompt appears and can be granted (items 1, 4).
+- **B. Preview and capture.** At least one camera that will be used at the event (built-in or USB) shows a live preview and saves a JPEG that opens upright (items 6 or 7, 20, 22).
+- **C. 4:3 result.** The 4:3 crop is centered, upright, and frames the car acceptably at usable resolution (items 16, 17, 18).
+- **D. Denied handling.** Denying or revoking permission does not crash the harness and the state is reported (items 2, 3).
+- **E. Unplug recovery.** For the camera used, unplug is observable, there is no crash or CPU spin, and replug brings the camera back, by itself or after re-picking it (items 10, 12).
+
+**Optional or not applicable** (does not fail the gate; record "not tried" or "N/A"): Continuity Camera (items 8, 13) if no iPhone or the laptop is older than macOS 13 per the plist; the second camera type; hub tests (7); projector tests (31); focus and exposure lock (26, 27); interruption by another app (28); sleep and wake (29); the no-entitlement run (32); item 5.
+
+**Failure consequences:**
+
+- A fails: NO for the laptop; record the macOS version. The product needs a different laptop or a lower target.
+- B fails for every camera: NO. The sheet would need a file-import fallback; say which if any camera worked in another app.
+- C fails (subject cut off, or too little resolution): NO for the plain 4:3 crop; record whether the native format or a different camera fixes it. The sheet would have to show the native frame and crop later.
+- D fails (crash or hang on denied/revoked): NO until the sheet handles it; record what happened.
+- E fails (silent unplug, or replug needs an app restart): NO for automatic recovery; the sheet would need a Retry/Refresh button. Record whether picking the camera again recovers.
+- A crash or sustained CPU spin in D or E is a NO even if the signals arrive.
+
+**Settings are recorded separately from the verdict:** per-camera native size, photo size, file size, focus and exposure support.
+
+## M0.4b result (owner fills in)
+
+Copy this block, one per run.
+
+```
+### Environment
+macOS version (sw_vers):
+Mac model and built-in camera:
+Cameras tried (name, connection, activeFormat, native photo size):
+iPhone model / iOS (if used):
+Projector attached (mirror / extended / none):
+Harness commit and bundle (with or without entitlement):
+
+### Evidence
+Item number -> result and the log lines (paste from out/harness.log):
+Sample file names, sizes, pixel sizes, exifOrientation:
+Screenshots (synthetic scenes only; no people):
+
+### Verdict
+YES / NO (apply the gate above):
+Which gate conditions A-E passed or failed:
+
+### Selected approach
+Camera(s) for the event and why; native versus 4:3 crop; locked or continuous focus and exposure:
+
+### Limitations
+What the evidence does not cover (one macOS version, one laptop, lighting, one run):
+
+### Untested assumptions
+Each [INFERENCE] above that was not checked, and anything marked "not tried":
+```
