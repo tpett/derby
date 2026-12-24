@@ -90,14 +90,28 @@ func drawSpreadsCarsEvenlyOverSeveralHeats(count: Int, lanes: Int, sizes: [Int])
     }
 }
 
-@Test func judgeChoiceKeepsTheJudgesLanesAndHeats() throws {
+@Test func judgeChoiceKeepsTheJudgesLanes() throws {
     let plan = try RunOffPlanner.judgeChoice(
-        tied: ids(3), laneCount: 4,
-        heats: [[slot(4, 1), slot(2, 3)], [slot(1, 2)]])
+        tied: ids(3), laneCount: 4, heats: [[slot(4, 1), slot(2, 3), slot(1, 2)]])
     #expect(plan.method == .judgeChoice)
+    #expect(plan.heats.count == 1)
+    #expect(plan.heats[0].slots == [slot(1, 2), slot(2, 3), slot(4, 1)])
+}
+
+@Test func judgeChoiceSplitsHeatsOnlyWhenMoreCarsTieThanLanes() throws {
+    let plan = try RunOffPlanner.judgeChoice(
+        tied: ids(5), laneCount: 4,
+        heats: [[slot(1, 1), slot(2, 2), slot(3, 3), slot(4, 4)], [slot(2, 5)]])
     #expect(plan.heats.count == 2)
-    #expect(plan.heats[0].slots == [slot(2, 3), slot(4, 1)])
-    #expect(plan.heats[1].slots == [slot(1, 2)])
+    #expect(throws: RunOffPlanError.unnecessaryHeatSplit) {
+        try RunOffPlanner.judgeChoice(
+            tied: ids(3), laneCount: 4, heats: [[slot(1, 1), slot(2, 2)], [slot(1, 3)]])
+    }
+    #expect(throws: RunOffPlanError.unnecessaryHeatSplit) {
+        try RunOffPlanner.judgeChoice(
+            tied: ids(5), laneCount: 4,
+            heats: [[slot(1, 1), slot(2, 2)], [slot(1, 3), slot(2, 4)], [slot(1, 5)]])
+    }
 }
 
 @Test func judgeChoiceRejectsEachIllegalAssignment() {

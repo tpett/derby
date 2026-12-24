@@ -175,11 +175,35 @@ private func places(_ s: Standings) -> [Int64: Int] {
     #expect(!s.rows[0].isProvisional)
 }
 
-@Test func carNotCheckedInAndWithoutRunsIsNotListed() {
+@Test func officialCarNotCheckedInAndWithoutRunsIsListedLast() {
     var f = Field()
     f.add(entry(1), flat(3_000_000))
     f.entries.append(entry(2, checkedIn: false))
-    #expect(standings(f).rows.map(\.entry.rawValue) == [1])
+    let s = standings(f)
+    #expect(s.rows.map(\.entry.rawValue) == [1, 2])
+    #expect(s.rows[1].isProvisional)
+}
+
+@Test func provisionalCarsWithEqualAveragesSharePlaceRegardlessOfFinishedRuns() {
+    var f = Field()
+    f.add(entry(2), flat(3_000_000))
+    f.add(entry(1), flat(3_000_000))
+    f.runs.removeAll { $0.entryID == EntryID(1) && $0.lane > 2 }
+    f.runs.removeAll { $0.entryID == EntryID(2) && $0.lane > 3 }
+    let s = standings(f)
+    #expect(s.rows.map(\.entry.rawValue) == [1, 2])
+    #expect(s.rows.map(\.place) == [1, 1])
+}
+
+@Test(arguments: [(3, true), (2, false)])
+func threeWayTieIsFlaggedWhenItsFirstPlaceIsAnAward(awards: Int, flagged: Bool) {
+    var f = Field()
+    f.add(entry(1), flat(1_000_000))
+    f.add(entry(2), flat(2_000_000))
+    for id in 10...12 { f.add(entry(Int64(id)), flat(3_000_000)) }
+    let s = standings(f, settings: settings(awards: awards))
+    #expect(s.rows.map(\.place) == [1, 2, 3, 3, 3])
+    #expect(s.awardTies.isEmpty == !flagged)
 }
 
 @Test func provisionalCarsRankByAverageSoFarAfterSettledCars() {
@@ -526,6 +550,27 @@ func everyUnfinishedOutcomeLosesToAFinisher(outcome: LaneOutcome) {
     #expect(s.rows.map(\.entry.rawValue) == [1, 2])
     #expect(s.rows.map(\.place) == [1, 2])
     #expect(s.rows.allSatisfy { !$0.settledByRunOff })
+}
+
+@Test func correctedEarlierRoundMakesALaterRoundStaleInAnyInputOrder() {
+    var f = tiedField(2)
+    f.heats += [runOffHeat(900), runOffHeat(901)]
+    f.runs += [
+        runOffRun(heat: 900, entry: 1, us: 3_000_000, at: 10),
+        runOffRun(heat: 900, entry: 2, lane: 2, us: 3_000_000, at: 10),
+        runOffRun(heat: 901, entry: 1, us: 3_000_000, at: 20),
+        runOffRun(heat: 901, entry: 2, lane: 2, us: 3_100_000, at: 20),
+    ]
+    let first = round([1, 2], heats: [900])
+    let second = round([1, 2], heats: [901])
+    #expect(standings(f, rounds: [second, first]).rows.map(\.entry.rawValue) == [1, 2])
+
+    f.runs += [
+        runOffRun(heat: 900, entry: 1, us: 3_200_000, at: 30, attempt: 2),
+        runOffRun(heat: 900, entry: 2, lane: 2, us: 3_100_000, at: 30, attempt: 2),
+    ]
+    #expect(standings(f, rounds: [first, second]).rows.map(\.entry.rawValue) == [2, 1])
+    #expect(standings(f, rounds: [second, first]).rows.map(\.entry.rawValue) == [2, 1])
 }
 
 @Test func runOffUsesOnlyRunsInItsOwnHeats() {
