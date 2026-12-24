@@ -122,6 +122,24 @@ struct BackupRestoreSafetyTests {
         }
     }
 
+    @Test func aVolumeWithoutExclusiveRenameFailsClosedAndPublishesNothing() throws {
+        try withBackupFixture { store, destination, root in
+            let report = try store.backup(to: destination, at: at(hour))
+            let target = root.appendingPathComponent("restored.derby")
+            for code in [ENOTSUP, EINVAL] {
+                let hooks = RestoreHooks(exclusiveRename: { _, _ in
+                    errno = code
+                    return -1
+                })
+                #expect(throws: BackupError.exclusiveRenameUnsupported(target)) {
+                    try report.snapshot.restore(to: target, hooks: hooks)
+                }
+                #expect(!FileManager.default.fileExists(atPath: target.path))
+                #expect(try fileNames(root).filter { $0.hasPrefix(".restoring") }.isEmpty)
+            }
+        }
+    }
+
     @Test func cancellationBeforePublicationPublishesNothing() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("derby-cancel-\(UUID().uuidString)", isDirectory: true)
