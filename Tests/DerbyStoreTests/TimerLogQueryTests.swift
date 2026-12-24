@@ -14,8 +14,9 @@ struct TimerLogQueryTests {
 
     @Test func anEmptyLogReadsEmpty() throws {
         try withStore { store in
-            #expect(try store.timerLog(newest: 500).isEmpty)
-            #expect(try store.timerLog(newest: nil).isEmpty)
+            let capped = try store.timerLog(newest: 500)
+            let all = try store.timerLog(newest: nil)
+            #expect(capped.isEmpty && all.isEmpty)
         }
     }
 
@@ -31,7 +32,8 @@ struct TimerLogQueryTests {
     @Test func aLimitAboveTheRowCountReturnsEverything() throws {
         try withStore { store in
             try append(store, 3)
-            #expect(try store.timerLog(newest: 500).count == 3)
+            let rows = try store.timerLog(newest: 500)
+            #expect(rows.count == 3)
         }
     }
 
@@ -40,14 +42,16 @@ struct TimerLogQueryTests {
             try append(store, 700)
             let rows = try store.timerLog(newest: nil)
             #expect(rows.count == 700)
-            #expect(rows.map(\.id) == rows.map(\.id).sorted())
+            let ids = rows.compactMap(\.id)
+            #expect(ids.count == 700 && ids == ids.sorted())
         }
     }
 
     @Test func aZeroLimitReturnsNothing() throws {
         try withStore { store in
             try append(store, 2)
-            #expect(try store.timerLog(newest: 0).isEmpty)
+            let rows = try store.timerLog(newest: 0)
+            #expect(rows.isEmpty)
         }
     }
 

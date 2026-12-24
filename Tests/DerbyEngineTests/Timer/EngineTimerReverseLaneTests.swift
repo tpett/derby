@@ -8,8 +8,9 @@ import Testing
 struct EngineTimerReverseLaneTests {
     @Test func aFreshEventKeepsLaneOrder() async throws {
         try await withEngine { h in
-            #expect(try h.engine.timerSettings().reverseLaneOrder == false)
-            #expect(h.engine.snapshot.reverseLaneOrder == false)
+            let stored = try h.engine.timerSettings()
+            #expect(!stored.reverseLaneOrder)
+            #expect(!h.engine.snapshot.reverseLaneOrder)
         }
     }
 
@@ -17,7 +18,8 @@ struct EngineTimerReverseLaneTests {
         try await withEngine { h in
             let before = try h.auditRows().count
             try h.engine.updateTimerSettings { $0.reverseLaneOrder = true }
-            #expect(try h.engine.timerSettings().reverseLaneOrder)
+            let stored = try h.engine.timerSettings()
+            #expect(stored.reverseLaneOrder)
             #expect(h.engine.snapshot.reverseLaneOrder)
             let rows = try h.auditRows().dropFirst(before)
             #expect(rows.map(\.field) == ["timer_settings"])
@@ -40,7 +42,8 @@ struct EngineTimerReverseLaneTests {
             try h.engine.updateTimerSettings { $0.reverseLaneOrder = true }
             try h.engine.assignTimerSensor(3, toLane: 1)
             try h.engine.updateTimerSettings { $0.resultTimeoutSeconds = 45 }
-            #expect(try h.engine.timerSettings().reverseLaneOrder)
+            let stored = try h.engine.timerSettings()
+            #expect(stored.reverseLaneOrder)
             #expect(h.engine.snapshot.reverseLaneOrder)
         }
     }
@@ -49,8 +52,9 @@ struct EngineTimerReverseLaneTests {
         try await withEngine { h in
             try h.storeTimerSettings(#"{"sensors":[2,1,3,4],"resultTimeoutSeconds":40}"#)
             try h.engine.reload()
-            #expect(try h.engine.timerSettings().reverseLaneOrder == false)
-            #expect(h.engine.snapshot.reverseLaneOrder == false)
+            let stored = try h.engine.timerSettings()
+            #expect(!stored.reverseLaneOrder)
+            #expect(!h.engine.snapshot.reverseLaneOrder)
         }
     }
 
@@ -59,10 +63,12 @@ struct EngineTimerReverseLaneTests {
             try h.engine.updateTimerSettings { $0.reverseLaneOrder = true }
             let before = try h.auditRows().count
             try h.engine.updateTimerSettings { $0.reverseLaneOrder = true }
-            #expect(try h.auditRows().count == before)
+            let unchanged = try h.auditRows().count
+            #expect(unchanged == before)
             try h.engine.updateTimerSettings { $0.reverseLaneOrder = false }
-            #expect(try h.auditRows().count == before + 1)
-            #expect(h.engine.snapshot.reverseLaneOrder == false)
+            let changed = try h.auditRows().count
+            #expect(changed == before + 1)
+            #expect(!h.engine.snapshot.reverseLaneOrder)
         }
     }
 }
