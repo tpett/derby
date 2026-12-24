@@ -243,6 +243,11 @@ public struct BackupSnapshot: Hashable, Sendable {
 public struct BackupReport: Hashable, Sendable {
     public let snapshot: BackupSnapshot
     public let pruned: [Timestamp]
+
+    public init(snapshot: BackupSnapshot, pruned: [Timestamp]) {
+        self.snapshot = snapshot
+        self.pruned = pruned
+    }
 }
 
 enum BackupAssets {

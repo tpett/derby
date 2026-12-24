@@ -1,5 +1,5 @@
 import DerbyCore
-import DerbyStore
+@testable import DerbyStore
 import Foundation
 
 @testable import DerbyEngine
@@ -37,9 +37,9 @@ actor FakeCoordinator: BackupTriggering {
     private(set) var calls: [Call] = []
     private(set) var finished = 0
     var failure: (any Error)?
-    var gate: Gate?
+    var gate: OpenGate?
 
-    init(destination: BackupDestination, failure: (any Error)? = nil, gate: Gate? = nil) {
+    init(destination: BackupDestination, failure: (any Error)? = nil, gate: OpenGate? = nil) {
         self.destination = destination
         self.failure = failure
         self.gate = gate
@@ -59,7 +59,7 @@ actor FakeCoordinator: BackupTriggering {
     }
 }
 
-actor Gate {
+actor OpenGate {
     private var opened = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -80,7 +80,7 @@ actor Gate {
 final class FakeCoordinators {
     private(set) var made: [FakeCoordinator] = []
     var failure: (any Error)?
-    var gate: Gate?
+    var gate: OpenGate?
 
     func make(_ store: EventStore, _ destination: BackupDestination, _ schedule: BackupSchedule)
         -> any BackupTriggering

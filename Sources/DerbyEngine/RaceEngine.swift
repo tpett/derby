@@ -15,10 +15,14 @@ public final class RaceEngine {
     public internal(set) var displayEvent: DisplayEventNotice?
     /// Set when the latest backup after an accepted heat failed; cleared by the next success.
     public internal(set) var backupFailure: String?
+    public internal(set) var lastBackup: Timestamp?
+    public internal(set) var isBackingUp = false
 
     @ObservationIgnored var timerSession: TimerSession?
     @ObservationIgnored var backupAction: (@Sendable (Timestamp) async throws -> Void)?
     @ObservationIgnored var outstandingBackups: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored var backupSchedule = BackupSchedule.standard
+    @ObservationIgnored var managedBackups: ManagedBackups?
     @ObservationIgnored var backupGeneration = 0
     @ObservationIgnored var appliedBackupGeneration = 0
     @ObservationIgnored let clock: @Sendable () -> Timestamp

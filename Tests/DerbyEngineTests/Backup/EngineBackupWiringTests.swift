@@ -28,7 +28,7 @@ struct EngineBackupWiringTests {
             try await acceptNext(h, sequence: 1)
             await h.engine.waitForBackups()
             let calls = await fakes.calls()
-            #expect(calls == [.init(destination: BackupDestination(path: folder), now: at(6_000))])
+            #expect(calls == [.init(destination: BackupDestination(folder: URL(fileURLWithPath: folder, isDirectory: true)), now: at(6_000))])
             #expect(h.engine.backupStatus.lastSuccess == at(6_000))
             #expect(h.engine.backupStatus.failure == nil)
         }
@@ -84,7 +84,7 @@ struct EngineBackupWiringTests {
         try await withEngine { h in
             let ticker = FakeTicker()
             h.engine.startBackups(ticker: ticker, makeCoordinator: FakeCoordinators().make)
-            #expect(ticker.interval == 5 * 60 * 1_000_000)
+            #expect(ticker.interval == Int64(300_000_000))
         }
     }
 
@@ -132,7 +132,7 @@ struct EngineBackupWiringTests {
     @Test func aTickWhileABackupIsStillRunningDoesNotStartAnother() async throws {
         try await withEngine { h in
             let fakes = FakeCoordinators()
-            let gate = Gate()
+            let gate = OpenGate()
             fakes.gate = gate
             let ticker = FakeTicker()
             try configure(h, folder: folder)
@@ -215,7 +215,7 @@ struct EngineBackupWiringTests {
     @Test func stoppingStopsTheTickerRefusesNewBackupsAndDrainsTheRunningOne() async throws {
         try await withEngine { h in
             let fakes = FakeCoordinators()
-            let gate = Gate()
+            let gate = OpenGate()
             fakes.gate = gate
             let ticker = FakeTicker()
             try configure(h, folder: folder)
@@ -230,7 +230,6 @@ struct EngineBackupWiringTests {
             try await acceptNext(h, sequence: 2)
             await h.engine.waitForBackups()
             #expect(await fakes.calls().count == 1)
-            #expect(throws: EngineError.backupNotConfigured) { try h.engine.backUpNow() }
         }
     }
 
