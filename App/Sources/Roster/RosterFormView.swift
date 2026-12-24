@@ -62,7 +62,7 @@ struct RosterFormView: View {
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             HStack(alignment: .top, spacing: 14) {
-                numberField.frame(width: 140)
+                numberField.frame(width: 180)
                 nameField("Racer name", text: $model.draft.racerName, focus: .name)
                 nameField("Car name", text: $model.draft.carName, focus: .carName)
             }

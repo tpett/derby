@@ -4,8 +4,17 @@ import SwiftUI
 
 enum ScheduleColumns {
     static let sequence: CGFloat = 48
-    static let status: CGFloat = 130
-    static let actions: CGFloat = 330
+    static let status: CGFloat = 100
+    static let actions: CGFloat = 220
+    static let spacing: CGFloat = 8
+    private static let cardPadding = 24
+
+    /// Width left for each lane once the fixed columns, gaps and card padding are taken from the table.
+    static func laneWidth(tableWidth: Int, laneCount: Int) -> Int {
+        let fixed = 2 * cardPadding + Int(sequence + status + actions)
+        let gaps = Int(spacing) * (laneCount + 2)
+        return (tableWidth - fixed - gaps) / max(1, laneCount)
+    }
 }
 
 struct ScheduleTableCard: View {
@@ -69,7 +78,7 @@ struct ScheduleSectionView: View {
     private func headings(for section: ScheduleSection) -> some View {
         let lanes = section.rows.map(\.cells.count).max() ?? 0
         let titles = (1...max(lanes, model.laneCount, 1)).map { "Lane \($0)" }
-        return HStack(spacing: 12) {
+        return HStack(spacing: ScheduleColumns.spacing) {
             Text("Heat").frame(width: ScheduleColumns.sequence, alignment: .leading)
             ForEach(titles, id: \.self) { title in
                 Text(title).frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +114,7 @@ struct ScheduleRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+            HStack(spacing: ScheduleColumns.spacing) {
                 Text("\(row.sequence)")
                     .font(CondensedFont.font(size: 28, weight: 800))
                     .frame(width: ScheduleColumns.sequence, alignment: .leading)
@@ -115,6 +124,7 @@ struct ScheduleRowView: View {
                     ForEach(Array(row.cells.enumerated()), id: \.offset) { lane, cell in
                         Text(cell.text)
                             .font(.system(size: 20, weight: .bold))
+                            .lineLimit(1)
                             .strikethrough(cell.isWithdrawn)
                             .foregroundStyle(Theme.color(cell.isWithdrawn ? .inkMuted : .ink))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,7 +134,8 @@ struct ScheduleRowView: View {
                     }
                 }
                 status
-                actions.frame(width: ScheduleColumns.actions, alignment: .trailing)
+                HStack(spacing: ScheduleColumns.spacing) { actions }
+                    .frame(width: ScheduleColumns.actions, alignment: .trailing)
             }
             .opacity(row.status == .voided ? 0.5 : 1)
             if model.editingHeat == row.id { editFooter }
@@ -143,6 +154,7 @@ struct ScheduleRowView: View {
                 Text(row.counts ? "One-off, counts" : "One-off, not counted")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.color(.inkMuted))
+                    .multilineTextAlignment(.trailing)
             }
         }
         .frame(width: ScheduleColumns.status, alignment: .trailing)
@@ -164,16 +176,20 @@ struct ScheduleRowView: View {
             let reason = "Only a queued heat can be changed."
             Button("Edit lanes") { model.beginEdit(row.id) }
                 .buttonStyle(RosterButtonStyle())
+                .fixedSize()
                 .disabled(!row.isQueued)
                 .help(row.isQueued ? "Change which cars run in this heat" : reason)
-            Button("Skip") { model.skip(row.id) }
-                .buttonStyle(RosterButtonStyle())
-                .disabled(!row.isQueued)
-                .help(row.isQueued ? "Leave this heat out of the run order" : reason)
-            Button("Delete", action: requestDelete)
-                .buttonStyle(RosterButtonStyle(kind: .destructive))
-                .disabled(!row.isQueued)
-                .help(row.isQueued ? "Void this heat if it was a mistake" : reason)
+            Menu {
+                Button("Skip") { model.skip(row.id) }
+                    .help("Leave this heat out of the run order")
+                Button("Delete", role: .destructive, action: requestDelete)
+                    .help("Void this heat if it was a mistake")
+            } label: {
+                Text("More").frame(minHeight: RosterLayout.minControlHeight)
+            }
+            .menuStyle(.button)
+            .disabled(!row.isQueued)
+            .help(row.isQueued ? "Skip or delete this heat" : reason)
         }
     }
 

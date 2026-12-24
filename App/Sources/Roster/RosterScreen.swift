@@ -36,17 +36,21 @@ struct RosterScreen: View {
         HStack(alignment: .center, spacing: 12) {
             Text("ROSTER & CHECK-IN")
                 .font(CondensedFont.font(size: 48, weight: 800))
+                .fixedSize()
             Spacer()
-            Button("Print check-in sheet") {
-                CheckInSheetPrinter.printSheet(model.checkInSheetPages)
+            Menu {
+                Button("Print check-in sheet") {
+                    CheckInSheetPrinter.printSheet(model.checkInSheetPages)
+                }
+                .help("Print the check-in sheet (also in the File menu, Command-P)")
+                Button("Save sheet as PDF…") {
+                    saveError = CheckInSheetPrinter.savePDF(model.checkInSheetPages)
+                }
+                .help("Save the check-in sheet as a PDF file")
+            } label: {
+                Text("Check-in sheet").frame(minHeight: RosterLayout.minControlHeight)
             }
-            .buttonStyle(RosterButtonStyle())
-            .help("Print the check-in sheet (also in the File menu, Command-P)")
-            Button("Save sheet as PDF…") {
-                saveError = CheckInSheetPrinter.savePDF(model.checkInSheetPages)
-            }
-            .buttonStyle(RosterButtonStyle())
-            .help("Save the check-in sheet as a PDF file")
+            .menuStyle(.button)
             Button("Assign numbers") { model.assignNumbers() }
                 .buttonStyle(RosterButtonStyle())
                 .disabled(model.assignNumbersBlocker != nil || model.busyReason != nil)

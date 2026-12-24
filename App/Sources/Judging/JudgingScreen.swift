@@ -145,7 +145,6 @@ struct JudgingGroupView: View {
                         Text("Award")
                         ForEach(judges, id: \.id) { Text($0.name) }
                         Text("Result")
-                        Text("Race Judge")
                     }
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
@@ -158,8 +157,12 @@ struct JudgingGroupView: View {
                             }
                             Text(row.result)
                                 .font(.system(size: 16, weight: .semibold))
-                                .frame(minWidth: 200, alignment: .leading)
+                                .frame(minWidth: 200, maxWidth: 360, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        GridRow {
                             RulingControls(model: model, row: row)
+                                .gridCellColumns(judges.count + 2)
                         }
                     }
                 }
