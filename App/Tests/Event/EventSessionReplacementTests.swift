@@ -28,8 +28,8 @@ final class EventSessionReplacementTests: XCTestCase {
         EventSession(recents: RecentEvents(storage: NoRecents()), home: root)
     }
 
-    private func makeEvent(_ name: String) throws -> URL {
-        let folder = root.appending(path: "\(name).derby", directoryHint: .isDirectory)
+    private func makeEvent(_ name: String, folderName: String? = nil) throws -> URL {
+        let folder = root.appending(path: "\(folderName ?? name).derby", directoryHint: .isDirectory)
         let store = try EventStore.create(at: folder)
         try RaceEngine(store: store).setTitle(name)
         try store.close()
@@ -48,7 +48,7 @@ final class EventSessionReplacementTests: XCTestCase {
     }
 
     private func racingSession(_ status: HeatStatus = .running) throws -> (EventSession, URL) {
-        let current = try makeEvent("Current")
+        let current = try makeEvent("Current", folderName: "Current-\(UUID().uuidString)")
         let session = makeSession()
         try session.open(current)
         try startHeat(in: session, status: status)

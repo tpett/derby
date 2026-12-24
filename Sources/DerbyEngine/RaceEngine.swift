@@ -16,8 +16,8 @@ public final class RaceEngine {
     /// Set when the latest backup, from any trigger, failed; cleared by the next success.
     public internal(set) var backupFailure: String?
     public internal(set) var lastBackup: Timestamp?
-    /// Set when this open found an Armed or Running heat and staged it again.
     public internal(set) var interruptedHeatRecovery: InterruptedHeatRecovery?
+    public internal(set) var armingHeat: Int64?
     public internal(set) var isBackingUp = false
     var backupRefused: BackupDestination?
 

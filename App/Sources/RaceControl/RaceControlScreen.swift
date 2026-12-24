@@ -30,7 +30,7 @@ struct RaceControlScreen: View {
                     ProjectorWarningCard(warning: warning, action: panel.warningAction)
                 }
                 if let notice = model.interruptedHeatNotice {
-                    InterruptedHeatCard(notice: notice) { model.engine.acknowledgeInterruptedHeatRecovery() }
+                    InterruptedHeatCard(notice: notice) { try? model.engine.acknowledgeInterruptedHeatRecovery() }
                 }
                 BannerCard(model: model)
                 PromptsCard(model: model)

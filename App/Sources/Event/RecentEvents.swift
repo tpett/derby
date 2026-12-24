@@ -25,7 +25,9 @@ protocol OpenEventStoring: Sendable {
 struct UserDefaultsOpenEventStorage: OpenEventStoring {
     static let key = "openEventFolder"
 
-    func load() -> String? { UserDefaults.standard.string(forKey: Self.key) }
+    func load() -> String? {
+        UserDefaults.standard.string(forKey: Self.key).flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     func save(_ path: String?) {
         UserDefaults.standard.set(path, forKey: Self.key)

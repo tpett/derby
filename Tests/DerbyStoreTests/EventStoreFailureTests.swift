@@ -33,8 +33,8 @@ struct EventStoreFailureTests {
         try withTemporaryFolder { root in
             let folder = root.appendingPathComponent("e.derby")
             try EventStore.create(at: folder).close()
-            try FileManager.default.setAttributes([.posixPermissions: 0o000], atPath: folder.path)
-            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], atPath: folder.path) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
             do {
                 _ = try EventStore.open(at: folder)
                 Issue.record("expected failure")

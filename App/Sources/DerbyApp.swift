@@ -9,9 +9,10 @@ struct DerbyApp: App {
     var body: some Scene {
         WindowGroup("Worthy Derby", id: "management") {
             ManagementView(navigation: navigation, session: session, projector: projector)
+                .handlesExternalEvents(preferring: ["management"], allowing: ["*"])
         }
         .defaultSize(width: 1440, height: 900)
-        .handlesExternalEvents(matching: ["management", "*"])
+        .handlesExternalEvents(matching: ["management"])
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Event…") { session.isCreatingEvent = true }

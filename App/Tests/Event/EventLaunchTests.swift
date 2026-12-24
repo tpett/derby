@@ -36,12 +36,12 @@ final class EventLaunchTests: XCTestCase {
         try store.close()
         let remembered = Remembered()
         remembered.path = folder.path
-        let session = EventLaunch.start(recents: NoRecents(), openEvent: remembered, home: root)
+        let session = EventLaunch.start(recents: NoRecents(), openEvent: remembered)
         XCTAssertEqual(session.engine?.snapshot.event.title, "Race Day")
     }
 
     func testLaunchWithNothingRememberedShowsWelcome() {
-        let session = EventLaunch.start(recents: NoRecents(), openEvent: Remembered(), home: root)
+        let session = EventLaunch.start(recents: NoRecents(), openEvent: Remembered())
         XCTAssertNil(session.engine)
         XCTAssertNil(session.lastError)
     }
@@ -49,7 +49,7 @@ final class EventLaunchTests: XCTestCase {
     func testAnEmptyRememberedPathMeansNothingIsRemembered() {
         let remembered = Remembered()
         remembered.path = ""
-        let session = EventLaunch.start(recents: NoRecents(), openEvent: remembered, home: root)
+        let session = EventLaunch.start(recents: NoRecents(), openEvent: remembered)
         XCTAssertNil(session.engine)
         XCTAssertNil(session.lastError)
     }

@@ -24,6 +24,16 @@ enum EventSchema {
         migrator.registerMigration("run-off-rounds") { db in
             try db.execute(sql: runOffRounds)
         }
+        migrator.registerMigration("interrupted-heat-notice") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE interrupted_heat_notice (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        heat_id INTEGER NOT NULL,
+                        had_pending_result INTEGER NOT NULL
+                    )
+                    """)
+        }
         return migrator
     }
 

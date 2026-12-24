@@ -59,7 +59,10 @@ public final class EventStore: Sendable {
 
     public static func open(at folder: URL) throws -> EventStore {
         let file = folder.appendingPathComponent(databaseFileName)
-        guard FileManager.default.fileExists(atPath: file.path) else {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: file.path) else {
+            // An unreadable folder also hides its database file; only a readable one proves it is not an event.
+            if fm.fileExists(atPath: folder.path) { _ = try fm.contentsOfDirectory(atPath: folder.path) }
             throw EventStoreError.notAnEvent(folder)
         }
         return EventStore(folder: folder, database: try openDatabase(at: folder, rejectingNewer: true))

@@ -9,7 +9,7 @@ enum EventOperation: Equatable {
 }
 
 enum EventFailureCause: Equatable {
-    case permissionDenied, diskFull, locationUnavailable, other
+    case permissionDenied, diskFull, locationUnavailable, readOnly, cannotOpen, corrupt, busy, other
 }
 
 enum EventSessionError: Error, Equatable {
@@ -19,24 +19,38 @@ enum EventSessionError: Error, Equatable {
     case newerSchema(URL)
     case missing(URL)
     case syncedLocationNotConfirmed
+    case heatInProgress
     case failed(EventOperation, EventFailureCause)
 
     static func classify(_ error: Error, during operation: EventOperation) -> EventSessionError {
-        let code = (error as NSError)
-        let cause: EventFailureCause
+        .failed(operation, cause(of: error))
+    }
+
+    private static func cause(of error: Error) -> EventFailureCause {
+        if let failure = EventStoreFailure(classifying: error) {
+            switch failure {
+            case .diskFull: return .diskFull
+            case .readOnly: return .readOnly
+            case .cannotOpen: return .cannotOpen
+            case .corrupt: return .corrupt
+            case .busy: return .busy
+            }
+        }
+        let code = error as NSError
         switch (code.domain, code.code) {
         case (NSCocoaErrorDomain, NSFileWriteNoPermissionError), (NSCocoaErrorDomain, NSFileReadNoPermissionError),
-            (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)), (NSPOSIXErrorDomain, Int(EROFS)):
-            cause = .permissionDenied
+            (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)):
+            return .permissionDenied
+        case (NSCocoaErrorDomain, NSFileWriteVolumeReadOnlyError), (NSPOSIXErrorDomain, Int(EROFS)):
+            return .readOnly
         case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError), (NSPOSIXErrorDomain, Int(ENOSPC)):
-            cause = .diskFull
+            return .diskFull
         case (NSCocoaErrorDomain, NSFileNoSuchFileError), (NSCocoaErrorDomain, NSFileReadNoSuchFileError),
             (NSPOSIXErrorDomain, Int(ENOENT)):
-            cause = .locationUnavailable
+            return .locationUnavailable
         default:
-            cause = .other
+            return .other
         }
-        return .failed(operation, cause)
     }
 
     var title: String {
@@ -44,6 +58,7 @@ enum EventSessionError: Error, Equatable {
         case .invalidName, .alreadyExists, .failed(.create, _): "Couldn’t Create Event"
         case .notAnEvent, .newerSchema, .missing, .failed(.open, _): "Couldn’t Open Event"
         case .syncedLocationNotConfirmed: "Location Not Confirmed"
+        case .heatInProgress: "Heat In Progress"
         }
     }
 
@@ -63,6 +78,23 @@ enum EventSessionError: Error, Equatable {
             "Derby doesn’t have permission to save an event there. Choose a different location and try again."
         case .failed(.open, .permissionDenied):
             "Derby doesn’t have permission to read this event. Check the folder’s permissions in Finder."
+        case .heatInProgress:
+            "A heat is armed or running. Accept or re-run it on Race Control before opening another event."
+        case .failed(.create, .readOnly):
+            "That location is read-only. Choose a different location, such as your Documents folder."
+        case .failed(.open, .readOnly):
+            "This event is on a read-only location, such as a locked disk or a read-only copy. "
+                + "Open a copy on a writable disk."
+        case .failed(.create, .cannotOpen):
+            "Derby couldn’t create the event file there. Check that the location exists and is writable, "
+                + "or choose a different location."
+        case .failed(.open, .cannotOpen):
+            "Derby couldn’t open the event file. Check that the drive is connected and that you have access "
+                + "to it, then try again."
+        case .failed(_, .corrupt):
+            "The event’s database is damaged. Use Restore From Backup… to rebuild it from a backup."
+        case .failed(_, .busy):
+            "The event is in use by another program or window. Close it there, wait a moment, and try again."
         case .failed(_, .diskFull):
             "The disk is full. Free up space, or choose a location on another disk, then try again."
         case .failed(.create, .locationUnavailable):
@@ -75,6 +107,14 @@ enum EventSessionError: Error, Equatable {
             "Derby couldn’t read this event. If it came from another computer, restore it from a backup instead."
         }
     }
+}
+
+struct EventStoreFactory: Sendable {
+    var create: @Sendable (URL) throws -> EventStore
+    var open: @Sendable (URL) throws -> EventStore
+
+    static let live = EventStoreFactory(
+        create: { try EventStore.create(at: $0) }, open: { try EventStore.open(at: $0) })
 }
 
 struct EventBranding: Equatable {
@@ -111,6 +151,7 @@ final class EventSession {
     private(set) var pendingOpen: PendingOpen?
     private let home: URL
     private let openEventStorage: any OpenEventStoring
+    private let storeFactory: EventStoreFactory
     private let makeBackupTicker: @MainActor () -> any BackupTicker
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -122,6 +163,7 @@ final class EventSession {
         recents: RecentEvents,
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         openEventStorage: any OpenEventStoring = DiscardingOpenEventStorage(),
+        storeFactory: EventStoreFactory = .live,
         makeBackupTicker: @escaping @MainActor () -> any BackupTicker = { ClockBackupTicker() },
         makeBackupCoordinator:
             @escaping (EventStore, BackupDestination, BackupSchedule) ->
@@ -133,6 +175,7 @@ final class EventSession {
         self.recents = recents
         self.home = home
         self.openEventStorage = openEventStorage
+        self.storeFactory = storeFactory
         self.restoreWorker = restoreWorker
         self.clock = clock
         self.serialPorts = serialPorts
@@ -162,6 +205,7 @@ final class EventSession {
     /// location must be confirmed first: nothing is created without it. Cancelling the calling
     /// task stops the copy before publication, and the open event stays open on any failure.
     func restore(_ snapshot: BackupSnapshot, to target: URL, allowSyncedLocation: Bool) async throws {
+        if let blocker = replacementBlocker { throw blocker }
         if !allowSyncedLocation, locationWarning(for: target) != nil {
             throw EventSessionError.syncedLocationNotConfirmed
         }
@@ -179,7 +223,24 @@ final class EventSession {
         EventLocationWarning.check(folder: folder, home: home)
     }
 
+    /// Replacing the open event retires its engine, so it is refused while a heat is armed or running.
+    var replacementBlocker: EventSessionError? {
+        guard let engine else { return nil }
+        let racing = engine.snapshot.schedule.heats.contains { $0.status == .armed || $0.status == .running }
+        return racing || engine.armingHeat != nil ? .heatInProgress : nil
+    }
+
+    func isOpen(_ folder: URL) -> Bool {
+        guard let current = engine?.store.folder else { return false }
+        return current.resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+
     func requestOpen(_ folder: URL) {
+        if isOpen(folder) { return }
+        if let blocker = replacementBlocker {
+            lastError = blocker
+            return
+        }
         if let warning = locationWarning(for: folder) {
             pendingOpen = PendingOpen(folder: folder, warning: warning)
         } else {
@@ -187,15 +248,12 @@ final class EventSession {
         }
     }
 
-    /// Finder, the Dock and Open With deliver event packages here; one event is open at a time.
     func handleOpenURLs(_ urls: [URL]) {
         if let first = urls.first(where: \.isFileURL) { requestOpen(first) }
     }
 
-    /// Reopens the event that was open at the last quit. A failure leaves the remembered location
-    /// alone so the event can be opened once its volume is back.
     func restoreLastEvent() {
-        guard let path = openEventStorage.load() else { return }
+        guard let path = openEventStorage.load(), !path.isEmpty else { return }
         let folder = URL(filePath: path, directoryHint: .isDirectory)
         guard FileManager.default.fileExists(atPath: folder.path) else {
             lastError = .missing(folder)
@@ -220,8 +278,9 @@ final class EventSession {
     }
 
     func create(_ form: CreateEventForm) throws {
+        if let blocker = replacementBlocker { throw blocker }
         guard form.canCreate, let folder = form.folderURL else { throw EventSessionError.invalidName }
-        let store = try Self.translating(folder, during: .create) { try EventStore.create(at: folder) }
+        let store = try Self.translating(folder, during: .create) { try storeFactory.create(folder) }
         do {
             let engine = try RaceEngine(store: store, clock: clock)
             try engine.setTitle(form.trimmedTitle)
@@ -233,9 +292,11 @@ final class EventSession {
     }
 
     func open(_ folder: URL) throws {
+        if isOpen(folder) { return }
+        if let blocker = replacementBlocker { throw blocker }
         let store: EventStore
         do {
-            store = try Self.translating(folder, during: .open) { try EventStore.open(at: folder) }
+            store = try Self.translating(folder, during: .open) { try storeFactory.open(folder) }
         } catch let error as EventSessionError {
             if case .notAnEvent = error { recents.remove(folder) }
             throw error
