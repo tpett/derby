@@ -2,18 +2,49 @@ import SwiftUI
 
 struct ManagementView: View {
     @Bindable var navigation: AppNavigation
+    @Bindable var session: EventSession
 
     var body: some View {
+        Group {
+            if session.engine == nil {
+                WelcomeView(session: session)
+            } else {
+                eventSplitView
+            }
+        }
+        .navigationTitle(session.branding.windowTitle)
+        .sheet(isPresented: $session.isCreatingEvent) { CreateEventView(session: session) }
+        .alert(
+            "Synced location",
+            isPresented: Binding(
+                get: { session.pendingOpen != nil }, set: { if !$0 { session.cancelPendingOpen() } })
+        ) {
+            Button("Open Anyway") { session.confirmPendingOpen() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(session.pendingOpen?.warning.message ?? "")
+        }
+        .alert(
+            "Event", isPresented: Binding(get: { session.lastError != nil }, set: { _ in session.lastError = nil })
+        ) {
+            Button("OK") {}
+        } message: {
+            Text(session.lastError?.message ?? "")
+        }
+        .frame(minWidth: 1000, minHeight: 640)
+    }
+
+    private var eventSplitView: some View {
         NavigationSplitView {
             List(SidebarScreen.allCases, selection: $navigation.selection) { screen in
                 Label(screen.title, systemImage: screen.systemImage)
                     .tag(screen)
             }
+            .safeAreaInset(edge: .top) { EventSidebarHeader(branding: session.branding) }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
             PlaceholderScreen(screen: navigation.selection)
         }
-        .frame(minWidth: 1000, minHeight: 640)
     }
 }
 

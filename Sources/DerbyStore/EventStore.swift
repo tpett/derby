@@ -5,6 +5,7 @@ import GRDB
 public enum EventStoreError: Error, Equatable {
     case alreadyExists(URL)
     case notAnEvent(URL)
+    case newerSchema(URL, unknown: [String])
     case invalidValue(column: String, value: String)
 }
 
@@ -61,16 +62,26 @@ public final class EventStore: Sendable {
         guard FileManager.default.fileExists(atPath: file.path) else {
             throw EventStoreError.notAnEvent(folder)
         }
-        return EventStore(folder: folder, database: try openDatabase(at: folder))
+        return EventStore(folder: folder, database: try openDatabase(at: folder, rejectingNewer: true))
     }
 
     public func close() throws {
         try database.close()
     }
 
-    static func openDatabase(at folder: URL) throws -> DatabasePool {
+    static func openDatabase(at folder: URL, rejectingNewer: Bool = false) throws -> DatabasePool {
         let pool = try DatabasePool(path: folder.appendingPathComponent(databaseFileName).path)
-        try EventSchema.migrator.migrate(pool)
+        let migrator = EventSchema.migrator
+        if rejectingNewer {
+            let unknown = try pool.read { db in
+                try migrator.appliedIdentifiers(db).subtracting(migrator.migrations)
+            }
+            if !unknown.isEmpty {
+                try? pool.close()
+                throw EventStoreError.newerSchema(folder, unknown: unknown.sorted())
+            }
+        }
+        try migrator.migrate(pool)
         return pool
     }
 }
