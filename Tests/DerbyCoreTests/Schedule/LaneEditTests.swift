@@ -75,11 +75,50 @@ private func warnings(
         #expect(warnings(to: [carB, carA, carC, carD], lineups: lineups).isEmpty)
     }
 
-    @Test(arguments: [HeatStage.runoff, .champion, .championRunoff])
-    func aHeatOutsideTheMainStageWarnsAboutNothing(stage: HeatStage) {
+    @Test(arguments: [HeatStage.main, .runoff, .champion, .championRunoff])
+    func aSwapWarnsWithinTheEditedHeatsOwnStage(stage: HeatStage) {
+        let lanes: [[EntryID?]] = [
+            [carA, carB, carC, carD], [carB, carC, carD, carA],
+            [carC, carD, carA, carB], [carD, carA, carB, carC],
+        ]
+        let lineups = lanes.enumerated().map {
+            lineup(heat: $0.offset + 1, status: .queued, stage: stage, lanes: $0.element)
+        }
+        #expect(
+            warnings(to: [carB, carA, carC, carD], lineups: lineups) == [
+                .missesLane(carA, lane: 1), .repeatsLane(carA, lane: 2),
+                .repeatsLane(carB, lane: 1), .missesLane(carB, lane: 2),
+            ])
+    }
+
+    @Test func otherStagesDoNotCoverALaneOfTheEditedHeat() {
+        var lineups = [lineup(heat: 1, status: .queued, stage: .champion, lanes: [carA, nil, nil, nil])]
+        lineups.append(lineup(heat: 2, status: .queued, stage: .main, lanes: [carA, nil, nil, nil]))
+        #expect(
+            warnings(to: [nil, nil, nil, nil], lineups: lineups) == [.missesLane(carA, lane: 1)])
+    }
+
+    @Test func aChampionRunDoesNotCoverAMainLane() {
         var lineups = rotation()
-        lineups[0] = lineup(heat: 1, status: .queued, stage: stage, lanes: [carA, carB, carC, carD])
-        #expect(warnings(to: [carB, carA, carC, carD], lineups: lineups).isEmpty)
+        lineups[0] = lineup(heat: 1, status: .queued, lanes: [nil, carB, carC, carD])
+        let champion = acceptedRun(heat: 9, lane: 1, entry: carA)
+        lineups.append(lineup(heat: 9, status: .done, stage: .champion, lanes: [carA, nil, nil, nil]))
+        #expect(warnings(to: [carA, carB, carC, carD], lineups: lineups, runs: [champion]) == [])
+    }
+
+    @Test func aThirdAppearanceInAnAlreadyRepeatedLaneStillWarns() {
+        var lineups = rotation()
+        lineups[0] = lineup(heat: 1, status: .queued, lanes: [nil, carB, carC, carD])
+        lineups.append(lineup(heat: 5, status: .queued, kind: .oneOff, lanes: [carA, nil, nil, nil]))
+        lineups.append(lineup(heat: 6, status: .queued, kind: .oneOff, lanes: [carA, nil, nil, nil]))
+        #expect(
+            warnings(to: [carA, carB, carC, carD], lineups: lineups) == [.repeatsLane(carA, lane: 1)])
+    }
+
+    @Test func leavingARepeatedLaneAsItIsDoesNotWarnAgain() {
+        var lineups = rotation()
+        lineups.append(lineup(heat: 5, status: .queued, kind: .oneOff, lanes: [carA, nil, nil, nil]))
+        #expect(warnings(to: [carA, carB, carC, nil], lineups: lineups) == [.missesLane(carD, lane: 4)])
     }
 
     @Test func theOrderOfTheOtherLineupsDoesNotChangeTheWarnings() {
