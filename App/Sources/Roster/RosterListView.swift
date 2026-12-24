@@ -36,7 +36,7 @@ struct RosterListView: View {
             HStack(alignment: .bottom, spacing: 12) {
                 RosterFieldLabel(label: "Search racers") {
                     TextField("Name or car number", text: $model.filter.search)
-                        .font(.system(size: 17))
+                        .font(Theme.font(size: 17))
                         .rosterField()
                         .help("Search by racer name, car name or car number")
                         .accessibilityLabel("Search racers")
@@ -80,7 +80,7 @@ struct RosterListView: View {
 
     private func column(_ title: String, width: CGFloat) -> some View {
         Text(title)
-            .font(.system(size: 14, weight: .bold))
+            .font(Theme.font(size: 14, weight: .bold))
             .tracking(1.1)
             .foregroundStyle(Theme.color(.inkMuted))
             .frame(width: width, alignment: .leading)
@@ -111,7 +111,7 @@ struct RosterRowView: View {
                 StatusChipView(chip: row.chip)
                 if row.isOverridden {
                     Text("Overridden")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(Theme.font(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.color(.chipAttentionText))
                         .accessibilityLabel("Overridden: scheduled although not ready")
                 }
@@ -123,7 +123,7 @@ struct RosterRowView: View {
                 .frame(minWidth: RosterLayout.minControlHeight, minHeight: RosterLayout.minControlHeight)
                 .help("\(row.action.title): \(row.racerName)")
         }
-        .font(.system(size: 17))
+        .font(Theme.font(size: 17))
         .padding(.horizontal, 12)
         .frame(minHeight: 56)
         .background(
@@ -142,7 +142,7 @@ struct RosterChipButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: selected ? .bold : .semibold))
+            .font(Theme.font(size: 15, weight: selected ? .bold : .semibold))
             .padding(.horizontal, 18)
             .frame(minHeight: RosterLayout.minControlHeight)
             .foregroundStyle(Theme.color(selected ? .cream : .ink))

@@ -16,11 +16,11 @@ struct RosterFormView: View {
             fields
             if let busy = model.busyReason {
                 Text(busy)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.font(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
             } else if let message = model.message {
                 Text(message.text)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.font(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
             }
         }
@@ -58,7 +58,7 @@ struct RosterFormView: View {
                     .font(CondensedFont.font(size: 28, weight: 700))
                 Spacer()
                 Text("Editable any time, including during racing")
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             HStack(alignment: .top, spacing: 14) {
@@ -83,7 +83,7 @@ struct RosterFormView: View {
                         HStack(spacing: 8) {
                             StatusChipView(chip: .overLimit)
                             Text("Over the weight limit. Saving is still allowed.")
-                                .font(.system(size: 14))
+                                .font(Theme.font(size: 14))
                                 .foregroundStyle(Theme.color(.inkMuted))
                         }
                     }
@@ -91,7 +91,7 @@ struct RosterFormView: View {
                     Text(
                         "Leave the car number blank to register the car now and use Assign numbers later. Duplicates are refused."
                     )
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
                 }
             }
@@ -120,7 +120,7 @@ struct RosterFormView: View {
     ) -> some View {
         RosterFieldLabel(label: label) {
             TextField("", text: text)
-                .font(.system(size: 17))
+                .font(Theme.font(size: 17))
                 .rosterField()
                 .focused($focus, equals: field)
                 .help(label)
@@ -131,7 +131,7 @@ struct RosterFormView: View {
     private var weightField: some View {
         RosterFieldLabel(label: "Weight (oz)") {
             TextField("", text: $model.draft.weight)
-                .font(.system(size: 17))
+                .font(Theme.font(size: 17))
                 .rosterField(invalid: model.draft.problem == .invalidWeight)
                 .focused($focus, equals: .weight)
                 .help("Weight in ounces, such as 4.96. Over the limit still saves.")
@@ -197,7 +197,7 @@ struct RosterFormView: View {
                             ? "Save this car and move it to the Open class, keeping its level"
                             : unavailableReason(offer))
                 Text("This car failed inspection.")
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
         }
@@ -298,7 +298,7 @@ struct RosterPhotoView: View {
         } else {
             Text("Car photo preview\nDrop an image here")
                 .multilineTextAlignment(.center)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.color(.photoPreviewStripe))

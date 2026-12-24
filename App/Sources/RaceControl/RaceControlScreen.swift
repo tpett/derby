@@ -16,7 +16,7 @@ struct RaceControlScreen: View {
                 header
                 if let message = model.message {
                     Text(message.text)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(Theme.font(size: 16, weight: .semibold))
                         .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
                         .accessibilityLabel(message.isError ? "Error: \(message.text)" : message.text)
                 }
@@ -68,12 +68,12 @@ extension RaceControlScreen {
             }
             let indicator = model.timerIndicator
             Text(indicator.text)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(indicator.isProblem ? .chipFailedText : .inkMuted))
                 .accessibilityLabel(indicator.text)
             let backup = model.backupLine
             Text(backup.text)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(backup.tone == .problem ? .chipFailedText : .inkMuted))
                 .accessibilityLabel("Backups: \(backup.text)")
         }
@@ -114,8 +114,8 @@ private struct BannerCard: View {
         let banner = model.banner
         let colors = Self.colors(banner.kind)
         VStack(alignment: .leading, spacing: 6) {
-            Text(banner.title).font(.system(size: 24, weight: .bold))
-            if let detail = banner.detail { Text(detail).font(.system(size: 16)) }
+            Text(banner.title).font(Theme.font(size: 24, weight: .bold))
+            if let detail = banner.detail { Text(detail).font(Theme.font(size: 16)) }
             if banner.kind == .noResult {
                 HStack(spacing: 12) {
                     Button("Keep waiting") { model.keepWaiting() }
@@ -132,7 +132,7 @@ private struct BannerCard: View {
             }
             if let notice = model.engine.timerState.notices.last {
                 Text(TimerMessages.text(for: notice.warning))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .padding(.top, 4)
             }
         }
@@ -163,7 +163,7 @@ private struct PromptsCard: View {
             RosterCard {
                 ForEach(model.prompts) { row in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(row.text).font(.system(size: 16, weight: .semibold))
+                        Text(row.text).font(Theme.font(size: 16, weight: .semibold))
                         HStack {
                             Button(row.confirmLabel) { model.confirm(row) }
                                 .buttonStyle(RosterButtonStyle(kind: .primary))
@@ -175,7 +175,7 @@ private struct PromptsCard: View {
                 }
                 ForEach(model.makeUpNeeds) { need in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(need.text).font(.system(size: 16, weight: .semibold))
+                        Text(need.text).font(Theme.font(size: 16, weight: .semibold))
                         HStack {
                             Button("Add make-up heat") { model.scheduleMakeUp(for: need.entry) }
                                 .buttonStyle(RosterButtonStyle(kind: .primary))

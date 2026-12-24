@@ -81,7 +81,7 @@ struct RosterTilesView: View {
     private func tile(_ title: String, _ value: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(.inkMuted))
             Text("\(value)")
                 .font(CondensedFont.font(size: 48, weight: 800))

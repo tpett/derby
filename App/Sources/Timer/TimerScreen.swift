@@ -17,7 +17,7 @@ struct TimerScreen: View {
                 header
                 if let error = model.error {
                     Text(error)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Theme.font(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.color(.chipFailedText))
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,7 +63,7 @@ struct TimerScreen: View {
                 return false
             }()
             Text(model.connectionSummary)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.font(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.color(connected ? .chipGoodText : .chipNeutralText))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -85,9 +85,9 @@ private struct TimerConnectionCard: View {
                 choiceButton("Track timer (USB)", nil, disabled: model.serialUnavailableReason)
             }
             if let reason = model.switchDisabledReason {
-                Text(reason).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+                Text(reason).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             }
-            Text(portsText).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            Text(portsText).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             HStack(spacing: 12) {
                 Button("Test connection") { Task { await model.testConnection() } }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
@@ -104,9 +104,9 @@ private struct TimerConnectionCard: View {
             switch model.connectionTest {
             case .idle: EmptyView()
             case .running:
-                Text("Listening for 5 seconds…").font(.system(size: 15, weight: .semibold))
+                Text("Listening for 5 seconds…").font(Theme.font(size: 15, weight: .semibold))
             case .finished(let report):
-                Text(report.summary).font(.system(size: 15, weight: .semibold))
+                Text(report.summary).font(Theme.font(size: 15, weight: .semibold))
             }
         }
     }
@@ -136,7 +136,7 @@ private struct TestRunCard: View {
         RosterCard {
             Text("TEST RUN").font(CondensedFont.font(size: 28, weight: 700))
             Text("Arms the timer with no heat. Nothing is saved.")
-                .font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+                .font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             HStack(spacing: 12) {
                 Button("Test run") { model.beginTestRun() }
                     .buttonStyle(RosterButtonStyle(kind: .primary))
@@ -160,13 +160,13 @@ private struct TestRunCard: View {
             if model.isTestRunActive {
                 ForEach(model.testRunRows) { row in
                     HStack {
-                        Text(row.label).font(.system(size: 16, weight: .semibold))
+                        Text(row.label).font(Theme.font(size: 16, weight: .semibold))
                         if let sensor = row.sensor, row.lane != nil {
-                            Text("sensor \(sensor)").font(.system(size: 14))
+                            Text("sensor \(sensor)").font(Theme.font(size: 14))
                                 .foregroundStyle(Theme.color(.inkMuted))
                         }
                         Spacer()
-                        Text(row.timeText).font(.system(size: 18, weight: .bold).monospacedDigit())
+                        Text(row.timeText).font(Theme.font(size: 18, weight: .bold).monospacedDigit())
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -203,7 +203,7 @@ private struct LaneMappingCard: View {
             )
             .frame(minHeight: RosterLayout.minControlHeight)
             .help("Changes only the order of rows on Now Racing")
-            Text(model.laneOrderPreview).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            Text(model.laneOrderPreview).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
         }
     }
 }
@@ -216,7 +216,7 @@ private struct RawLogCard: View {
             Text("RAW SERIAL LOG").font(CondensedFont.font(size: 28, weight: 700))
             ScrollView {
                 Text(model.logLines.isEmpty ? "No timer traffic yet." : model.logLines.joined(separator: "\n"))
-                    .font(.system(size: 13, design: .monospaced))
+                    .font(Theme.font(size: 13))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
@@ -224,7 +224,7 @@ private struct RawLogCard: View {
             .padding(14)
             .background(Theme.color(.navyDarkest), in: RoundedRectangle(cornerRadius: 10))
             Text("Showing the latest 500 lines. Everything is stored.")
-                .font(.system(size: 13)).foregroundStyle(Theme.color(.tan))
+                .font(Theme.font(size: 13)).foregroundStyle(Theme.color(.tan))
             HStack(spacing: 12) {
                 Button("Clear") { model.clearLog() }
                     .buttonStyle(RosterButtonStyle(kind: .onDark))
@@ -237,7 +237,7 @@ private struct RawLogCard: View {
                     .help(model.saveLogDisabledReason ?? "Save the whole stored log as a text file (Shift-Command-S)")
             }
             if let status = model.logStatus {
-                Text(status).font(.system(size: 13)).foregroundStyle(Theme.color(.tan))
+                Text(status).font(Theme.font(size: 13)).foregroundStyle(Theme.color(.tan))
             }
         }
         .padding(24)
@@ -269,9 +269,9 @@ private struct NoticesCard: View {
                     .help(model.notices.isEmpty ? "There are no messages" : "Dismiss every message")
             }
             if model.notices.isEmpty {
-                Text("Nothing to report.").font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+                Text("Nothing to report.").font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted))
             }
-            ForEach(model.notices) { Text($0.text).font(.system(size: 15)) }
+            ForEach(model.notices) { Text($0.text).font(Theme.font(size: 15)) }
         }
     }
 }

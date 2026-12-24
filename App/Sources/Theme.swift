@@ -64,4 +64,8 @@ enum Theme {
     }
 
     static let fontFamily = "Open Sans"
+
+    static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom(fontFamily, size: size).weight(weight)
+    }
 }

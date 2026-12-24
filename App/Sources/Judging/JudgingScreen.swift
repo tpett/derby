@@ -70,7 +70,7 @@ struct JudgingBanner: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 16, weight: .semibold))
+            .font(Theme.font(size: 16, weight: .semibold))
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(Theme.color(isError ? .chipFailedText : .chipAttentionText))
@@ -89,7 +89,7 @@ struct JudgingPickers: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("Program level").font(.system(size: 14, weight: .semibold))
+                Text("Program level").font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
                 ForEach(board.levelTabs) { tab in
                     let selected = tab.scope == model.selectedLevel
@@ -111,7 +111,7 @@ struct JudgingPickers: View {
             }
             if let level = model.selectedLevel {
                 HStack(spacing: 10) {
-                    Text("Body type").font(.system(size: 14, weight: .semibold))
+                    Text("Body type").font(Theme.font(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.color(.inkMuted))
                     ForEach(board.bodyTabs(level: level)) { tab in
                         let selected = tab.scope == model.selectedBody
@@ -134,9 +134,9 @@ struct JudgingGroupView: View {
     var body: some View {
         RosterCard {
             HStack {
-                Text(group.label).font(.system(size: 22, weight: .bold))
+                Text(group.label).font(Theme.font(size: 22, weight: .bold))
                 Spacer()
-                Text(group.summary).font(.system(size: 16, weight: .semibold))
+                Text(group.summary).font(Theme.font(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             ForEach(group.rows) { row in
@@ -154,10 +154,10 @@ private struct AwardBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(row.title).font(.system(size: 18, weight: .bold)).fixedSize()
+                Text(row.title).font(Theme.font(size: 18, weight: .bold)).fixedSize()
                 Spacer(minLength: 8)
                 Text(row.result)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(Theme.font(size: 16, weight: .semibold))
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -168,7 +168,7 @@ private struct AwardBlock: View {
                 ForEach(Array(row.cells.enumerated()), id: \.offset) { index, cell in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(judges[index].name)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(Theme.font(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.color(.inkMuted))
                         VoteMenu(model: model, row: row, cell: cell, judge: judges[index])
                     }
@@ -249,13 +249,13 @@ struct JudgesCard: View {
 
     var body: some View {
         RosterCard {
-            Text("Judges").font(.system(size: 22, weight: .bold))
+            Text("Judges").font(Theme.font(size: 22, weight: .bold))
             if judges.isEmpty {
                 Text("No judges yet.").foregroundStyle(Theme.color(.inkMuted))
             }
             ForEach(judges, id: \.id) { judge in
                 HStack {
-                    Text(judge.name).font(.system(size: 16, weight: .semibold))
+                    Text(judge.name).font(Theme.font(size: 16, weight: .semibold))
                     Spacer()
                     Button("Remove") { model.removeJudge(judge.id) }
                         .buttonStyle(RosterButtonStyle(kind: .destructive))
@@ -283,10 +283,10 @@ struct FlaggedCard: View {
 
     var body: some View {
         RosterCard {
-            Text("Flagged votes").font(.system(size: 22, weight: .bold))
+            Text("Flagged votes").font(Theme.font(size: 22, weight: .bold))
             ForEach(flags) { flag in
                 HStack {
-                    Text(flag.message).font(.system(size: 16))
+                    Text(flag.message).font(Theme.font(size: 16))
                     Spacer()
                     Button("Clear") { model.clear(flag) }
                         .buttonStyle(RosterButtonStyle())

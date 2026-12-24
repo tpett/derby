@@ -106,7 +106,7 @@ Screenshot: `admin-sidebar.png` (the full-window renders cannot show it). Mockup
 | Discrepancy | Severity | Status |
 |---|---|---|
 | The sidebar is the stock system source list: system accent-blue symbols and grey selection. The mockup is a navy panel with a logo tile, an orange selected pill, white labels and a footer ("Troop TX-2456 / Mixed levels · 24 racers"). The header shows the event title only. | Medium | Not fixed (see Decisions) |
-| Body text across the management screens is the system font. branding.md asks for Open Sans for labels and body; only titles, names and numbers use it (124 `.system(size:)` calls against 22 Open Sans ones). | Medium | Not fixed (see Decisions) |
+| Body text across the management screens was the system font. | Medium | Fixed: every app text font is `Theme.font` (Open Sans); `script/check-fonts` fails on a new `.system(size:)` outside SF Symbols |
 
 ### Welcome, New Event, Audit
 
@@ -194,11 +194,10 @@ Screenshot: `public-design-awards.png` (Adventurers, Wood Block). Mockup: `publi
 
 These are not open questions: a written requirement is not met. Each needs a bead.
 
-1. **Body and label text is not Open Sans.** branding.md asks for Open Sans for labels and body; about 124 `.system(size:)` calls do not use it. A mechanical sweep across about 60 files that other work is editing, so it waits for a quiet moment.
-2. **Management controls under 44 px.** screens.md: "Controls are at least 44 px tall." System pickers, menus and checkboxes draw about 24 px (roster form, schedule setup, settings, outcome pickers, vote menus, lane mapping). `Menu` ignores a sized label under `.menuStyle(.button)`, and `.borderlessButton` drops the bezel (both tried here and reverted), so this needs shared picker, menu and toggle styles.
-3. **Up Next with no photos.** screens.md: "remove the tile and let the text take the space." The tile is removed but each card keeps its photo-sized height with the text centered in it, and names still truncate.
-4. **Completed Heats "Re-run car"** is a small text link under the 44 px minimum.
-5. **Welcome buttons** (New Event, Open Event, Restore) draw about 28 px tall.
+1. **Management controls under 44 px.** screens.md: "Controls are at least 44 px tall." System pickers, menus and checkboxes draw about 24 px (roster form, schedule setup, settings, outcome pickers, vote menus, lane mapping). `Menu` ignores a sized label under `.menuStyle(.button)`, and `.borderlessButton` drops the bezel (both tried here and reverted), so this needs shared picker, menu and toggle styles.
+2. **Up Next with no photos.** screens.md: "remove the tile and let the text take the space." The tile is removed but each card keeps its photo-sized height with the text centered in it, and names still truncate.
+3. **Completed Heats "Re-run car"** is a small text link under the 44 px minimum.
+4. **Welcome buttons** (New Event, Open Event, Restore) draw about 28 px tall.
 
 ## Decisions needed
 

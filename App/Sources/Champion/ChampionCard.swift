@@ -11,7 +11,7 @@ struct ChampionCard: View {
             HStack {
                 Text("Finalists").foregroundStyle(Theme.color(.inkMuted))
                 Spacer()
-                Text(model.finalistText).font(.system(size: 20, weight: .bold))
+                Text(model.finalistText).font(Theme.font(size: 20, weight: .bold))
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Finalists: \(model.finalistText)")
@@ -19,14 +19,14 @@ struct ChampionCard: View {
                 HStack {
                     Text("Heats").foregroundStyle(Theme.color(.inkMuted))
                     Spacer()
-                    Text(model.heatText).font(.system(size: 20, weight: .bold))
+                    Text(model.heatText).font(Theme.font(size: 20, weight: .bold))
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Champion heats: \(model.heatText)")
             }
             if let warning = model.smallFinalWarning {
                 Text(warning)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(.chipAttentionText))
             }
             Button(model.buildLabel) { model.requestBuild() }
@@ -39,12 +39,12 @@ struct ChampionCard: View {
                 )
             if let blocker = model.buildBlocker {
                 Text(blocker)
-                    .font(.system(size: 14))
+                    .font(Theme.font(size: 14))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
             if let message = model.message {
                 Text(message.text)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.font(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.color(message.isError ? .red : .chipGoodText))
                     .accessibilityLabel(message.isError ? "Error: \(message.text)" : message.text)
             }
@@ -70,8 +70,8 @@ private struct ChampionBannerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(banner.headline).font(.system(size: 15, weight: .bold))
-            ForEach(banner.details, id: \.self) { Text($0).font(.system(size: 14)) }
+            Text(banner.headline).font(Theme.font(size: 15, weight: .bold))
+            ForEach(banner.details, id: \.self) { Text($0).font(Theme.font(size: 14)) }
         }
         .foregroundStyle(Theme.color(.chipAttentionText))
         .accessibilityElement(children: .combine)
@@ -91,10 +91,10 @@ struct ChampionConfirmationSheet: View {
                 .accessibilityAddTraits(.isHeader)
             if !confirmation.unsettled.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Still outstanding").font(.system(size: 16, weight: .bold))
+                    Text("Still outstanding").font(Theme.font(size: 16, weight: .bold))
                     ForEach(confirmation.unsettled, id: \.levelName) { line in
                         Text("\(line.levelName): \(line.reasons.joined(separator: "; "))")
-                            .font(.system(size: 15))
+                            .font(Theme.font(size: 15))
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -102,9 +102,9 @@ struct ChampionConfirmationSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(
                     "\(confirmation.finalistCount.count("finalist")) in \(confirmation.heatCount.count("heat"))"
-                ).font(.system(size: 16, weight: .bold))
+                ).font(Theme.font(size: 16, weight: .bold))
                 ForEach(confirmation.levels, id: \.levelName) {
-                    Text($0.text).font(.system(size: 15))
+                    Text($0.text).font(Theme.font(size: 15))
                 }
             }
             .accessibilityElement(children: .combine)
@@ -130,7 +130,7 @@ struct ChampionConfirmationSheet: View {
 
     private func warningText(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 15, weight: .semibold))
+            .font(Theme.font(size: 15, weight: .semibold))
             .foregroundStyle(Theme.color(.chipAttentionText))
             .accessibilityLabel("Warning: \(text)")
     }
