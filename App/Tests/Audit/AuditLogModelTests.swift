@@ -166,6 +166,8 @@ final class AuditLogOverlappingLoadTests: XCTestCase {
         let (first, second) = await startTwoLoads(provider, model)
         provider.resolve(0, .success([entry(1, group: "old")]))
         await first.value
+        XCTAssertEqual(model.state, .loading)
+        XCTAssertTrue(model.groups.isEmpty)
         provider.resolve(1, .success([entry(2, group: "new")]))
         await second.value
         XCTAssertEqual(model.groups.map(\.id), ["new"])
