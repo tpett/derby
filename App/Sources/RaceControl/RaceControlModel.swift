@@ -100,6 +100,12 @@ final class RaceControlModel {
             drafts: activeDrafts)
     }
 
+    var nextLanes: [RaceControlLane] {
+        guard let next else { return [] }
+        return RaceControlLanes.rows(
+            lineup: next.lanes, laneCount: laneCount, entries: entriesByID, pending: [:], drafts: [:])
+    }
+
     func setTime(lane: Int, _ text: String) {
         edit(lane: lane) { $0.time = text }
         syncPending()
