@@ -31,14 +31,18 @@ private func car(
     }
 
     @Test func openNeedsOnlyPresence() {
-        #expect(car(class: .open, weight: nil, inspection: .failed).schedulingEligibility(weightLimit: limit) == .eligible)
+        #expect(
+            car(class: .open, weight: nil, inspection: .failed).schedulingEligibility(weightLimit: limit) == .eligible)
         #expect(car(class: .open, weight: 900).schedulingEligibility(weightLimit: limit) == .eligible)
         #expect(car(class: .open, checkedIn: false).schedulingEligibility(weightLimit: limit) == .ineligible)
     }
 
     @Test func overrideMakesEligibleAndIsReportedForLogging() {
-        #expect(car(class: .official, weight: 501, override: true).schedulingEligibility(weightLimit: limit) == .overridden)
-        #expect(car(class: .open, checkedIn: false, override: true).schedulingEligibility(weightLimit: limit) == .overridden)
+        #expect(
+            car(class: .official, weight: 501, override: true).schedulingEligibility(weightLimit: limit) == .overridden)
+        #expect(
+            car(class: .open, checkedIn: false, override: true).schedulingEligibility(weightLimit: limit) == .overridden
+        )
     }
 
     @Test func overrideNotReportedWhenNotNeeded() {
@@ -47,7 +51,9 @@ private func car(
     }
 
     @Test func withdrawnAndRemovedNeverSchedule() {
-        #expect(car(class: .official, override: true, withdrawn: true).schedulingEligibility(weightLimit: limit) == .ineligible)
+        #expect(
+            car(class: .official, override: true, withdrawn: true).schedulingEligibility(weightLimit: limit)
+                == .ineligible)
         #expect(car(class: .open, removed: true).schedulingEligibility(weightLimit: limit) == .ineligible)
         #expect(!car(class: .open, override: true, removed: true).isSchedulable(weightLimit: limit))
     }
