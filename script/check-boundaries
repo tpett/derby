@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Import boundaries. Run from the repo root (or pass a root dir as $1).
+set -euo pipefail
+cd "${1:-$(dirname "$0")/..}"
+fail=0
+check() { # dir pattern
+    [ -d "$1" ] || return 0
+    local hits
+    hits=$(grep -rnE --include='*.swift' "^[[:space:]]*((@[A-Za-z_]+|public|internal|package)[[:space:]]+)*import[[:space:]]+(struct[[:space:]]+|class[[:space:]]+|enum[[:space:]]+|func[[:space:]]+|var[[:space:]]+|let[[:space:]]+|typealias[[:space:]]+|protocol[[:space:]]+)?($2)\b" "$1" || true)
+    if [ -n "$hits" ]; then
+        echo "import boundary violation in $1 (forbidden: $2):" >&2
+        echo "$hits" >&2
+        fail=1
+    fi
+}
+check Sources/DerbyCore 'SwiftUI|AppKit|Cocoa|GRDB'
+for t in DerbyStore DerbyTimer DerbyEngine; do
+    check "Sources/$t" 'SwiftUI|AppKit'
+done
+exit $fail

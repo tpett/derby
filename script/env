@@ -1,0 +1,5 @@
+# Sourced by script/test and script/gate. `import Testing` needs the full Xcode
+# toolchain, so override a Command Line Tools selection for this process only.
+if [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools* ]] && [ -z "${DEVELOPER_DIR:-}" ]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi

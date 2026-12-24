@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The one gate, local and CI. Fails on the first broken step.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=script/env
+source script/env
+
+echo "==> build (warnings as errors)"
+swift build --build-tests -Xswiftc -warnings-as-errors
+
+echo "==> test"
+swift test --parallel
+
+echo "==> format lint"
+if swift format --version >/dev/null 2>&1; then
+    swift format lint --strict -r Sources Tests
+else
+    echo "swift format not available; skipping"
+fi
+
+echo "==> gate self-test"
+script/gate-selftest
+
+echo "==> import boundaries"
+script/check-boundaries
+
+echo "==> privacy"
+script/check-privacy
+
+echo "gate: OK"
