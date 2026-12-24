@@ -146,7 +146,7 @@ struct EngineRunOffsBuildTests {
         }
     }
 
-    @Test func aTieAcrossTheFinalistCutCanBeRunOff() async throws {
+    @Test func aFinalistCutTieIsRefusedBecauseItAffectsNoAward() async throws {
         try await withEngine { h in
             try h.engine.updateSettings {
                 $0.awardsPerLevel = 1
@@ -154,9 +154,11 @@ struct EngineRunOffsBuildTests {
                 $0.championEnabled = true
             }
             try h.seedRaced(cars: 1, timeUs: 3_000_000)
-            try h.seedRaced(cars: 2, timeUs: 3_500_000)
-            try h.engine.buildRunOff(for: try h.onlyTie(), lanes: .randomDraw(seed: 3))
-            #expect(try h.runOffHeats().count == 1)
+            let cars = try h.seedRaced(cars: 2, timeUs: 3_500_000)
+            let cut = RunOffTie(group: .level(LevelID(1)), place: 2, entries: cars)
+            #expect(throws: EngineError.runOffTieNotCurrent) {
+                try h.engine.buildRunOff(for: cut, lanes: .randomDraw(seed: 3))
+            }
         }
     }
 
@@ -181,7 +183,7 @@ struct EngineRunOffsBuildTests {
             try h.engine.updateSettings { $0.awardsPerLevel = 1 }
             try h.seedRaced(cars: 1, timeUs: 3_000_000)
             let cars = try h.seedRaced(cars: 2, timeUs: 3_500_000)
-            let invented = RunOffTie(group: .level(LevelID(1)), place: 2, entries: cars, reasons: [.award])
+            let invented = RunOffTie(group: .level(LevelID(1)), place: 2, entries: cars)
             #expect(throws: EngineError.runOffTieNotCurrent) {
                 try h.engine.buildRunOff(for: invented, lanes: .randomDraw(seed: 1))
             }

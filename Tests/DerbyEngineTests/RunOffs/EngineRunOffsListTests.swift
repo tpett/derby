@@ -19,7 +19,6 @@ struct EngineRunOffsListTests {
             #expect(tie.group == .level(LevelID(1)))
             #expect(tie.place == 1)
             #expect(tie.entries == cars)
-            #expect(tie.reasons == [.award])
             #expect(tie.openRound == nil && tie.racedRounds == 0)
         }
     }
@@ -36,7 +35,7 @@ struct EngineRunOffsListTests {
         }
     }
 
-    @Test func aTieAcrossTheFinalistCutIsListedOnlyWithTheChampionRace() async throws {
+    @Test func aTieAcrossTheFinalistCutAloneIsNeverListed() async throws {
         try await withEngine { h in
             try h.engine.updateSettings {
                 $0.awardsPerLevel = 1
@@ -44,11 +43,16 @@ struct EngineRunOffsListTests {
                 $0.championEnabled = true
             }
             try h.seedRaced(cars: 1, timeUs: 3_000_000)
-            let cars = try h.seedRaced(cars: 2, timeUs: 3_500_000)
-            let tie = try h.onlyTie()
-            #expect(tie.entries == cars && tie.reasons == [.finalistCut])
-            try h.engine.updateSettings { $0.championEnabled = false }
+            try h.seedRaced(cars: 2, timeUs: 3_500_000)
             #expect(h.engine.snapshot.runOffs.ties.isEmpty)
+        }
+    }
+
+    @Test func anAwardTieIsListedWithTheChampionRaceOn() async throws {
+        try await withEngine { h in
+            try h.engine.updateSettings { $0.championEnabled = true }
+            let cars = try h.seedRaced(cars: 2)
+            #expect(try h.onlyTie().entries == cars)
         }
     }
 

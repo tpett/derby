@@ -85,7 +85,6 @@ struct RunOffReportTests {
         #expect(ties[0].group == .level(foxes))
         #expect(ties[0].place == 1)
         #expect(ties[0].entries == (1...count).map { EntryID(Int64($0)) })
-        #expect(ties[0].reasons == [.award])
         #expect(ties[0].openRound == nil && ties[0].racedRounds == 0)
     }
 
@@ -97,42 +96,23 @@ struct RunOffReportTests {
         #expect(event.report(settings(awards: 1)).ties.isEmpty)
     }
 
-    @Test func aTieAcrossTheFinalistCutIsListedWhenTheChampionRaceIsOn() {
-        var event = Event()
-        event.race(entry(1), 3_000_000)
-        event.race(entry(2), 3_500_000)
-        event.race(entry(3), 3_500_000)
-        let on = event.report(settings(awards: 1, finalists: 2, champion: true)).ties
-        #expect(on.map(\.entries) == [ids(2, 3)])
-        #expect(on.map(\.reasons) == [[.finalistCut]])
-        #expect(event.report(settings(awards: 1, finalists: 2, champion: false)).ties.isEmpty)
+    @Test(arguments: [true, false])
+    func awardTiesAreListedWhateverTheChampionSettingAndCutOnlyTiesNever(champion: Bool) {
+        var cutOnly = Event()
+        cutOnly.race(entry(1), 3_000_000)
+        cutOnly.race(entry(2), 3_500_000)
+        cutOnly.race(entry(3), 3_500_000)
+        #expect(cutOnly.report(settings(awards: 1, finalists: 2, champion: champion)).ties.isEmpty)
+        let award = tied(2).report(settings(awards: 3, finalists: 1, champion: champion)).ties
+        #expect(award.map(\.entries) == [ids(1, 2)])
     }
 
-    @Test func aTieInsideTheFinalistCutNeedsNoRunOff() {
-        var event = Event()
-        event.race(entry(1), 3_500_000)
-        event.race(entry(2), 3_500_000)
-        let ties = event.report(settings(awards: 1, finalists: 3, champion: true)).ties
-        #expect(ties.map(\.reasons) == [[.award]])
-        var below = Event()
-        below.race(entry(1), 3_000_000)
-        below.race(entry(2), 3_500_000)
-        below.race(entry(3), 3_500_000)
-        #expect(below.report(settings(awards: 1, finalists: 3, champion: true)).ties.isEmpty)
-    }
-
-    @Test func aTieThatIsBothAnAwardAndAFinalistCutTieSaysSo() {
-        let ties = tied(2).report(settings(awards: 3, finalists: 1, champion: true)).ties
-        #expect(ties.map(\.reasons) == [[.award, .finalistCut]])
-    }
-
-    @Test func anOpenClassTieIsListedButHasNoFinalistCut() {
+    @Test func anOpenClassTieIsListed() {
         var event = Event()
         event.race(entry(1, class: .open), 3_000_000)
         event.race(entry(2, class: .open), 3_000_000)
         let ties = event.report(settings(awards: 1, finalists: 1, champion: true)).ties
         #expect(ties.map(\.group) == [.open])
-        #expect(ties.map(\.reasons) == [[.award]])
     }
 
     @Test func aBuiltRunOffIsTheTiesOpenRoundUntilItIsRaced() {
