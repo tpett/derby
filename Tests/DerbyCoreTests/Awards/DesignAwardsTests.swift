@@ -184,6 +184,43 @@ private func fullField() -> [Entry] {
         #expect(r.ignoredVotes.contains(IgnoredVote(vote: stray, reason: .carNotEligible)))
     }
 
+    @Test func voteIsIgnoredWhenCarChangesBodyType() {
+        let moved = [car(1), car(2, body: .printed)]
+        let stray = vote(3, 2)
+        let r = resolve(entries: moved, votes: [vote(1, 1), vote(2, 1), stray])
+        #expect(foxes(r)?.tally == [EntryID(1): 2])
+        #expect(foxes(r)?.status == .awaitingVotes(missingJudges: 1))
+        #expect(foxes(r)?.ignoredVotes == [IgnoredVote(vote: stray, reason: .carNotEligible)])
+    }
+
+    @Test func votesCastBeforeMergingLevelsAreFlaggedNotCounted() {
+        var s = Settings()
+        s.mergeLevels = true
+        let old = [vote(1, 1), vote(2, 1)]
+        let r = resolve(entries: two, settings: s, votes: old)
+        let merged = AwardKey(award: .mostCreative, level: .all, bodyType: .only(.wood))
+        let award = r.awards.first { $0.key == merged }
+        #expect(award?.tally.isEmpty == true)
+        #expect(award?.status == .awaitingVotes(missingJudges: 3))
+        #expect(Set(r.ignoredVotes) == Set(old.map { IgnoredVote(vote: $0, reason: .noSuchAward) }))
+    }
+
+    @Test func votesCastWhileMergedAreFlaggedAfterUnmerging() {
+        let merged = AwardKey(award: .mostCreative, level: .all, bodyType: .only(.wood))
+        let old = [vote(1, 1, key: merged), vote(2, 1, key: merged)]
+        let r = resolve(entries: two, votes: old)
+        #expect(foxes(r)?.tally.isEmpty == true)
+        #expect(foxes(r)?.status == .awaitingVotes(missingJudges: 3))
+        #expect(Set(r.ignoredVotes) == Set(old.map { IgnoredVote(vote: $0, reason: .noSuchAward) }))
+    }
+
+    @Test func duplicateBallotFromOneJudgeCountsOnce() {
+        let r = resolve(entries: two, votes: [vote(1, 1), vote(1, 2), vote(1, 2)])
+        #expect(foxes(r)?.tally.values.reduce(0, +) == 1)
+        #expect(foxes(r)?.tally == [EntryID(2): 1])
+        #expect(foxes(r)?.status == .awaitingVotes(missingJudges: 2))
+    }
+
     @Test func voteForOpenCarOrMovedCarIsIgnored() {
         let entries = [car(1), car(2, class: .open)]
         let r = resolve(entries: entries, votes: [vote(1, 1), vote(2, 2), vote(3, 1)])
