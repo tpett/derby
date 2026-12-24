@@ -6,7 +6,7 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     let events: AsyncStream<SerialLinkEvent>
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let lock = NSLock()
-    private var _opens: [Int] = []
+    private var _opens: [SerialSettings] = []
     private var _closes = 0
     private var _sent: [Data] = []
     private var _openOutcome: SerialLinkEvent? = .opened
@@ -16,7 +16,7 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
-    var opens: [Int] { lock.withLock { _opens } }
+    var opens: [SerialSettings] { lock.withLock { _opens } }
     var closes: Int { lock.withLock { _closes } }
     var sent: [Data] { lock.withLock { _sent } }
 
@@ -39,9 +39,9 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     func inject(_ event: SerialLinkEvent) { continuation.yield(event) }
     func inject(_ text: String) { continuation.yield(.received(Data(text.utf8))) }
 
-    func open(baudRate: Int) {
+    func open(settings: SerialSettings) {
         let outcome = lock.withLock {
-            _opens.append(baudRate)
+            _opens.append(settings)
             return _openOutcome
         }
         if let outcome { continuation.yield(outcome) }

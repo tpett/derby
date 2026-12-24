@@ -11,7 +11,7 @@ private struct Rig {
 
     init(canForceEnd: Bool = true, baudRate: Int = 19200) {
         adapter = SerialTimerAdapter(
-            link: link, parser: SyntheticLineParser(canForceEnd: canForceEnd), baudRate: baudRate,
+            link: link, parser: SyntheticLineParser(canForceEnd: canForceEnd), settings: SerialSettings(baudRate: baudRate),
             log: log, now: { Date(timeIntervalSince1970: 1_798_000_000.5) })
         reader = EventReader(adapter)
     }
@@ -27,7 +27,7 @@ private struct Rig {
 @Test func connectOpensTheLinkAtTheConfiguredBaudAndReportsConnected() async throws {
     let rig = Rig(baudRate: 57600)
     try await rig.adapter.connect()
-    #expect(rig.link.opens == [57600])
+    #expect(rig.link.opens == [SerialSettings(baudRate: 57600)])
     #expect(await rig.reader.next(1) == [.connected(model: nil)])
 }
 

@@ -3,14 +3,14 @@ import Testing
 
 @testable import DerbyTimer
 
-@Test func aProfileAdapterOpensAtTheProfileBaudAndSpeaksItsCommands() async throws {
+@Test func aProfileAdapterOpensWithTheProfileSerialSettingsAndSpeaksItsCommands() async throws {
     var profile = BuiltInTimerProfiles.champSmartLine
-    profile.serial.baudRate = 38400
+    profile.serial = SerialSettings(baudRate: 38400, dataBits: 7, parity: .even, stopBits: 2)
     let link = FakeSerialLink()
     let adapter = try SerialTimerAdapter(link: link, profile: profile)
     let reader = EventReader(adapter)
     try await adapter.connect()
-    #expect(link.opens == [38400])
+    #expect(link.opens == [SerialSettings(baudRate: 38400, dataBits: 7, parity: .even, stopBits: 2)])
     #expect(await reader.next(1) == [.connected(model: nil)])
     try await adapter.reset()
     try await adapter.arm(lanes: [1, 2])
