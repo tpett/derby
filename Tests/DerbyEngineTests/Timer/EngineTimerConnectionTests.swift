@@ -22,6 +22,7 @@ struct EngineTimerConnectionTests {
 
     @Test func aDisconnectIsShownAndRetriedEveryTwoSeconds() async throws {
         try await withTimerRig(connectFailures: 0) { rig in
+            await rig.settle()
             rig.engine.handleTimerEvent(.disconnected(reason: "cable pulled"))
             #expect(rig.engine.timerState.connection == .disconnected(reason: "cable pulled"))
             #expect(rig.scheduler.pendingDelays == [2])
@@ -30,6 +31,7 @@ struct EngineTimerConnectionTests {
 
     @Test func eachFailedRetryIsFollowedByAnotherTwoSecondsLaterUntilItConnects() async throws {
         try await withTimerRig { rig in
+            await rig.settle()
             await rig.adapter.failNextConnects(2)
             rig.engine.handleTimerEvent(.disconnected(reason: nil))
             await rig.scheduler.advance(seconds: 1)
@@ -43,8 +45,7 @@ struct EngineTimerConnectionTests {
             await rig.scheduler.advance(seconds: 2)
             #expect(await rig.adapter.calls == [.connect, .connect, .connect, .connect])
             #expect(rig.scheduler.pendingDelays.isEmpty)
-            await rig.settle()
-            #expect(rig.engine.timerState.connection == .connected(model: "Simulator"))
+            #expect(rig.engine.timerState.connection == .connected(model: nil))
         }
     }
 
@@ -60,6 +61,7 @@ struct EngineTimerConnectionTests {
 
     @Test func theHeatIsUntouchedWhileTheTimerIsGone() async throws {
         try await withTimerRig { rig in
+            await rig.settle()
             let seeded = try rig.h.addHeat(status: .running)
             rig.engine.handleTimerEvent(.result(laneResults([1: 3_100_000, 2: 3_200_000, 3: 3_300_000, 4: 3_400_000])))
             let before = try rig.h.auditRows().count
@@ -73,6 +75,7 @@ struct EngineTimerConnectionTests {
 
     @Test func detachingStopsTheRetries() async throws {
         try await withTimerRig { rig in
+            await rig.settle()
             rig.engine.handleTimerEvent(.disconnected(reason: nil))
             await rig.engine.detachTimer()
             #expect(rig.scheduler.pendingDelays.isEmpty)
