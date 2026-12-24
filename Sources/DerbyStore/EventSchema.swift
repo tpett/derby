@@ -6,6 +6,9 @@ enum EventSchema {
         migrator.registerMigration("v1") { db in
             try db.execute(sql: v1)
         }
+        migrator.registerMigration("car-number-nullable") { db in
+            try db.execute(sql: carNumberNullable)
+        }
         return migrator
     }
 
@@ -56,7 +59,7 @@ enum EventSchema {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             racer_name TEXT NOT NULL,
             car_name TEXT NOT NULL,
-            car_number INTEGER UNIQUE CHECK (car_number IS NULL OR car_number >= 1),
+            car_number INTEGER NOT NULL UNIQUE,
             level_id INTEGER REFERENCES level (id),
             class TEXT NOT NULL CHECK (class IN ('official', 'open')),
             body_type TEXT NOT NULL CHECK (body_type IN ('wood', 'printed')),
