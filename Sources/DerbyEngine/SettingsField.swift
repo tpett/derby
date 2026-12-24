@@ -58,14 +58,19 @@ extension Settings {
         SettingsField.allCases.filter { text(of: $0) != old.text(of: $0) }
     }
 
-    func firstInvalidField() -> SettingsField? {
+    /// Seconds are range-checked only when the edit changes them, so a stored legacy value never blocks other edits.
+    func firstInvalidField(changingFrom old: Settings) -> SettingsField? {
         if !(2...4).contains(laneCount) { return .laneCount }
         if weightLimit.hundredths < 0 { return .weightLimit }
         if !(1...3).contains(awardsPerLevel) { return .awardsPerLevel }
         if !(1...3).contains(finalistsPerLevel) { return .finalistsPerLevel }
         if let top = standingsTopN, top < 1 { return .standingsTopN }
-        if resultSeconds < 1 { return .resultSeconds }
-        if standingsSeconds < 1 { return .standingsSeconds }
+        if resultSeconds != old.resultSeconds, !Settings.sceneSecondsRange.contains(resultSeconds) {
+            return .resultSeconds
+        }
+        if standingsSeconds != old.standingsSeconds, !Settings.sceneSecondsRange.contains(standingsSeconds) {
+            return .standingsSeconds
+        }
         return nil
     }
 }

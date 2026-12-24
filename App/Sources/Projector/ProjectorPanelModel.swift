@@ -26,6 +26,8 @@ struct ProjectorDisplayChoice: Identifiable, Equatable {
 @MainActor @Observable
 final class ProjectorPanelModel {
     private(set) var error: String?
+    private var secondsDrafts: [SettingsField: String] = [:]
+    private var secondsErrors: [SettingsField: String] = [:]
 
     @ObservationIgnored private let engine: RaceEngine
     @ObservationIgnored private let display: PublicDisplayController?
@@ -70,8 +72,45 @@ final class ProjectorPanelModel {
     var autoShowResult: Bool { engine.snapshot.settings.autoShowResult }
 
     func setAutoShowResult(_ value: Bool) {
+        apply { $0.autoShowResult = value }
+    }
+
+    var showPhotos: Bool { engine.snapshot.settings.showPhotos }
+
+    func setShowPhotos(_ value: Bool) {
+        apply { $0.showPhotos = value }
+    }
+
+    func secondsText(_ field: SettingsField) -> String {
+        secondsDrafts[field] ?? String(seconds(field, in: engine.snapshot.settings))
+    }
+
+    func setSeconds(_ field: SettingsField, _ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard let value = Int(trimmed), Settings.sceneSecondsRange.contains(value) else {
+            secondsDrafts[field] = text
+            secondsErrors[field] = SettingsMessages.invalid(field)
+            return
+        }
+        secondsDrafts[field] = nil
+        secondsErrors[field] = nil
+        apply {
+            switch field {
+            case .resultSeconds: $0.resultSeconds = value
+            default: $0.standingsSeconds = value
+            }
+        }
+    }
+
+    func message(for field: SettingsField) -> String? { secondsErrors[field] }
+
+    private func seconds(_ field: SettingsField, in settings: Settings) -> Int {
+        field == .resultSeconds ? settings.resultSeconds : settings.standingsSeconds
+    }
+
+    private func apply(_ edit: @Sendable (inout Settings) -> Void) {
         do {
-            try engine.updateSettings { $0.autoShowResult = value }
+            try engine.updateSettings(edit)
             error = nil
         } catch let failure as EngineError {
             error = SettingsMessages.message(for: failure, levelName: nil)

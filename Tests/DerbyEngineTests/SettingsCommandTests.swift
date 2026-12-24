@@ -1,6 +1,7 @@
 import DerbyCore
 import DerbyStore
 import Foundation
+import GRDB
 import Testing
 
 @testable import DerbyEngine
@@ -262,6 +263,8 @@ struct SettingsCommandTests {
         (SettingsField.standingsTopN, { @Sendable (s: inout Settings) in s.standingsTopN = 0 }),
         (SettingsField.resultSeconds, { @Sendable (s: inout Settings) in s.resultSeconds = 0 }),
         (SettingsField.standingsSeconds, { @Sendable (s: inout Settings) in s.standingsSeconds = 0 }),
+        (SettingsField.resultSeconds, { @Sendable (s: inout Settings) in s.resultSeconds = 601 }),
+        (SettingsField.standingsSeconds, { @Sendable (s: inout Settings) in s.standingsSeconds = 601 }),
         (SettingsField.weightLimit, { @Sendable (s: inout Settings) in s.weightLimit = Weight(hundredths: -1) }),
     ]) func rejectsOutOfRangeValuesAndChangesNothing(
         field: SettingsField, edit: @Sendable (inout Settings) -> Void
@@ -272,6 +275,36 @@ struct SettingsCommandTests {
             #expect(h.engine.snapshot.settings == before)
             let rows = try h.auditRows()
             #expect(rows.isEmpty)
+        }
+    }
+
+    @Test(arguments: [0, 601, 100_000])
+    func storedOutOfRangeDurationsDoNotBlockUnrelatedOrCorrectingEdits(stored: Int) async throws {
+        try await withEngine { h in
+            try h.store.database.write {
+                try $0.execute(
+                    sql: "UPDATE settings SET result_seconds = ?, standings_seconds = ?",
+                    arguments: [stored, stored])
+            }
+            try h.engine.reload()
+            try h.engine.updateSettings { $0.showPhotos = false }
+            #expect(h.engine.snapshot.settings.showPhotos == false)
+            #expect(h.engine.snapshot.settings.resultSeconds == stored)
+            try h.engine.updateSettings { $0.resultSeconds = 20 }
+            try h.engine.updateSettings { $0.standingsSeconds = 15 }
+            #expect(try h.settingsRecord().settings.resultSeconds == 20)
+            #expect(try h.settingsRecord().settings.standingsSeconds == 15)
+        }
+    }
+
+    @Test func aChangedDurationIsStillValidatedWhenTheOtherIsStoredOutOfRange() async throws {
+        try await withEngine { h in
+            try h.store.database.write { try $0.execute(sql: "UPDATE settings SET standings_seconds = 0") }
+            try h.engine.reload()
+            #expect(throws: EngineError.invalidSetting(.resultSeconds)) {
+                try h.engine.updateSettings { $0.resultSeconds = 601 }
+            }
+            #expect(h.engine.snapshot.settings.resultSeconds == 20)
         }
     }
 

@@ -1,3 +1,4 @@
+import DerbyEngine
 import SwiftUI
 
 struct ProjectorPanelCard: View {
@@ -17,6 +18,7 @@ struct ProjectorPanelCard: View {
                 }
             }
             ProjectorAutoShowToggle(model: model)
+            ProjectorErrorLine(model: model)
             ProjectorWindowControls(model: model)
         }
     }
@@ -31,6 +33,8 @@ struct ProjectorDisplayCard: View {
             if let warning = model.warning { ProjectorWarningCard(warning: warning, action: model.warningAction) }
             ProjectorWindowControls(model: model)
             ProjectorAutoShowToggle(model: model)
+            ProjectorSequenceSettings(model: model)
+            ProjectorErrorLine(model: model)
         }
     }
 }
@@ -44,11 +48,60 @@ struct ProjectorAutoShowToggle: View {
             isOn: Binding(get: { model.autoShowResult }, set: { model.setAutoShowResult($0) })
         )
         .help("Show the heat result, then standings, each time a heat is accepted")
+    }
+}
+
+struct ProjectorErrorLine: View {
+    let model: ProjectorPanelModel
+
+    var body: some View {
         if let error = model.error {
             Text(error)
                 .font(Theme.font(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.color(.chipFailedText))
                 .accessibilityLabel("Error: \(error)")
+        }
+    }
+}
+
+struct ProjectorSequenceSettings: View {
+    let model: ProjectorPanelModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                ProjectorSecondsField(model: model, field: .resultSeconds, label: "Result screen (seconds)")
+                ProjectorSecondsField(model: model, field: .standingsSeconds, label: "Standings screen (seconds)")
+            }
+            TargetToggle(
+                "Show car photos",
+                isOn: Binding(get: { model.showPhotos }, set: { model.setShowPhotos($0) })
+            )
+            .help("Show car photos on the public screen")
+        }
+    }
+}
+
+private struct ProjectorSecondsField: View {
+    let model: ProjectorPanelModel
+    let field: SettingsField
+    let label: String
+
+    var body: some View {
+        let problem = model.message(for: field)
+        RosterFieldLabel(label: label) {
+            TextField(
+                "", text: Binding(get: { model.secondsText(field) }, set: { model.setSeconds(field, $0) })
+            )
+            .font(Theme.font(size: 16))
+            .rosterField(invalid: problem != nil)
+            .accessibilityLabel(label)
+            if let problem {
+                Text(problem)
+                    .font(Theme.font(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.color(.red))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

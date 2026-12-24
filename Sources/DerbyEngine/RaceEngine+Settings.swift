@@ -40,7 +40,9 @@ extension RaceEngine {
             let record = try tx.settingsRecord()
             var next = record.settings
             edit(&next)
-            if let field = next.firstInvalidField() { throw EngineError.invalidSetting(field) }
+            if let field = next.firstInvalidField(changingFrom: record.settings) {
+                throw EngineError.invalidSetting(field)
+            }
             return try Self.apply(next, over: record, confirmed: false, in: tx)
         }
     }

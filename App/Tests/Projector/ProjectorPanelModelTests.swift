@@ -1,6 +1,7 @@
 import CoreGraphics
 import DerbyCore
 import DerbyEngine
+import DerbyStore
 import XCTest
 
 @testable import DerbyApp
@@ -293,6 +294,101 @@ final class ProjectorPanelModelTests: XCTestCase {
             let host = hostRig([laptop])
             host.host.open()
             XCTAssertNil(panel(try ControllerRig(f), host).warningAction)
+        }
+    }
+}
+
+@MainActor
+final class ProjectorSequenceSettingsTests: XCTestCase {
+    private func model(_ f: SettingsFixture) throws -> ProjectorPanelModel {
+        ProjectorPanelModel(engine: f.engine, display: nil, host: nil)
+    }
+
+    private func reopened(_ f: SettingsFixture) throws -> Settings {
+        try RaceEngine(store: f.store, clock: { Timestamp(microsecondsSinceEpoch: 9_000) }).snapshot.settings
+    }
+
+    func testShowPhotosPersistsAndIsAudited() async throws {
+        try await withSettingsFixture { f in
+            let panel = try model(f)
+            XCTAssertTrue(panel.showPhotos)
+            let before = try f.auditCount()
+            panel.setShowPhotos(false)
+            XCTAssertFalse(panel.showPhotos)
+            XCTAssertFalse(try reopened(f).showPhotos)
+            XCTAssertEqual(try f.auditCount(), before + 1)
+        }
+    }
+
+    func testDurationsPersistAcrossReopen() async throws {
+        try await withSettingsFixture { f in
+            let panel = try model(f)
+            panel.setSeconds(.resultSeconds, " 35 ")
+            panel.setSeconds(.standingsSeconds, "8")
+            let stored = try reopened(f)
+            XCTAssertEqual(stored.resultSeconds, 35)
+            XCTAssertEqual(stored.standingsSeconds, 8)
+            XCTAssertEqual(panel.secondsText(.resultSeconds), "35")
+            XCTAssertNil(panel.message(for: .resultSeconds))
+        }
+    }
+
+    func testInvalidDurationsKeepTheDraftExplainAndDoNotMutate() async throws {
+        try await withSettingsFixture { f in
+            let panel = try model(f)
+            let before = f.engine.snapshot.settings
+            let audit = try f.auditCount()
+            for text in ["", "abc", "0", "-3", "601", "1.5"] {
+                panel.setSeconds(.resultSeconds, text)
+                XCTAssertEqual(panel.secondsText(.resultSeconds), text)
+                XCTAssertEqual(panel.message(for: .resultSeconds), "Enter a whole number of seconds from 1 to 600.")
+                XCTAssertNil(panel.message(for: .standingsSeconds))
+            }
+            XCTAssertEqual(f.engine.snapshot.settings, before)
+            XCTAssertEqual(try reopened(f), before)
+            XCTAssertEqual(try f.auditCount(), audit)
+            panel.setSeconds(.resultSeconds, "12")
+            XCTAssertNil(panel.message(for: .resultSeconds))
+            XCTAssertEqual(f.engine.snapshot.settings.resultSeconds, 12)
+        }
+    }
+
+    func testDigitsWithLeadingZerosAndPastedSpacesAreAcceptedOverflowIsNot() async throws {
+        try await withSettingsFixture { f in
+            let panel = try model(f)
+            panel.setSeconds(.resultSeconds, "007")
+            XCTAssertEqual(f.engine.snapshot.settings.resultSeconds, 7)
+            XCTAssertEqual(panel.secondsText(.resultSeconds), "7")
+            panel.setSeconds(.standingsSeconds, " 12 ")
+            XCTAssertEqual(f.engine.snapshot.settings.standingsSeconds, 12)
+            panel.setSeconds(.resultSeconds, "99999999999999999999")
+            XCTAssertEqual(panel.secondsText(.resultSeconds), "99999999999999999999")
+            XCTAssertNotNil(panel.message(for: .resultSeconds))
+            XCTAssertEqual(f.engine.snapshot.settings.resultSeconds, 7)
+        }
+    }
+
+    func testPublicSequenceUsesTheChangedTimes() async throws {
+        try await withSettingsFixture { f in
+            let r = try ControllerRig(f)
+            let panel = try model(f)
+            panel.setSeconds(.resultSeconds, "7")
+            panel.setSeconds(.standingsSeconds, "9")
+            await r.model.stageAndAccept()
+            r.deliver()
+            XCTAssertEqual(r.controller.scene, .heatResult)
+            r.clock.advance(seconds: 6)
+            r.controller.tick()
+            XCTAssertEqual(r.controller.scene, .heatResult)
+            r.clock.advance(seconds: 1)
+            r.controller.tick()
+            guard case .standings = r.controller.scene else { return XCTFail("\(r.controller.scene)") }
+            r.clock.advance(seconds: 8)
+            r.controller.tick()
+            guard case .standings = r.controller.scene else { return XCTFail("\(r.controller.scene)") }
+            r.clock.advance(seconds: 1)
+            r.controller.tick()
+            XCTAssertEqual(r.controller.scene, .upNext)
         }
     }
 }

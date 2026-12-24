@@ -19,5 +19,7 @@ public struct Settings: Hashable, Sendable {
     public var backupFolder: String?
     public var cameraDevice: String?
 
+    public static let sceneSecondsRange = 1...600
+
     public init() {}
 }

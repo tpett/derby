@@ -14,6 +14,8 @@ enum SettingsMessages {
     static let lockedAfterRacing = "Locked once the first heat is accepted."
     static let weightFormat = "Enter a weight such as 5.00."
     static let oneToThree = "Enter 1, 2 or 3."
+    static let sceneSeconds =
+        "Enter a whole number of seconds from \(Settings.sceneSecondsRange.lowerBound) to \(Settings.sceneSecondsRange.upperBound)."
     static let positiveWhole = "Enter a whole number of 1 or more."
     static let timeoutSeconds = "Enter a whole number of seconds, 1 or more."
     static let fullPath = "Enter a full path, such as /Volumes/Backup."
@@ -140,6 +142,7 @@ enum SettingsMessages {
         case .weightLimit: weightFormat
         case .awardsPerLevel, .finalistsPerLevel: oneToThree
         case .backupFolder: fullPath
+        case .resultSeconds, .standingsSeconds: sceneSeconds
         default: positiveWhole
         }
     }
