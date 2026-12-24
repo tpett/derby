@@ -57,6 +57,22 @@ extension RaceEngine {
         try applyTransition("discard-pending", .discardPending(heat: id), heat: id, clearPending: true)
     }
 
+    /// Drops a typed result that was only saved for review. Unlike `discardPending`, it keeps no
+    /// jumped rail in the car's count, and it refuses a result that came from the timer.
+    public func discardDraft(heat id: Int) throws {
+        try execute("discard-draft") { tx in
+            guard try tx.heatRecord(id: Int64(id)) != nil else {
+                throw EngineError.heatNotFound(Int64(id))
+            }
+            let saved = try tx.unacceptedRuns(heat: Int64(id))
+            guard !saved.isEmpty else { throw EngineError.heatRefused(.noPendingResult) }
+            guard saved.allSatisfy({ $0.source == .manual }) else {
+                throw EngineError.pendingResultNotADraft(heat: id)
+            }
+            try Self.deleteUnacceptedRuns(heat: Int64(id), in: tx)
+        }
+    }
+
     /// Accepts the timer's saved result as recorded. Every car must have a time or an unfinished
     /// outcome; a blank lane has to be typed with `accept(heat:typed:)`.
     public func acceptPending(heat id: Int) throws {

@@ -42,6 +42,11 @@ public final class RaceEngine {
     public func reload() throws {
         let loaded = try EngineSnapshot.load(from: store)
         if loaded != snapshot { snapshot = loaded }
+        if let offered = timerState.noResultHeat,
+            loaded.schedule.heats.first(where: { Int64($0.id) == offered })?.status != .running
+        {
+            timerState.noResultHeat = nil
+        }
     }
 
     @discardableResult

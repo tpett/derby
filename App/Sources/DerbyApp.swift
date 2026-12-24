@@ -14,7 +14,7 @@ struct DerbyApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Event…") { session.isCreatingEvent = true }
-                    .keyboardShortcut("n")
+                    .keyboardShortcut(AppShortcuts.newEventKey, modifiers: AppShortcuts.newEventModifiers)
                 Button("Open Event…") { session.chooseAndOpenEvent() }
                     .keyboardShortcut("o")
                 Menu("Open Recent") {

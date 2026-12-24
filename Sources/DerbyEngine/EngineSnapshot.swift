@@ -40,6 +40,8 @@ public struct EngineSnapshot: Sendable, Equatable {
     public var schedule: ScheduleSnapshot
     public var runOffs: RunOffSnapshot
     public var champion: ChampionSnapshot
+    /// Every stored run in the order it was written, pending results included.
+    public var runs: [RunSnapshot]
     /// Now Racing lists lanes from the highest to the lowest.
     public var reverseLaneOrder = false
 
@@ -87,6 +89,7 @@ public struct EngineSnapshot: Sendable, Equatable {
                 heats: schedule.heats.map(Heat.init(record:)), stored: rounds,
                 champion: champion.entrants, settings: state.settings.settings),
             champion: champion.snapshot(),
+            runs: runs.map(RunSnapshot.init(record:)),
             reverseLaneOrder: (try? TimerSettings.decode(state.settings.timerSettings))?.reverseLaneOrder
                 ?? false)
     }

@@ -44,7 +44,9 @@ struct ManagementView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
             Group {
-                if navigation.selection == .settings {
+                if navigation.selection == .raceControl {
+                    RaceControlHost(engine: session.engine)
+                } else if navigation.selection == .settings {
                     SettingsHost(engine: session.engine)
                 } else if navigation.selection == .roster {
                     RosterHost(engine: session.engine)

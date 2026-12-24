@@ -1,0 +1,143 @@
+import DerbyCore
+import SwiftUI
+
+struct CompletedHeatsCard: View {
+    let model: RaceControlModel
+    var focus: FocusState<FocusField?>.Binding
+
+    var body: some View {
+        let rows = model.completed
+        RosterCard {
+            Text("COMPLETED HEATS").font(CondensedFont.font(size: 28, weight: 800))
+            if rows.isEmpty {
+                Text("Accepted heats appear here, newest first.")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.color(.inkMuted))
+            }
+            ForEach(rows) { row in
+                CompletedRow(model: model, row: row, focus: focus)
+                Divider()
+            }
+        }
+    }
+}
+
+private struct CompletedRow: View {
+    let model: RaceControlModel
+    let row: CompletedHeatRow
+    var focus: FocusState<FocusField?>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(row.title).font(.system(size: 18, weight: .bold))
+                HeatStatusChip(status: row.status)
+                if !row.counts {
+                    Text("Does not count").font(.system(size: 13)).foregroundStyle(Theme.color(.inkMuted))
+                }
+            }
+            let editing = model.editingHeat == row.id
+            ForEach(editing ? model.editedCells(heat: row.id) : row.cells) { cell in
+                cellView(cell, editing: editing)
+            }
+            if model.swapHeat == row.id {
+                SwapPicker(
+                    model: model,
+                    lanes: model.snapshot.schedule.heats.first { $0.id == row.id }
+                        .map(model.swapChoices) ?? [])
+            }
+            if editing {
+                if let blocker = model.editBlocker {
+                    Text(blocker).font(.system(size: 14)).foregroundStyle(Theme.color(.red))
+                }
+                HStack {
+                    Button("Save times") { model.saveEdit() }
+                        .buttonStyle(RosterButtonStyle(kind: .primary))
+                        .disabled(model.editBlocker != nil)
+                        .help(model.editBlocker ?? "Save the corrected times")
+                    Button("Cancel") { model.cancelEdit() }
+                        .buttonStyle(RosterButtonStyle())
+                        .keyboardShortcut(.cancelAction)
+                }
+            } else {
+                actions
+            }
+        }
+    }
+
+    private var actions: some View {
+        HStack {
+            if row.canEditTimes {
+                Button("Edit times") { model.beginEdit(heat: row.id) }
+                    .buttonStyle(RosterButtonStyle())
+            }
+            if row.canRerun {
+                Button("Re-run") { model.rerun(heat: row.id) }
+                    .buttonStyle(RosterButtonStyle())
+                    .help("Add a one-off heat with the same cars in the same lanes")
+            }
+            if row.canSwap {
+                Button("Swap lanes") { model.beginSwap(heat: row.id) }
+                    .buttonStyle(RosterButtonStyle())
+                    .help("Correct which car was in which lane")
+            }
+            if row.canVoid {
+                Button("Void") { model.voidHeat(row.id) }
+                    .buttonStyle(RosterButtonStyle(kind: .destructive))
+                    .help("Stop this heat's runs from counting. You can restore it.")
+            }
+            if row.canRestore {
+                Button("Restore") { model.restoreHeat(row.id) }
+                    .buttonStyle(RosterButtonStyle())
+                    .help("Count this heat's runs again")
+            }
+        }
+    }
+
+    private func cellView(_ cell: CompletedLaneCell, editing: Bool) -> some View {
+        HStack(spacing: 10) {
+            Text("L\(cell.lane)").font(.system(size: 14, weight: .bold)).frame(width: 28)
+            Text(cell.car).font(.system(size: 15, weight: .semibold)).frame(width: 80, alignment: .leading)
+            if editing, cell.hasRun {
+                TextField(
+                    "Time",
+                    text: Binding(
+                        get: { model.editDraft(lane: cell.lane).time },
+                        set: { model.setEditTime(lane: cell.lane, $0) })
+                )
+                .rosterField()
+                .frame(width: 110)
+                .focused(focus, equals: .completed(heat: row.id, lane: cell.lane))
+                .onSubmit { focus.wrappedValue = nil }
+                .disabled(model.editDraft(lane: cell.lane).outcome != .finished)
+                .accessibilityLabel("Lane \(cell.lane) time in seconds")
+                Picker(
+                    "Outcome",
+                    selection: Binding(
+                        get: { model.editDraft(lane: cell.lane).outcome },
+                        set: { model.setEditOutcome(lane: cell.lane, $0) })
+                ) {
+                    ForEach([LaneOutcome.finished, .dnf, .jumpedRail, .disabled], id: \.self) {
+                        Text(CompletedHeats.label($0)).tag($0)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 130, height: RosterLayout.minControlHeight)
+                .accessibilityLabel("Lane \(cell.lane) outcome")
+            } else {
+                Text(cell.time).font(.system(size: 15).monospacedDigit())
+            }
+            if let place = cell.place {
+                Text("place \(place)").font(.system(size: 13)).foregroundStyle(Theme.color(.inkMuted))
+            }
+            Spacer(minLength: 0)
+            if !editing, row.canRerun, let entry = cell.entry, cell.hasRun {
+                Button("Re-run car") { model.rerunCar(entry, in: row.id) }
+                    .buttonStyle(.link)
+                    .frame(minHeight: RosterLayout.minControlHeight)
+                    .help("Add a one-off heat with only this car, in the same lane")
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
