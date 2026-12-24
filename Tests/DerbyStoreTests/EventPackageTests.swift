@@ -168,7 +168,7 @@ struct EventPackageTests {
             try reopened.database.read { db in
                 #expect(try LevelRecord.fetchCount(db) == 5)
                 let applied = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
-                #expect(applied == ["v1"])
+                #expect(applied == ["v1", "car-number-nullable"])
             }
         }
     }

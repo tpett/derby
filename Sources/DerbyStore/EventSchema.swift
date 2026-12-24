@@ -6,6 +6,9 @@ enum EventSchema {
         migrator.registerMigration("v1") { db in
             try db.execute(sql: v1)
         }
+        migrator.registerMigration("car-number-nullable") { db in
+            try db.execute(sql: carNumberNullable)
+        }
         return migrator
     }
 

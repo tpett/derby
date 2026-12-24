@@ -4,8 +4,8 @@ public struct Entry: Hashable, Sendable {
     public var id: EntryID
     public var racerName: String
     public var carName: String
-    /// A label only; rows refer to entries by `id`.
-    public var carNumber: Int
+    /// A label only; rows refer to entries by `id`. Nil until assigned; positive and unique after.
+    public var carNumber: Int?
     /// `nil` only for Open cars.
     public var levelID: LevelID?
     public var `class`: RacerClass
@@ -19,7 +19,7 @@ public struct Entry: Hashable, Sendable {
     public var removedReason: String?
 
     public init(
-        id: EntryID, racerName: String, carName: String, carNumber: Int, levelID: LevelID?,
+        id: EntryID, racerName: String, carName: String, carNumber: Int?, levelID: LevelID?,
         class: RacerClass, bodyType: BodyType, checkedIn: Bool = false, weight: Weight? = nil,
         inspection: Inspection = .none, overrideReady: Bool = false, withdrawnAt: Date? = nil,
         removedAt: Date? = nil, removedReason: String? = nil

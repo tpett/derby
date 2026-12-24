@@ -33,7 +33,7 @@ The default location is Application Support. Warn when a synced location (iCloud
 | **Event** | title, troop_line, logo_file, date, checkin_time, racing_time, awards_time |
 | **Settings** | lane_count, grouping (`separate`, `mixed`), drop_slowest, weight_limit, awards_per_level, merge_body_types, merge_levels, open_class_enabled, champion_enabled, finalists_per_level, show_photos, standings_top_n (null shows all), stage_and_arm, auto_show_result, result_seconds, standings_seconds, backup_folder, camera_device, timer and display settings |
 | **Level** | name, sort_order, enabled |
-| **Entry** | racer_name, car_name, car_number (unique), level_id (null only for Open), class (`official`, `open`), body_type (`wood`, `printed`), checked_in, weight, inspection (`none`, `passed`, `failed`), override_ready, withdrawn_at, removed_at, removed_reason |
+| **Entry** | racer_name, car_name, car_number (null until assigned; positive and unique when present), level_id (null only for Open), class (`official`, `open`), body_type (`wood`, `printed`), checked_in, weight, inspection (`none`, `passed`, `failed`), override_ready, withdrawn_at, removed_at, removed_reason |
 | **Photo** | entry_id, original_file, crop_file, taken_at |
 | **Heat** | stage (`main`, `runoff`, `champion`, `champion_runoff`), group_key, round (reserved, always 1), sequence, kind (`scheduled`, `one_off`), counts, status (`queued`, `staged`, `armed`, `running`, `done`, `voided`), schedule_id |
 | **HeatLane** | heat_id, lane, entry_id. An empty lane is derived: the entry is withdrawn or removed, or the lane was never filled. The entry is kept so a reinstated car returns. |
