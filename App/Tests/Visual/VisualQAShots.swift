@@ -40,6 +40,7 @@ extension VisualQAScenario {
             Shot(
                 "admin-welcome", width: 1440, height: 900, ManagementView(navigation: AppNavigation(), session: empty)),
             Shot("sheet-create-event", width: 520, height: 700, CreateEventView(session: empty)),
+            Shot("sheet-restore-backup", width: 688, height: 640, RestoreBackupView(session: empty)),
             Shot(
                 "sheet-audit-log", width: 760, height: 600,
                 AuditView(provider: InMemoryAuditProvider(entries: audit))),

@@ -17,7 +17,7 @@ Limits to know about:
 
 - The system sidebar material is not captured off screen: in the full-window renders the sidebar column is a blank white panel. `admin-sidebar.png` renders the same `EventSidebar` view alone, so the sidebar findings below are from that image and the code.
 - Audit rows are timestamped in the machine's local time zone. The slideshow slide on Welcome follows `Date()` and starts at slide 0.
-- Not rendered: print output (check-in sheet and ballots, covered by their own PDF tests), the camera sheet, the test pattern, alerts and confirmation sheets, Simulator-mode banner, and the Restore-from-backup flow (bead `derby-5a3`, not on master yet).
+- Not rendered: print output (check-in sheet and ballots, covered by their own PDF tests), the camera sheet, the test pattern, alerts and confirmation sheets, Simulator-mode banner. The Restore sheet is rendered only in its empty state (no backup folder); the populated list needs a real backup folder.
 - Management screens come in two sizes: 1440x900 (the window) and `-tall`, taller, so content below the fold is visible. Screens that scroll are cut off at 900.
 
 Severity: **High** the screen cannot be used or a required element is missing; **Medium** clearly wrong but usable; **Low** cosmetic or a density difference. "Fixed" means fixed on this branch with the commit named in the history.
@@ -110,12 +110,13 @@ Screenshot: `admin-sidebar.png` (the full-window renders cannot show it). Mockup
 
 ### Welcome, New Event, Audit
 
-Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-audit-log.png`. Not drawn in the mockups.
+Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-restore-backup.png`, `sheet-audit-log.png`. Not drawn in the mockups.
 
 | Discrepancy | Severity | Status |
 |---|---|---|
 | Welcome: New Event... and Open Event... are about 28 px tall despite `.controlSize(.large)`; the list shows full folder paths. | Low | Not fixed |
 | New Event: Location defaults to Application Support as required. The synced-location warning was not triggered, so it was not seen. | | OK / not exercised |
+| Restore From Backup (empty state): system-styled gray buttons and a plain text field rather than the app's 44 px button style; the same "No backup folder is set" sentence appears twice (source row and list overlay). | Low | Not fixed |
 | Audit log: rows read like command slugs ("accept-heat: 1 field changed, 4 records added or removed"). Plain and consistent with the rest. | Low | Not fixed |
 
 ## Public scenes (1920x1080)
