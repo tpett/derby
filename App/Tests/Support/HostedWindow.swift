@@ -9,7 +9,7 @@ final class HostedWindow {
     private(set) var isClosed = false
 
     private static let settledPasses = 3
-    private static let passLimit = 400
+    private static let passLimit = 100
 
     private init(host: NSHostingView<AnyView>, window: NSWindow) {
         self.host = host
@@ -18,15 +18,16 @@ final class HostedWindow {
 
     static func with<V: View, R>(
         _ view: V, size: CGSize, styleMask: NSWindow.StyleMask = .borderless, lightAppearance: Bool = false,
-        _ body: (HostedWindow) async throws -> R
+        isKey: Bool = false, _ body: (HostedWindow) async throws -> R
     ) async rethrows -> R {
-        let hosted = await open(view, size: size, styleMask: styleMask, lightAppearance: lightAppearance)
+        let hosted = await open(
+            view, size: size, styleMask: styleMask, lightAppearance: lightAppearance, isKey: isKey)
         defer { hosted.close() }
         return try await body(hosted)
     }
 
     private static func open<V: View>(
-        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask, lightAppearance: Bool
+        _ view: V, size: CGSize, styleMask: NSWindow.StyleMask, lightAppearance: Bool, isKey: Bool
     ) async -> HostedWindow {
         // SwiftUI builds its accessibility elements only once the process reports an assistive client.
         for name in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
@@ -40,7 +41,7 @@ final class HostedWindow {
         window.isReleasedWhenClosed = false
         if lightAppearance { window.appearance = NSAppearance(named: .aqua) }
         window.contentView = host
-        window.orderFront(nil)
+        if isKey { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
         let hosted = HostedWindow(host: host, window: window)
         await hosted.settle()
         return hosted
@@ -66,9 +67,47 @@ final class HostedWindow {
         RunLoop.current.run(mode: .default, before: Date())
     }
 
+    func sendKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = []) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard
+                let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode)
+            else { return }
+            if type == .keyDown, window.performKeyEquivalent(with: event) { continue }
+            window.sendEvent(event)
+        }
+    }
+
+    func pressReturn() { sendKey("\r", keyCode: 36) }
+
+    func textFields() -> [NSTextField] {
+        func fields(in view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? view.subviews.flatMap(fields)
+        }
+        return fields(in: host)
+    }
+
+    /// The editable field SwiftUI exposes under this accessibility label, matched by where its element sits on screen.
+    func textField(labelled label: String) -> NSTextField? {
+        guard let element = AccessibilityTree.elements(in: host).first(where: { $0.label == label }) else { return nil }
+        let center = CGPoint(x: element.frame.midX, y: element.frame.midY)
+        return textFields().first { field in
+            let frame = field.window?.convertToScreen(field.convert(field.bounds, to: nil)) ?? .zero
+            return frame.contains(center)
+        }
+    }
+
+    /// The field whose editor holds keyboard focus, if a text field has it.
+    var focusedTextField: NSTextField? {
+        (window.firstResponder as? NSTextView).flatMap { $0.delegate as? NSTextField }
+    }
+
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        window.makeFirstResponder(nil)
         window.contentView = nil
         window.orderOut(nil)
         window.close()

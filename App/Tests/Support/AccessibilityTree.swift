@@ -41,4 +41,21 @@ enum AccessibilityTree {
         default: ""
         }
     }
+
+    /// Presses the first button with this label, the way assistive technology would; false if there is none.
+    @discardableResult
+    static func press(_ label: String, in root: NSObject) -> Bool {
+        func visit(_ object: NSObject) -> Bool {
+            if read(object, "accessibilityRole") as? String == NSAccessibility.Role.button.rawValue,
+                read(object, "accessibilityLabel") as? String == label
+            {
+                let press = NSSelectorFromString("accessibilityPerformPress")
+                guard object.responds(to: press) else { return false }
+                _ = object.perform(press)
+                return true
+            }
+            return (read(object, "accessibilityChildren") as? [NSObject] ?? []).contains(where: visit)
+        }
+        return visit(root)
+    }
 }

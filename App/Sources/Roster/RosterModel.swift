@@ -346,6 +346,11 @@ final class RosterModel: ExitGuardedModel {
         return true
     }
 
+    /// What the camera sheet shows when the photo was not taken up; nil when it was.
+    func attachFromCamera(_ url: URL) async -> String? {
+        await attachCapture(from: url) ? nil : message?.text ?? "The photo was not saved."
+    }
+
     func discardCapturedPhoto() {
         if let copy = capturedPhoto.url, draft.pendingPhoto == copy { draft.pendingPhoto = nil }
         capturedPhoto.remove()
