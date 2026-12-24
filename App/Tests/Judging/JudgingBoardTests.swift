@@ -216,6 +216,34 @@ final class JudgingBoardTests: XCTestCase {
         }
     }
 
+    func testCompleteBallotsBlockTheRaceJudgeEvenWhenARulingAlreadyDecidedTheAward() async throws {
+        try await withSettingsFixture { f in
+            let a = try f.car(21)
+            let b = try f.car(12)
+            let panel = try f.judges(3)
+            try f.engine.setRuling(key: creativeWoodL1, entry: a)
+            for judge in panel { try f.engine.castVote(judge: judge, key: creativeWoodL1, entry: b) }
+            let row = try creativeRow(f)
+            XCTAssertFalse(row.canRule)
+            XCTAssertNotNil(row.ruleBlocker)
+            XCTAssertTrue(row.canClearRuling)
+        }
+    }
+
+    func testAnIgnoredRulingCanBeClearedWhileTheVotesDecideTheAward() async throws {
+        try await withSettingsFixture { f in
+            let a = try f.car(21)
+            let b = try f.car(12)
+            let panel = try f.judges(3)
+            try f.engine.setRuling(key: creativeWoodL1, entry: a)
+            try f.moveToOpen(a)
+            for judge in panel { try f.engine.castVote(judge: judge, key: creativeWoodL1, entry: b) }
+            let row = try creativeRow(f)
+            XCTAssertFalse(row.canRule)
+            XCTAssertTrue(row.canClearRuling)
+        }
+    }
+
     func testAnAwardWithoutJudgesSaysSoInsteadOfZeroMissing() async throws {
         try await withSettingsFixture { f in
             try f.car(1)
