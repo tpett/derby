@@ -142,6 +142,7 @@ struct NativeControl: CustomStringConvertible {
     var kind: String
     var label: String
     var frame: CGRect
+    var screenFrame: CGRect
 
     var description: String { "\(kind) \"\(label)\" \(Int(frame.width))x\(Int(frame.height))" }
 
@@ -168,33 +169,38 @@ struct NativeControl: CustomStringConvertible {
                         kind: String(describing: type(of: control)), label: label,
                         frame: CGRect(
                             origin: control.frame.origin,
-                            size: CGSize(width: control.frame.width, height: targetHeight(control)))))
+                            size: CGSize(width: control.frame.width, height: targetHeight(control))),
+                        screenFrame: control.window?.convertToScreen(control.convert(control.bounds, to: nil))
+                            ?? .zero))
             }
             view.subviews.forEach(visit)
         }
         visit(root)
-        return found + hostedRegions(in: root)
+        return found + hostedRegions(in: root, excluding: found)
     }
 
     private static let interactiveRoles: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXTextField",
-        "AXComboBox", "AXSlider", "AXIncrementor",
+        "AXTextArea", "AXComboBox", "AXSlider", "AXIncrementor", "AXDisclosureTriangle",
     ]
 
-    /// SwiftUI draws plain-style buttons itself, with no NSControl; its accessibility proxies carry their hit frames.
+    /// SwiftUI draws plain-style buttons, disclosures and editors without an NSControl; their accessibility
+    /// elements carry the hit frames (zero-area ones are not on screen). Elements standing in for an NSControl already collected are skipped.
     @MainActor
-    private static func hostedRegions(in root: NSView) -> [NativeControl] {
+    private static func hostedRegions(in root: NSView, excluding native: [NativeControl]) -> [NativeControl] {
         func read(_ element: NSObject, _ key: String) -> Any? {
             element.responds(to: NSSelectorFromString(key)) ? element.value(forKey: key) : nil
         }
+        let covered = native.map(\.screenFrame)
         var found: [NativeControl] = []
         func visit(_ element: NSObject) {
-            if String(describing: type(of: element)).contains("AccessibilityNode"),
-                let role = read(element, "accessibilityRole") as? String, interactiveRoles.contains(role),
-                let frame = (read(element, "accessibilityFrame") as? NSValue)?.rectValue
+            if let role = read(element, "accessibilityRole") as? String, interactiveRoles.contains(role),
+                let frame = (read(element, "accessibilityFrame") as? NSValue)?.rectValue,
+                frame.width > 0, frame.height > 0,
+                !covered.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) })
             {
                 let label = read(element, "accessibilityLabel") as? String ?? ""
-                found.append(NativeControl(kind: role, label: label, frame: frame))
+                found.append(NativeControl(kind: role, label: label, frame: frame, screenFrame: frame))
             }
             for child in read(element, "accessibilityChildren") as? [NSObject] ?? [] { visit(child) }
         }
@@ -204,6 +210,7 @@ struct NativeControl: CustomStringConvertible {
 
     @MainActor
     private static func isInteractive(_ control: NSControl) -> Bool {
+        if control is NSScroller { return false }
         if let field = control as? NSTextField { return field.isEditable }
         return true
     }

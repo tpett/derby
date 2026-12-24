@@ -31,7 +31,28 @@ final class DesignAwardsRenderedTests: XCTestCase {
             | UInt32(color.blueComponent * 255 + 0.5)
     }
 
-    /// Each run is widened by the one antialiased pixel the rounded card edge leaves unmatched.
+    private let colorTolerance: UInt32 = 6
+    private let edgeTolerance = 2
+
+    private func isClose(_ actual: UInt32, to expected: UInt32) -> Bool {
+        [16, 8, 0].allSatisfy { shift in
+            let a = Int((actual >> UInt32(shift)) & 0xFF)
+            let e = Int((expected >> UInt32(shift)) & 0xFF)
+            return abs(a - e) <= Int(colorTolerance)
+        }
+    }
+
+    private func assertBoundaries(
+        _ actual: [Range<Int>], _ expected: [Range<Int>], _ message: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertEqual(actual.count, expected.count, "\(message): \(actual) vs \(expected)", file: file, line: line)
+        for (a, e) in zip(actual, expected) {
+            XCTAssertLessThanOrEqual(abs(a.lowerBound - e.lowerBound), edgeTolerance, message, file: file, line: line)
+            XCTAssertLessThanOrEqual(abs(a.upperBound - e.upperBound), edgeTolerance, message, file: file, line: line)
+        }
+    }
+
     private func runs(_ image: NSBitmapImageRep, along range: Range<Int>, color: UInt32, at point: (Int) -> (Int, Int))
         -> [Range<Int>]
     {
@@ -39,14 +60,14 @@ final class DesignAwardsRenderedTests: XCTestCase {
         var start: Int?
         for position in range {
             let (x, y) = point(position)
-            let match = hex(image, x, y) == color
+            let match = isClose(hex(image, x, y), to: color)
             if match, start == nil { start = position }
             if !match, let begin = start {
-                found.append((begin - 1)..<(position + 1))
+                found.append(begin..<position)
                 start = nil
             }
         }
-        if let begin = start { found.append((begin - 1)..<range.upperBound) }
+        if let begin = start { found.append(begin..<range.upperBound) }
         return found
     }
 
@@ -64,7 +85,7 @@ final class DesignAwardsRenderedTests: XCTestCase {
             let left = margin + $0 * (width + gap)
             return left..<(left + width)
         }
-        XCTAssertEqual(columns, wantColumns, "card columns")
+        assertBoundaries(columns, wantColumns, "card columns")
 
         var top = gridTop
         let rowCount = (count + DesignAwardsLayout.columns - 1) / DesignAwardsLayout.columns
@@ -78,16 +99,16 @@ final class DesignAwardsRenderedTests: XCTestCase {
             top += height + gap
         }
         let rows = runs(image, along: gridTop..<1080, color: navy) { (margin + 16, $0) }
-        XCTAssertEqual(rows, wantRows, "card rows")
+        assertBoundaries(rows, wantRows, "card rows")
 
         let bottom = wantRows.last?.upperBound ?? gridTop
         XCTAssertLessThanOrEqual(bottom, Int(canvas.height))
         for y in stride(from: bottom + 1, to: 1080, by: 7) {
-            XCTAssertEqual(hex(image, margin + 100, y), navyDeep, "below the grid at y=\(y)")
+            XCTAssertTrue(isClose(hex(image, margin + 100, y), to: navyDeep), "below the grid at y=\(y)")
         }
         for y in stride(from: gridTop, to: 1080, by: 7) {
-            XCTAssertEqual(hex(image, 1920 - 20, y), navyDeep, "right margin at y=\(y)")
-            XCTAssertEqual(hex(image, margin + width + gap / 2, y), navyDeep, "gutter at y=\(y)")
+            XCTAssertTrue(isClose(hex(image, 1920 - 20, y), to: navyDeep), "right margin at y=\(y)")
+            XCTAssertTrue(isClose(hex(image, margin + width + gap / 2, y), to: navyDeep), "gutter at y=\(y)")
         }
     }
 

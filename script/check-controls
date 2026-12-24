@@ -4,13 +4,21 @@
 # menu/picker/toggle styles stay inside App/Sources/Controls (and the menu-bar commands).
 # Run from the repo root (or pass a root dir as $1).
 set -euo pipefail
+lib=$(cd "$(dirname "$0")/lib" && pwd)
 cd "${1:-$(dirname "$0")/..}"
 [ -d App/Sources ] || exit 0
-hits=$(grep -rnE --include='*.swift' \
-    '\b(Menu|Picker|DatePicker|Toggle|Stepper|Slider)[[:space:]]*(<[^>]*>[[:space:]]*)?[({]|typealias[[:space:]]+[A-Za-z_]+[[:space:]]*=[[:space:]]*(SwiftUI\.)?(Menu|Picker|DatePicker|Toggle|Stepper|Slider)\b|\.(toggleStyle|menuStyle|pickerStyle)\(|\.buttonStyle\(\.(plain|automatic|bordered|borderedProminent|link|borderless)\)|\b(Plain|Borderless|Bordered|BorderedProminent|Default)ButtonStyle\(' \
-    App/Sources | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//|^App/Sources/Controls/|^App/Sources/(DerbyApp|ProjectorCommands)\.swift:' || true)
+ctl='(?:Menu|Picker|DatePicker|Toggle|Stepper|Slider|DisclosureGroup)'
+sty='(?:plain|automatic|bordered|borderedProminent|link|borderless)'
+re="\\b$ctl\\s*(?:<[^>]*>\\s*)?[({]"
+re="$re|typealias\\s+\\w+\\s*=\\s*(?:SwiftUI\\s*\\.\\s*)?$ctl\\b"
+re="$re|\\.\\s*(?:toggleStyle|menuStyle|pickerStyle|disclosureGroupStyle)\\s*\\("
+re="$re|\\.\\s*buttonStyle\\s*\\(\\s*\\.\\s*$sty\\s*\\)"
+re="$re|\\b(?:Plain|Borderless|Bordered|BorderedProminent|Default)ButtonStyle\\s*\\("
+hits=$(find App/Sources -name '*.swift' -not -path 'App/Sources/Controls/*' \
+    -not -name DerbyApp.swift -not -name ProjectorCommands.swift -print0 \
+    | xargs -0 perl "$lib/swiftscan.pl" "$re" || true)
 if [ -n "$hits" ]; then
-    echo "raw control (use TargetMenu, TargetPicker, TargetToggle, TargetRowButtonStyle or TargetLinkButtonStyle from App/Sources/Controls):" >&2
+    echo "raw control (use TargetMenu, TargetPicker, TargetToggle, TargetDisclosure, TargetRowButtonStyle or TargetLinkButtonStyle from App/Sources/Controls):" >&2
     echo "$hits" >&2
     exit 1
 fi

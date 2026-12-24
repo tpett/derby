@@ -44,7 +44,7 @@ final class HitTargetGuardTests: XCTestCase {
     func testAuditLogHasNoShortNativeControl() async throws {
         let result = try await shortControls(["sheet-audit-log"])
         XCTAssertEqual(result.short, [])
-        XCTAssertTrue(result.kinds.contains("AXDisclosureTriangle"), "\(result.kinds)")
+        XCTAssertTrue(result.kinds.contains("AXButton"), "\(result.kinds)")
     }
 
     func testRaceControlHasNoShortNativeControl() async throws {

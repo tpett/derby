@@ -146,6 +146,35 @@ struct TargetToggleStyle: ToggleStyle {
     }
 }
 
+struct TargetDisclosure<Label: View, Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @ViewBuilder var label: Label
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 14)
+                        .accessibilityHidden(true)
+                    label
+                }
+            }
+            .buttonStyle(TargetRowButtonStyle())
+            .accessibilityLabel(title)
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            if expanded {
+                content.padding(.leading, 22)
+            }
+        }
+    }
+}
+
 struct TargetRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
