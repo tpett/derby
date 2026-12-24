@@ -4,8 +4,10 @@ import SwiftUI
 struct RosterScreen: View {
     @State private var model: RosterModel
     @State private var saveError: String?
+    let navigation: AppNavigation
 
-    init(engine: RaceEngine) {
+    init(engine: RaceEngine, navigation: AppNavigation) {
+        self.navigation = navigation
         _model = State(initialValue: RosterModel(engine: engine))
     }
 
@@ -23,6 +25,28 @@ struct RosterScreen: View {
         .background(Theme.color(.paper))
         .foregroundStyle(Theme.color(.ink))
         .navigationTitle("Roster & Check-in")
+        .onAppear {
+            navigation.departureGuard = { [model, navigation] target in
+                guard model.isDirty else { return true }
+                model.requestLeave { if $0 { navigation.leave(to: target) } }
+                return false
+            }
+        }
+        .onDisappear { navigation.departureGuard = nil }
+        .alert(
+            "Save changes to this racer?",
+            isPresented: Binding(
+                get: { model.pendingChange != nil }, set: { if !$0 { model.cancelPendingChange() } })
+        ) {
+            if model.canSaveBeforeLeaving { Button("Save") { Task { await model.saveAndContinue() } } }
+            Button("Discard", role: .destructive) { model.discardAndContinue() }
+            Button("Cancel", role: .cancel) { model.cancelPendingChange() }
+        } message: {
+            Text(
+                model.canSaveBeforeLeaving
+                    ? "The form has changes that are not saved yet, including any photo taken."
+                    : "The form has problems, so it cannot be saved. Discard the changes or go back and fix them.")
+        }
         .alert(
             "Check-in sheet", isPresented: Binding(get: { saveError != nil }, set: { _ in saveError = nil })
         ) {

@@ -68,7 +68,7 @@ struct ManagementView: View {
                 } else if navigation.selection == .settings {
                     SettingsHost(engine: session.engine)
                 } else if navigation.selection == .roster {
-                    RosterHost(engine: session.engine)
+                    RosterHost(engine: session.engine, navigation: navigation)
                 } else if navigation.selection == .judging {
                     JudgingHost(engine: session.engine)
                 } else if navigation.selection == .schedule {

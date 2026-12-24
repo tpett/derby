@@ -34,12 +34,7 @@ final class RosterModel {
 
     let engine: RaceEngine
     private(set) var pendingChange: PendingChange?
-    var isDirty: Bool { false }
-    var canSaveBeforeLeaving: Bool { false }
-    func saveAndContinue() async {}
-    func discardAndContinue() {}
-    func cancelPendingChange() {}
-    func requestLeave(_ completion: @escaping (Bool) -> Void) { completion(true) }
+    private var leaveCompletion: ((Bool) -> Void)?
     var draft: RosterDraft {
         didSet { releaseCapturedPhotoIfReplaced() }
     }
@@ -120,19 +115,28 @@ final class RosterModel {
             ? nil : "Every car already has a number."
     }
 
-    func newRacer() {
-        guard busyReason == nil else { return }
-        resetDraft()
+    /// True when the form differs from the loaded racer, or from a blank form for a new one.
+    var isDirty: Bool { draft != cleanDraft }
+
+    var canSaveBeforeLeaving: Bool { busyReason == nil && draft.problem == nil }
+
+    private var cleanDraft: RosterDraft {
+        if let entry = loadedEntry, !entry.isRemoved { return RosterDraft(entry: entry) }
+        return RosterDraft(defaultLevel: Self.defaultLevel(in: snapshot))
     }
 
-    func edit(_ id: EntryID) {
+    func newRacer() {
         guard busyReason == nil else { return }
-        guard let entry = snapshot.roster.first(where: { $0.id == id }), !entry.isRemoved else {
+        request(.newRacer, dirty: isDirty)
+    }
+
+    func edit(_ id: EntryID, focus: Focus? = nil) {
+        guard busyReason == nil else { return }
+        guard snapshot.roster.contains(where: { $0.id == id && !$0.isRemoved }) else {
             message = Message(text: "That car is no longer in the roster.", isError: true)
             return
         }
-        draft = RosterDraft(entry: entry)
-        message = nil
+        request(.edit(id, focus: focus), dirty: isDirty)
     }
 
     func submitCarNumber() {
@@ -141,16 +145,72 @@ final class RosterModel {
                 $0.carNumber == number && !$0.isRemoved && $0.id != draft.entryID
             })
         else { return }
-        edit(match.id)
+        var typed = draft
+        typed.carNumber = cleanDraft.carNumber
+        request(.edit(match.id, focus: nil), dirty: typed != cleanDraft)
+    }
+
+    func requestLeave(_ completion: @escaping (Bool) -> Void) {
+        finishLeave(false)
+        guard isDirty else { return completion(true) }
+        leaveCompletion = completion
+        pendingChange = .leave
+    }
+
+    func saveAndContinue() async {
+        guard let change = pendingChange, canSaveBeforeLeaving else { return }
+        pendingChange = nil
+        let saved = await save()
+        guard saved else { return finishLeave(false, for: change) }
+        perform(change)
+    }
+
+    func discardAndContinue() {
+        guard let change = pendingChange else { return }
+        pendingChange = nil
+        discardCapturedPhoto()
+        perform(change)
+    }
+
+    func cancelPendingChange() {
+        finishLeave(false)
+        pendingChange = nil
+    }
+
+    private func request(_ change: PendingChange, dirty: Bool) {
+        finishLeave(false)
+        if dirty { pendingChange = change } else { perform(change) }
+    }
+
+    private func perform(_ change: PendingChange) {
+        switch change {
+        case .newRacer: resetDraft()
+        case .edit(let id, let focus): load(id, focus: focus)
+        case .leave: finishLeave(true, for: change)
+        }
+    }
+
+    private func finishLeave(_ proceed: Bool, for change: PendingChange = .leave) {
+        guard change == .leave, let completion = leaveCompletion else { return }
+        leaveCompletion = nil
+        completion(proceed)
+    }
+
+    private func load(_ id: EntryID, focus: Focus?) {
+        guard let entry = snapshot.roster.first(where: { $0.id == id }), !entry.isRemoved else {
+            message = Message(text: "That car is no longer in the roster.", isError: true)
+            return
+        }
+        draft = RosterDraft(entry: entry)
+        message = nil
+        focusRequest = focus
     }
 
     func perform(_ action: RosterRowAction, on id: EntryID) {
         guard busyReason == nil else { return }
         switch action {
         case .checkIn: run { try engine.setCheckedIn(id, true) }
-        case .weigh:
-            edit(id)
-            if draft.entryID == id { focusRequest = .weight }
+        case .weigh: edit(id, focus: .weight)
         case .edit: edit(id)
         }
     }

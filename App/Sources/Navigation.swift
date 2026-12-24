@@ -38,13 +38,30 @@ enum SidebarScreen: CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class AppNavigation {
-    var selection: SidebarScreen = .raceControl
+    private var current: SidebarScreen = .raceControl
     var settingsNotice: String?
     private(set) var timerLabRequested = false
 
+    /// Asked before the sidebar leaves a screen; false means the screen will navigate itself later.
+    @ObservationIgnored var departureGuard: ((SidebarScreen) -> Bool)?
+
+    var selection: SidebarScreen {
+        get { current }
+        set {
+            guard newValue != current else { return }
+            guard departureGuard?(newValue) ?? true else { return }
+            current = newValue
+        }
+    }
+
+    func leave(to screen: SidebarScreen) {
+        departureGuard = nil
+        selection = screen
+    }
+
     func requestTimerLab() {
         selection = .timerDisplay
-        timerLabRequested = true
+        timerLabRequested = selection == .timerDisplay
     }
 
     func consumeTimerLabRequest() -> Bool {

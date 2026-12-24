@@ -35,26 +35,36 @@ final class RosterRowAccessibilityTests: XCTestCase {
             styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        window.orderFront(nil)
+        window.makeKeyAndOrderFront(nil)
         await settle(host)
         return (host, window)
     }
 
-    private func elements(_ root: Any) -> [any NSAccessibilityProtocol] {
-        var found: [any NSAccessibilityProtocol] = []
-        func visit(_ node: Any) {
-            let children = (node as? any NSAccessibilityProtocol)?.accessibilityChildren() ?? []
-            for child in children {
-                if let child = child as? any NSAccessibilityProtocol { found.append(child) }
-                visit(child)
-            }
-        }
-        visit(root)
-        return found
+    /// SwiftUI's accessibility nodes answer the AppKit accessibility selectors without declaring the protocol.
+    private func attribute(_ node: NSObject, _ name: String) -> Any? { node.value(forKey: name) }
+
+    private func children(_ node: NSObject) -> [NSObject] {
+        (attribute(node, "accessibilityChildren") as? [Any] ?? []).compactMap { $0 as? NSObject }
     }
 
-    private func button(_ root: Any, labelled label: String) -> (any NSAccessibilityProtocol)? {
-        elements(root).first { $0.accessibilityRole() == .button && $0.accessibilityLabel() == label }
+    private func elements(_ root: NSObject) -> [NSObject] {
+        children(root).flatMap { [$0] + elements($0) }
+    }
+
+    private func button(_ root: NSObject, labelled label: String) -> NSObject? {
+        elements(root).first {
+            attribute($0, "accessibilityRole") as? String == NSAccessibility.Role.button.rawValue
+                && attribute($0, "accessibilityLabel") as? String == label
+        }
+    }
+
+    private func press(_ node: NSObject, in host: NSView) async {
+        _ = node.perform(NSSelectorFromString("accessibilityPerformPress"))
+        await settle(host)
+    }
+
+    private func isSelected(_ node: NSObject) -> Bool {
+        attribute(node, "isAccessibilitySelected") as? Bool ?? false
     }
 
     func testAnUnnumberedNotHereRowCanBeOpenedForEditingWithoutCheckingTheCarIn() async throws {
@@ -64,7 +74,7 @@ final class RosterRowAccessibilityTests: XCTestCase {
             let (host, window) = await hosted(model)
             defer { window.orderOut(nil) }
             let open = try XCTUnwrap(button(host, labelled: "Open Ann for editing"))
-            XCTAssertTrue(open.accessibilityPerformPress())
+            await press(open, in: host)
             XCTAssertEqual(model.draft.entryID, id)
             XCTAssertEqual(model.draft.racerName, "Ann")
             XCTAssertFalse(f.engine.snapshot.roster[0].checkedIn)
@@ -81,8 +91,8 @@ final class RosterRowAccessibilityTests: XCTestCase {
             defer { window.orderOut(nil) }
             let selected = try XCTUnwrap(button(host, labelled: "Open Ann for editing"))
             let other = try XCTUnwrap(button(host, labelled: "Open Bo for editing"))
-            XCTAssertEqual(selected.accessibilityValue() as? Int, 1)
-            XCTAssertNotEqual(other.accessibilityValue() as? Int, 1)
+            XCTAssertTrue(isSelected(selected))
+            XCTAssertFalse(isSelected(other))
         }
     }
 
@@ -96,7 +106,7 @@ final class RosterRowAccessibilityTests: XCTestCase {
             let (host, window) = await hosted(model)
             defer { window.orderOut(nil) }
             let open = try XCTUnwrap(button(host, labelled: "Open Bo for editing"))
-            XCTAssertTrue(open.accessibilityPerformPress())
+            await press(open, in: host)
             XCTAssertEqual(model.pendingChange, .edit(second, focus: nil))
             XCTAssertEqual(model.draft.weight, "4.50")
         }

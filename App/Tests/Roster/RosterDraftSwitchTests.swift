@@ -229,4 +229,18 @@ final class RosterDraftSwitchTests: XCTestCase {
             XCTAssertEqual(m.pendingChange, .edit(other, focus: nil))
         }
     }
+
+    func testTheSidebarStaysOnTheScreenWhileItsGuardRefusesAndLeavesOnceTold() {
+        let navigation = AppNavigation()
+        navigation.selection = .roster
+        var asked: [SidebarScreen] = []
+        navigation.departureGuard = { asked.append($0); return false }
+        navigation.selection = .schedule
+        XCTAssertEqual(navigation.selection, .roster)
+        XCTAssertEqual(asked, [.schedule])
+        navigation.leave(to: .schedule)
+        XCTAssertEqual(navigation.selection, .schedule)
+        navigation.selection = .judging
+        XCTAssertEqual(navigation.selection, .judging)
+    }
 }
