@@ -218,26 +218,47 @@ private let roster: [Entry] = [
 }
 
 @Suite struct HeatPlanLockTests {
-    static let kinds: [HeatKind] = [.scheduled, .oneOff]
-    static let stages: [HeatStage] = [.main, .runoff, .champion, .championRunoff]
+    struct Case: Sendable, CustomTestStringConvertible {
+        var status: HeatStatus
+        var kind: HeatKind
+        var stage: HeatStage
+        var counts: Bool
+        var accepted: Bool
+        var testDescription: String { "\(status) \(kind) \(stage) counts=\(counts) accepted=\(accepted)" }
+    }
+
+    static let cases: [Case] = {
+        let kinds: [HeatKind] = [.scheduled, .oneOff]
+        let stages: [HeatStage] = [.main, .runoff, .champion, .championRunoff]
+        return HeatStatus.allCases.flatMap { status in
+            kinds.flatMap { kind in
+                stages.flatMap { stage in
+                    [true, false].flatMap { counts in
+                        [true, false].map { accepted in
+                            Case(
+                                status: status, kind: kind, stage: stage, counts: counts,
+                                accepted: accepted)
+                        }
+                    }
+                }
+            }
+        }
+    }()
 
     @Test func emptyHeatListCanRebuild() {
         #expect(HeatPlan.canRebuild(heats: []))
     }
 
-    @Test(
-        arguments: HeatStatus.allCases, kinds, stages, [true, false], [true, false])
-    func lockFollowsAcceptedRunsOnly(
-        status: HeatStatus, kind: HeatKind, stage: HeatStage, counts: Bool, accepted: Bool
-    ) {
+    @Test(arguments: cases)
+    func lockFollowsAcceptedRunsOnly(c: Case) {
         let heats = [
             Heat(id: 1, sequence: 1),
             Heat(
-                id: 2, stage: stage, kind: kind, sequence: 2, counts: counts, status: status,
-                hasAcceptedRuns: accepted),
+                id: 2, stage: c.stage, kind: c.kind, sequence: 2, counts: c.counts,
+                status: c.status, hasAcceptedRuns: c.accepted),
             Heat(id: 3, sequence: 3, status: .voided),
         ]
-        #expect(HeatPlan.canRebuild(heats: heats) == !accepted)
+        #expect(HeatPlan.canRebuild(heats: heats) == !c.accepted)
     }
 }
 
