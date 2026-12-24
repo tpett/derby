@@ -30,4 +30,22 @@ struct DisplayPagingTests {
         #expect(DisplayPaging.pageCount(rows: Int.max, topN: nil) == Int.max / 10 + 1)
         #expect(DisplayPaging.pageCount(rows: Int.max - 1, topN: Int.max) == Int.max / 10 + 1)
     }
+
+    @Test func topNKeepsEveryCarTiedWithinTheFirstNPlaces() {
+        let places = [1, 2, 2, 4, 5]
+        #expect(DisplayPaging.visibleRows(places: places, topN: 2) == 3)
+        #expect(DisplayPaging.visibleRows(places: places, topN: 1) == 1)
+        #expect(DisplayPaging.visibleRows(places: places, topN: 3) == 3)
+        #expect(DisplayPaging.visibleRows(places: places, topN: 4) == 4)
+        #expect(DisplayPaging.visibleRows(places: places, topN: nil) == 5)
+        #expect(DisplayPaging.visibleRows(places: places, topN: 0) == 0)
+        #expect(DisplayPaging.visibleRows(places: [], topN: 3) == 0)
+    }
+
+    @Test func tieAwarePageCountGrowsWhenTiesSpillPastAPage() {
+        let places = Array(repeating: 1, count: 11)
+        #expect(DisplayPaging.pageCount(places: places, topN: 1) == 2)
+        #expect(DisplayPaging.pageCount(rows: 11, topN: 1) == 1)
+        #expect(DisplayPaging.pageCount(places: [], topN: nil) == 1)
+    }
 }

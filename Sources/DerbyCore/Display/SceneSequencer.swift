@@ -57,26 +57,58 @@ public struct SceneSequencer: Hashable, Sendable {
     }
 
     public mutating func advance(to now: DisplayInstant, settings: Settings, standingsRows: Int) {
+        advance(
+            to: now, settings: settings,
+            pages: DisplayPaging.pageCount(rows: standingsRows, topN: settings.standingsTopN))
+    }
+
+    /// Like `advance(to:settings:standingsRows:)`, with Top N counted by place so tied cars stay.
+    public mutating func advance(to now: DisplayInstant, settings: Settings, standingsPlaces: [Int]) {
+        advance(
+            to: now, settings: settings,
+            pages: DisplayPaging.pageCount(places: standingsPlaces, topN: settings.standingsTopN))
+    }
+
+    public func nextChange(settings: Settings, standingsRows: Int) -> DisplayInstant? {
+        phase.map {
+            deadline(
+                of: $0, settings: settings,
+                pages: DisplayPaging.pageCount(rows: standingsRows, topN: settings.standingsTopN))
+        }
+    }
+
+    public func nextChange(settings: Settings, standingsPlaces: [Int]) -> DisplayInstant? {
+        phase.map {
+            deadline(
+                of: $0, settings: settings,
+                pages: DisplayPaging.pageCount(places: standingsPlaces, topN: settings.standingsTopN))
+        }
+    }
+
+    /// Zero-based page of the standings view at `now`, counted from when the scene appeared.
+    public func standingsPage(at now: DisplayInstant, settings: Settings, standingsRows: Int) -> Int {
+        page(at: now, pages: DisplayPaging.pageCount(rows: standingsRows, topN: settings.standingsTopN))
+    }
+
+    public func standingsPage(at now: DisplayInstant, settings: Settings, standingsPlaces: [Int]) -> Int {
+        page(at: now, pages: DisplayPaging.pageCount(places: standingsPlaces, topN: settings.standingsTopN))
+    }
+
+    private func page(at now: DisplayInstant, pages: Int) -> Int {
+        guard let elapsed = now.microseconds(since: sceneStart), elapsed > 0 else { return 0 }
+        let step = Int64(DisplayPaging.pageSeconds) * 1_000_000
+        return Int((elapsed / step) % Int64(pages))
+    }
+
+    private mutating func advance(to now: DisplayInstant, settings: Settings, pages: Int) {
         while let phase {
-            let end = deadline(of: phase, settings: settings, rows: standingsRows)
+            let end = deadline(of: phase, settings: settings, pages: pages)
             guard now >= end else { return }
             switch phase {
             case .result(let group): show(.standings(group), at: end, phase: .standings, hold: false)
             case .standings: show(.upNext, at: end, phase: nil, hold: false)
             }
         }
-    }
-
-    public func nextChange(settings: Settings, standingsRows: Int) -> DisplayInstant? {
-        phase.map { deadline(of: $0, settings: settings, rows: standingsRows) }
-    }
-
-    /// Zero-based page of the standings view at `now`, counted from when the scene appeared.
-    public func standingsPage(at now: DisplayInstant, settings: Settings, standingsRows: Int) -> Int {
-        let pages = DisplayPaging.pageCount(rows: standingsRows, topN: settings.standingsTopN)
-        guard let elapsed = now.microseconds(since: sceneStart), elapsed > 0 else { return 0 }
-        let step = Int64(DisplayPaging.pageSeconds) * 1_000_000
-        return Int((elapsed / step) % Int64(pages))
     }
 
     private mutating func show(
@@ -88,12 +120,11 @@ public struct SceneSequencer: Hashable, Sendable {
         manualHold = hold
     }
 
-    private func deadline(of phase: Phase, settings: Settings, rows: Int) -> DisplayInstant {
+    private func deadline(of phase: Phase, settings: Settings, pages: Int) -> DisplayInstant {
         switch phase {
         case .result:
             return sceneStart.adding(seconds: settings.resultSeconds)
         case .standings:
-            let pages = DisplayPaging.pageCount(rows: rows, topN: settings.standingsTopN)
             let (pass, overflow) = pages.multipliedReportingOverflow(by: DisplayPaging.pageSeconds)
             let fullPass = pages > 1 ? (overflow ? Int.max : pass) : 0
             return sceneStart.adding(seconds: max(settings.standingsSeconds, fullPass))
