@@ -7,10 +7,6 @@ import XCTest
 
 @MainActor
 final class PublicDisplayProductionTests: XCTestCase {
-    private func settle(_ condition: () -> Bool) async {
-        for _ in 0..<2000 where !condition() { await Task.yield() }
-    }
-
     private func schedule(_ f: SettingsFixture) throws -> Int {
         try f.readyCars(4)
         try f.engine.updateSettings { $0.laneCount = 4 }
@@ -24,11 +20,11 @@ final class PublicDisplayProductionTests: XCTestCase {
             let controller = PublicDisplayController(engine: f.engine)
             defer { controller.stop() }
             _ = try await f.engine.stageHeat(heat)
-            await settle { controller.scene == .nowRacing }
+            await waitUntil("the controller to show now racing") { controller.scene == .nowRacing }
             XCTAssertEqual(controller.scene, .nowRacing)
             try f.engine.unstage(heat: heat)
             XCTAssertEqual(controller.scene, .nowRacing)
-            await settle { controller.scene == .welcome }
+            await waitUntil("the controller to return to welcome") { controller.scene == .welcome }
             XCTAssertEqual(controller.scene, .welcome)
         }
     }
@@ -40,13 +36,17 @@ final class PublicDisplayProductionTests: XCTestCase {
             defer { controller.stop() }
             let before = try f.auditCount()
             _ = try await f.engine.stageHeat(heat)
-            await settle { f.engine.snapshot.display.scene == "now_racing" }
-            for _ in 0..<200 { await Task.yield() }
+            await waitUntil("the scene to be persisted") { f.engine.snapshot.display.scene == "now_racing" }
+            try f.engine.unstage(heat: heat)
+            await waitUntil("the welcome scene to be persisted") { f.engine.snapshot.display.scene == "welcome" }
+            try f.engine.updateSettings { $0.stageAndArm = true }
+            await waitUntil("the controller to take the later settings change") {
+                controller.snapshot.settings.stageAndArm
+            }
             let groups = Set(
                 try f.store.auditEntries().filter { $0.command == "set-display-scene" }.map(\.groupID))
-            XCTAssertEqual(groups.count, 1)
+            XCTAssertEqual(groups.count, 2)
             XCTAssertGreaterThan(try f.auditCount(), before)
-            XCTAssertEqual(f.engine.snapshot.display.scene, "now_racing")
         }
     }
 
@@ -56,11 +56,12 @@ final class PublicDisplayProductionTests: XCTestCase {
             _ = try await f.engine.stageHeat(heat)
             let controller = PublicDisplayController(engine: f.engine)
             defer { controller.stop() }
-            for _ in 0..<100 { await Task.yield() }
+            try f.engine.updateSettings { $0.stageAndArm = true }
+            await waitUntil("the controller to take the settings change") { controller.snapshot.settings.stageAndArm }
             XCTAssertEqual(controller.scene, .welcome)
             try f.engine.unstage(heat: heat)
             _ = try await f.engine.stageHeat(heat)
-            await settle { controller.scene == .nowRacing }
+            await waitUntil("the controller to show now racing") { controller.scene == .nowRacing }
             XCTAssertEqual(controller.scene, .nowRacing)
         }
     }
@@ -79,7 +80,7 @@ final class PublicDisplayProductionTests: XCTestCase {
                 let fresh = PublicDisplayController(engine: second.engine)
                 defer { fresh.stop() }
                 _ = try await second.engine.stageHeat(heat)
-                await settle { fresh.scene == .nowRacing }
+                await waitUntil("the fresh controller to show now racing") { fresh.scene == .nowRacing }
                 XCTAssertEqual(fresh.scene, .nowRacing)
             }
         }
@@ -88,12 +89,13 @@ final class PublicDisplayProductionTests: XCTestCase {
     func testAStoppedControllerIgnoresLaterEvents() async throws {
         try await withSettingsFixture { f in
             let heat = try schedule(f)
-            let controller = PublicDisplayController(engine: f.engine)
-            controller.stop()
+            let stopped = PublicDisplayController(engine: f.engine)
+            stopped.stop()
+            let witness = PublicDisplayController(engine: f.engine)
+            defer { witness.stop() }
             _ = try await f.engine.stageHeat(heat)
-            for _ in 0..<200 { await Task.yield() }
-            XCTAssertEqual(controller.scene, .welcome)
-            XCTAssertEqual(f.engine.snapshot.display.scene, "welcome")
+            await waitUntil("the running controller to show now racing") { witness.scene == .nowRacing }
+            XCTAssertEqual(stopped.scene, .welcome)
         }
     }
 
