@@ -2,7 +2,7 @@
 
 Work in order. The track comes last because nobody has it yet. The timer adapter and its simulator come before Race Control, so heats can be armed and run without typing four times.
 
-Dates (fill in; see [decisions.md](decisions.md#still-needed-from-the-owner)):
+The event date, the feature-freeze date and the laptop's macOS version are unresolved prerequisites. Confirm them before milestone 0 starts (see [decisions.md](decisions.md#still-needed-from-the-owner)). Dates:
 
 | Date | Value |
 |---|---|
@@ -36,7 +36,7 @@ The event can run on milestones 1 to 6 alone (core, storage, roster, adapter wit
 | Camera capture is unreliable | Pick another camera, use the file picker, drag and drop, or a separate capture window |
 | AirPlay lags or drops | Wired connection. Bring the adapter and a spare cable. |
 | The laptop fails | Backups go to a configurable destination such as an external volume. Open the latest on a second Mac with the app installed. Test this at rehearsal. |
-| A lane or sensor dies mid-event | Leave that lane empty, or flag cars for make-up heats. Grouping is locked after the first accepted heat. |
+| A lane or sensor dies mid-event | Sensor failure only: enter that lane's time by hand (stopwatch or finish judge) and continue. Physical lane damage: pause racing and repair. The lane count stays locked, and no car is left without a run in a lane. |
 | First SwiftUI project for the owner | Logic lives in `DerbyCore`, testable from the command line |
 
 ## Deferred

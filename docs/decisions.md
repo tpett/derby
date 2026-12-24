@@ -50,12 +50,12 @@ The rules leave these open. All are approved; build them as written.
 | D12 | One round only. Each car races once in every lane. | Multi-round scoring was undefined; it is not in version 1. |
 | D13 | Grouping and lane count lock after the first accepted heat. Late arrivals get counting make-up heats. | Mid-race regeneration is the hardest algorithm and has no acceptance test. |
 | D14 | Staging and arming are separate. "Stage and arm in one step" is a setting, off by default. | Cars are still being placed after staging. |
-| D15 | The event folder defaults to Application Support. Backups go to a configurable destination with tiered retention. | Synced folders can corrupt SQLite and expose photos; a failed laptop must be survivable. |
+| D15 | The event folder defaults to Application Support. Backups go to a configurable destination with tiered retention. Each immutable photo is copied once there and shared by snapshots. | Synced folders can corrupt SQLite and expose photos; a failed laptop must be survivable, so a backup must not depend on the laptop's disk. |
 | D16 | The Race Judge is never blocked: the champion race can be built with unsettled levels, after confirmation. | The operator can always override. |
 
 ## Still needed from the owner
 
-Milestone 0 needs the macOS version. Milestone 10 needs the timer. Nothing else blocks milestones 1 to 6.
+The event date, the feature-freeze date and the laptop's macOS version are unresolved prerequisites. Confirm them before milestone 0 starts. Milestone 10 needs the timer. Nothing else blocks milestones 1 to 6.
 
 - Event date.
 - Feature-freeze date.

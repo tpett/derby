@@ -97,7 +97,7 @@ Read-only, 1920×1080, no controls, no scrolling.
 ![Design Awards](screens/public-design-awards.png)
 [HTML](screens/html/public-design-awards.html)
 
-- One level and body type at a time, four awards.
+- One award group at a time, four awards. A group is a level and body type, or the merged group when merge levels or merge body types is on, with a combined label.
 - Only decided awards appear. Undecided ones are left out and the operator is warned first.
 - Space and the arrow keys on the laptop move between groups, skipping empty ones.
 
@@ -124,7 +124,8 @@ The operator spends the day here.
 - Heat states are Queued, Staged, Armed, Running, Done and Voided. The chip shows STAGED once placed, then ARMED and RUNNING.
 - Each lane has racer, car, live place, editable time and outcome. Editing a time recomputes places at once.
 - **Accept result** is enabled when every car has a time or an unfinished outcome. Return triggers it when no field has focus.
-- **Re-run heat** asks for confirmation only on a Done heat.
+- **Re-run heat** before acceptance aborts an Armed or Running heat back to Staged; its unaccepted results stay in audit history and do not count. After Done, it builds a new one-off heat (same stage and counts flag). Only one heat is Staged, Armed or Running at a time. Confirms only on a Done heat.
+- Typed times can be accepted from Staged, Armed or Running.
 - **Swap lanes** picks two lanes. After a run it flags the affected cars "needs make-up lane" and offers a counting one-off heat.
 - **Force end** ends a Running heat early through the adapter. Disabled if the driver does not support it.
 - **Unstage** returns a Staged heat to Queued. **Disarm** returns an Armed heat to Staged.
@@ -143,7 +144,7 @@ The operator spends the day here.
 
 **Completed heats**
 
-- Newest first. Edit times, Re-run, Void (or Restore). Re-running a single car builds a counting one-off heat with that car in the same lane. Restoring a voided heat leaves any later accepted run as the counting run.
+- Newest first. Edit times, Re-run, Void (or Restore). Re-running a single car builds a counting one-off heat with that car in the same lane. Restoring a Voided heat is always allowed; a later replacement run keeps counting for its lane.
 - Unresolved ties appear above this list with "Build run-off".
 
 **Keys:** Return accepts, ⌘R re-runs, ⌘N stages the next heat, ⌘1 to ⌘7 pick scenes. The six sidebar screens use ⌥⌘1 to ⌥⌘6.
@@ -183,12 +184,12 @@ The operator spends the day here.
 ![Design Judging](screens/admin-judging.png)
 [HTML](screens/html/admin-judging.html)
 
-- Pick a level and body type, then enter each judge's ballot. Each level button shows a check when all its awards are decided.
+- Pick an award group, then enter each judge's ballot. Groups follow the merge levels and merge body types settings, with combined labels and eligible-car lists. Each level button shows a check when all its awards are decided.
 - Result shows the winner and votes, a tie with a Race Judge picker, or how many votes are missing. The Race Judge may rule on any undecided award, not only ties.
 - "Record winner directly" sets an award's winner without entering ballots.
 - Votes for a car whose level, body type or class has since changed are ignored and flagged.
 - Rules are in [race-rules.md](race-rules.md#design-awards).
-- "Print ballots" makes one sheet per judge per level and body type, listing eligible cars.
+- "Print ballots" makes one sheet per judge per award group, listing the group's eligible cars.
 - Removing a judge who has voted asks first and deletes those votes.
 
 ### Timer & Display
