@@ -159,12 +159,11 @@ private struct LaneRow: View {
     private var occupant: some View {
         switch lane.occupant {
         case .car(let car):
-            VStack(alignment: .leading) {
-                HStack(spacing: 6) {
-                    Text(car.number).font(Theme.font(size: 18, weight: .bold)).fixedSize()
-                    if !car.name.isEmpty {
-                        Text(car.name).font(Theme.font(size: 16)).lineLimit(1)
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(car.number).font(Theme.font(size: 18, weight: .bold))
+                if !car.name.isEmpty {
+                    Text(car.name).font(Theme.font(size: 15, weight: .semibold))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Text(car.racer).font(Theme.font(size: 14)).foregroundStyle(Theme.color(.inkMuted)).lineLimit(1)
             }
