@@ -1,4 +1,6 @@
-# ORSSerialPort link findings (unresolved)
+# ORSSerialPort link findings (superseded)
+
+**Superseded.** The production link is `PosixSerialLink` (termios, a dedicated read thread, an exclusive open), not ORSSerialPort, which cannot open a pty and so could not be tested end to end without hardware. The requirements below still describe what the link must guarantee; the pty tests in `Tests/DerbyTimerTests/Serial/PosixSerialLinkTests.swift` cover each one that a pty can show.
 
 ORSSerialPort 2.1.0, from reading `ORSSerialPort.m`. Nothing here was run against a real device (M0.3b). Slice 4.3 ships `SerialLink`, `SerialLinkEvent` and `SerialTimerAdapter` against a fake link; the production link over `ORSSerialPort` does not exist yet.
 

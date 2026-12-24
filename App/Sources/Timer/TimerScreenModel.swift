@@ -26,11 +26,13 @@ final class TimerScreenModel {
     private(set) var logLines: [String] = []
     private(set) var logStatus: String?
     private(set) var error: String?
-    let detectedPorts: [String]
+    private(set) var detectedPorts: [String] = []
+    private(set) var showSystemPorts = false
 
     @ObservationIgnored let hub: TimerHub
     @ObservationIgnored private let logWriter: any TimerLogWriting
     @ObservationIgnored private let logLimit: Int
+    @ObservationIgnored private let ports: any SerialPortListing
     private var timerSettings: TimerSettings
     private(set) var isStartingTestRun = false
     private var hasStoredRows = false
@@ -47,8 +49,9 @@ final class TimerScreenModel {
         self.hub = hub
         self.logWriter = logWriter
         self.logLimit = logLimit
-        detectedPorts = ports.portNames()
+        self.ports = ports
         timerSettings = (try? hub.engine.timerSettings()) ?? TimerSettings()
+        refreshPorts()
     }
 
     var engine: RaceEngine { hub.engine }
@@ -56,8 +59,47 @@ final class TimerScreenModel {
     var laneCount: Int { engine.snapshot.settings.laneCount }
     var timerState: TimerState { engine.timerState }
 
+    var selectedPort: String? { hub.serialPort }
+
+    func refreshPorts() {
+        detectedPorts = ports.portNames(includeSystem: showSystemPorts)
+        if hub.serialPort == nil, detectedPorts.count == 1 { hub.selectSerialPort(detectedPorts[0]) }
+    }
+
+    func setShowSystemPorts(_ show: Bool) {
+        showSystemPorts = show
+        refreshPorts()
+    }
+
+    func selectPort(_ path: String) {
+        hub.selectSerialPort(path)
+    }
+
+    func makeLab(store: TimerProfileStore) -> TimerLabModel {
+        TimerLabModel(hub: hub, store: store, makeCaptureLink: { [hub] in hub.makeCaptureLink() })
+    }
+
     var serialUnavailableReason: String? {
-        "No driver for a USB track timer yet. Use the Simulator or enter times by hand."
+        if eventProfileName == nil { return TimerMessages.text(for: TimerSwitchError.noProfile) }
+        if detectedPorts.isEmpty {
+            return "No USB serial port found. Plug the timer in, then press Refresh ports."
+        }
+        guard let port = selectedPort else { return "Choose a serial port first." }
+        if !detectedPorts.contains(port) {
+            return "The chosen port is not plugged in. Plug the timer in, then press Refresh ports."
+        }
+        return nil
+    }
+
+    var connectionDetail: String? {
+        guard choice == .usb else { return nil }
+        switch timerState.connection {
+        case .detached: return nil
+        case .connected: return selectedPort.map { "Connected on \(($0 as NSString).lastPathComponent)." }
+        case .disconnected:
+            return "The timer is not answering. Check the USB cable and power; Derby retries every "
+                + "\(RaceEngine.reconnectDelaySeconds) seconds."
+        }
     }
 
     var connectionSummary: String {

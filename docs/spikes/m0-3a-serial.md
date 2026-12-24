@@ -92,7 +92,25 @@ Put the port behind a small protocol so tests inject bytes and disconnects witho
 - **Demonstrated:** `close()` then `open()` on the same port object while the device is present (check 6), with rx working afterwards.
 - **Untested:** any automatic reconnect after an unplug. That covers rediscovery in `availablePorts`, the path staying stable, reopen after the device returns, and the 2 second loop itself. The spike has no retry loop and a pty cannot be unplugged and replugged. M0.3b step 9 is the first real evidence.
 
+## M0.3b status after the POSIX link (bead derby-4v7.6)
+
+The app now opens ports with `PosixSerialLink`, not ORSSerialPort, so steps 3 and 4 and the ORSSerialPort callback rows above no longer apply. A pty pair drives the real link in `PosixSerialLinkTests`.
+
+**Automated (pty, no hardware):** bytes in and out unchanged including `00 FF 7F 80 0D`; baud, data bits, parity, stop bits, raw mode and no flow control read back with `tcgetattr`; a second link refused with `EBUSY`; close ordering (`.closed` after every received byte), reopen, and the termios restored on close; the master closing reported as `.removed` once and the link still closing; a device node vanishing from its directory reported as `.removed`; a missing path reported as `ENOENT`; a profile adapter parsing results and reporting `Device removed`.
+
+**Manual, needs the owner and a real device (still unverified):**
+
+- Enumeration: the timer's chip appears as `/dev/cu.*` and passes the Bluetooth and debug-port filter.
+- Exclusive open: `TIOCEXCL` makes a second program fail with `EBUSY`. A pty ignores it, so only the in-process refusal is tested.
+- A nonstandard baud rate through `IOSSIOSPEED`, and that the adapter accepts each rate the timer needs.
+- Unplug while open: the read ends with `ENXIO` or `EIO` (or `/dev` loses the node) and Race Control shows the disconnect, with no CPU spin (check Activity Monitor).
+- Replug: the same path returns, the 2 second retry reconnects, and bytes flow. Try another USB port and a hub.
+- Test connection and Timer Lab live capture against the real timer, then one full heat.
+
 ## Checklist for the owner: M0.3b (real USB serial device)
+
+Steps 1 to 4 below were written for ORSSerialPort. Run them with Derby itself instead: plug the device in, choose Track timer (USB) in Timer & Display, and use Test connection and Timer Lab capture. Record the results in this file.
+
 
 Any USB-serial device will do: an adapter, an Arduino, a GPS puck, a label printer's serial mode, or the timer itself. Needs the Mac that will run the event, in case drivers differ.
 

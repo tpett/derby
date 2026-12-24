@@ -45,7 +45,7 @@ The rules leave these open. All are approved; build them as written.
 | D7 | The Open class has its own schedule, standings and podium. It is not in design awards or the champion race. | Keeps official results clean. |
 | D8 | Runs of withdrawn and removed cars stay in history but are not ranked. | |
 | D9 | Averages are compared after rounding to 4 decimals. Equal at that precision is a tie. | What the audience sees decides ties. |
-| D10 | SQLite through GRDB, serial through ORSSerialPort, macOS 14 minimum. | See [architecture.md](architecture.md). |
+| D10 | SQLite through GRDB, serial through POSIX termios on `/dev/cu.*` (ORSSerialPort cannot open a pty, so it could not be tested without hardware), macOS 14 minimum. | See [architecture.md](architecture.md). |
 | D11 | The one-minute repair limit for a disabled car is timed by an official, not the app. | |
 | D12 | One round only. Each car races once in every lane. | Multi-round scoring was undefined; it is not in version 1. |
 | D13 | Grouping and lane count lock after the first accepted heat. Late arrivals get counting make-up heats. | Mid-race regeneration is the hardest algorithm and has no acceptance test. |

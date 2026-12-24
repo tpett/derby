@@ -8,26 +8,38 @@ import Observation
 final class TimerHub {
     let engine: RaceEngine
     let scheduler: any TimerScheduler
-    @ObservationIgnored private let makeAdapter: @MainActor (TimerChoice) -> (any TimerAdapter)?
+    @ObservationIgnored private let makeAdapter: (@MainActor (TimerChoice) -> (any TimerAdapter)?)?
+    @ObservationIgnored private let makeLink: @MainActor (String) -> any SerialLink
 
     @ObservationIgnored private var activeAdapter: (any TimerAdapter)?
 
     private(set) var choice: TimerChoice = .manual
     private(set) var isSwitching = false
+    private(set) var serialPort: String?
 
     init(
         engine: RaceEngine, scheduler: any TimerScheduler = LiveTimerScheduler(),
-        makeAdapter: @escaping @MainActor (TimerChoice) -> (any TimerAdapter)? = TimerHub.defaultAdapter
+        makeAdapter: (@MainActor (TimerChoice) -> (any TimerAdapter)?)? = nil,
+        makeLink: @escaping @MainActor (String) -> any SerialLink = { PosixSerialLink(path: $0) }
     ) {
         self.engine = engine
         self.scheduler = scheduler
         self.makeAdapter = makeAdapter
+        self.makeLink = makeLink
     }
 
     static let commandInFlightReason = "The timer is busy arming. Wait for it to finish or stop the test run."
 
-    static func defaultAdapter(_ choice: TimerChoice) -> (any TimerAdapter)? {
-        choice == .simulator ? SimulatorTimer() : nil
+    func selectSerialPort(_ path: String?) {
+        serialPort = path
+    }
+
+    func makeCaptureLink() -> (any SerialLink)? {
+        serialPort.map(makeLink)
+    }
+
+    var isUSBActive: Bool {
+        choice == .usb && engine.timerState.connection != .detached
     }
 
     var isSimulatorActive: Bool {
@@ -85,7 +97,8 @@ final class TimerHub {
             choice = .manual
             return
         }
-        guard let adapter = makeAdapter(next) else { throw TimerSwitchError.unavailable }
+        let recorder = ConnectErrorRecorder()
+        let adapter = try adapter(for: next, recorder: recorder)
         do {
             try await engine.attachTimer(adapter, scheduler: scheduler)
             activeAdapter = adapter
@@ -95,7 +108,63 @@ final class TimerHub {
                 activeAdapter = nil
                 choice = .manual
             }
+            if case .timerCommandFailed = error, let failure = recorder.failure {
+                throw TimerSwitchError.serial(failure)
+            }
             throw TimerSwitchError.engine(error)
         }
     }
+
+    private func adapter(for choice: TimerChoice, recorder: ConnectErrorRecorder) throws -> any TimerAdapter {
+        if let makeAdapter {
+            guard let adapter = makeAdapter(choice) else { throw TimerSwitchError.unavailable }
+            return adapter
+        }
+        switch choice {
+        case .simulator: return SimulatorTimer()
+        case .usb:
+            guard let port = serialPort else { throw TimerSwitchError.noPort }
+            guard let profile = (try? engine.timerSettings())?.profile else { throw TimerSwitchError.noProfile }
+            guard let serial = try? SerialTimerAdapter(link: makeLink(port), profile: profile) else {
+                throw TimerSwitchError.noProfile
+            }
+            return recorder.wrapping(serial)
+        case .manual: throw TimerSwitchError.unavailable
+        }
+    }
+}
+
+/// The engine reduces a failed connect to text; this keeps the typed serial error for the operator message.
+@MainActor
+private final class ConnectErrorRecorder {
+    private(set) var failure: SerialAdapterError?
+
+    func wrapping(_ adapter: SerialTimerAdapter) -> any TimerAdapter {
+        RecordingAdapter(inner: adapter) { [weak self] in self?.failure = $0 }
+    }
+}
+
+private final class RecordingAdapter: TimerAdapter, @unchecked Sendable {
+    let inner: SerialTimerAdapter
+    let record: @MainActor (SerialAdapterError) -> Void
+
+    init(inner: SerialTimerAdapter, record: @escaping @MainActor (SerialAdapterError) -> Void) {
+        self.inner = inner
+        self.record = record
+    }
+
+    var events: AsyncStream<TimerEvent> { inner.events }
+    var supportsForceEnd: Bool { inner.supportsForceEnd }
+
+    func connect() async throws {
+        do { try await inner.connect() } catch let error as SerialAdapterError {
+            await record(error)
+            throw error
+        }
+    }
+
+    func disconnect() async { await inner.disconnect() }
+    func reset() async throws { try await inner.reset() }
+    func arm(lanes: Set<Int>) async throws { try await inner.arm(lanes: lanes) }
+    func forceEnd() async throws { try await inner.forceEnd() }
 }

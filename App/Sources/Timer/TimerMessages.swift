@@ -33,6 +33,15 @@ enum TimerMessages {
         }
     }
 
+    static func text(for error: SerialAdapterError) -> String {
+        switch error {
+        case .openFailed(let code), .closeFailed(let code): SerialFailure(code: code).message
+        case .notConnected: "The timer is not connected."
+        case .sendFailed: SerialFailure.deviceGone.message
+        case .connectionInProgress: "The timer is still connecting or closing. Try again in a moment."
+        }
+    }
+
     static func text(for error: any Error) -> String {
         switch error {
         case let error as TimerSwitchError:
@@ -42,6 +51,10 @@ enum TimerMessages {
             case .noTimerChosen: "Choose a timer first."
             case .unavailable: "That timer is not available yet."
             case .noSimulator: "The simulator is not the active timer."
+            case .noPort: "Choose a serial port first."
+            case .noProfile:
+                "This event has no timer profile. Open Timer Lab, pick a profile and press Use for this event."
+            case .serial(let inner): text(for: inner)
             case .engine(let inner): SettingsMessages.message(for: inner, levelName: nil)
             }
         case let error as SimulatorError:

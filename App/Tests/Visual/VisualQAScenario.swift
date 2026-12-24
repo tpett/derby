@@ -24,7 +24,7 @@ final class StepClock: @unchecked Sendable {
 }
 
 private struct NoSerialPorts: SerialPortListing {
-    func portNames() -> [String] { [] }
+    func portNames(includeSystem: Bool) -> [String] { [] }
 }
 
 private final class MemoryRecents: RecentEventsStoring, @unchecked Sendable {
