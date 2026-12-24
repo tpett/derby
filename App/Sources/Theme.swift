@@ -64,6 +64,7 @@ enum Theme {
     }
 
     static let fontFamily = "Open Sans"
+    static let defaultTextSize: CGFloat = 13
 
     static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .custom(fontFamily, size: size).weight(weight)
@@ -73,4 +74,8 @@ enum Theme {
     static func monoFont(size: CGFloat) -> Font {
         .system(size: size, design: .monospaced)
     }
+}
+
+extension View {
+    func appDefaultFont(size: CGFloat = Theme.defaultTextSize) -> some View { self }
 }

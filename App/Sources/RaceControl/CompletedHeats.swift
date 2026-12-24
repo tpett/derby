@@ -40,6 +40,14 @@ struct CompletedHeatRow: Identifiable, Equatable {
     }
 }
 
+extension CompletedHeatRow {
+    func disclosureValue(expanded: Bool) -> String { expanded ? "Lanes shown" : summary }
+
+    func disclosureHint(expanded: Bool, busy: Bool) -> String? {
+        expanded ? "Hides the lanes" : "Shows each lane's car, time and place"
+    }
+}
+
 enum CompletedHeats {
     static func rows(
         heats: [ScheduledHeat], runs: [RunSnapshot], entries: [EntryID: Entry], laneCount: Int,
