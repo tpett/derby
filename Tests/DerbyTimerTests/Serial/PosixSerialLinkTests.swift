@@ -365,43 +365,155 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
     #expect(after.c_oflag == before.c_oflag)
 }
 
-@Test func aDirectoryWatchCallbackNeverPublishesRemovedAfterClosed() async throws {
-    for _ in 0..<60 {
-        let pty = try Pty()
-        let directory = FileManager.default.temporaryDirectory.appending(
-            path: "derby-race-\(UUID().uuidString)", directoryHint: .isDirectory)
+private final class Gate: @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    func signal() { semaphore.signal() }
+    func wait() async { await Task.detached { self.semaphore.wait() }.value }
+    func waitBlocking() { semaphore.wait() }
+}
+
+private final class FirstOnly: @unchecked Sendable {
+    private let lock = NSLock()
+    private var taken = false
+    func take() -> Bool {
+        lock.withLock {
+            defer { taken = true }
+            return !taken
+        }
+    }
+}
+
+private struct SymlinkedPort {
+    let pty: Pty
+    let directory: URL
+    let node: URL
+
+    init() throws {
+        pty = try Pty()
+        directory = FileManager.default.temporaryDirectory.appending(
+            path: "derby-node-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let node = directory.appending(path: "cu.fake")
+        node = directory.appending(path: "cu.fake")
         try FileManager.default.createSymbolicLink(atPath: node.path, withDestinationPath: pty.path)
-        let link = PosixSerialLink(path: node.path)
+    }
+
+    func removeNode() throws { try FileManager.default.removeItem(at: node) }
+    func cleanUp() { try? FileManager.default.removeItem(at: directory) }
+}
+
+private func bounded<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T? {
+    await withTaskGroup(of: T?.self) { group in
+        group.addTask { await operation() }
+        group.addTask {
+            try? await Task.sleep(for: .seconds(5))
+            return nil
+        }
+        defer { group.cancelAll() }
+        return await group.next() ?? nil
+    }
+}
+
+@Test func aNodeRemovedTheMomentOpenedIsPublishedIsStillReported() async throws {
+    for _ in 0..<20 {
+        let port = try SymlinkedPort()
+        defer { port.cleanUp() }
+        let link = PosixSerialLink(path: port.node.path)
         let collector = Collector(link)
         link.open(settings: SerialSettings())
         await collector.until { $0.contains(.opened) }
-        try FileManager.default.removeItem(at: node)
+        try port.removeNode()
+        await collector.until { $0.contains(.removed) }
+        #expect(await collector.events == [.opened, .removed])
         link.close()
         await collector.until { $0.contains(.closed) }
-        link.open(settings: SerialSettings())
-        link.close()
-        await collector.until { $0.filter { $0 == .closed }.count == 2 }
-        let events = await collector.events
-        let firstClosed = try #require(events.firstIndex(of: .closed))
-        #expect(!events[(firstClosed + 1)...].contains(.removed))
     }
+}
+
+@Test func aNodeAlreadyGoneWhenMonitoringStartsIsReportedAfterOpened() async throws {
+    let port = try SymlinkedPort()
+    defer { port.cleanUp() }
+    let removeOnOpen = FirstOnly()
+    let probe = LinkProbe(beforeMonitoring: {
+        if removeOnOpen.take() { try? port.removeNode() }
+    })
+    let link = PosixSerialLink(path: port.node.path, writeTimeout: .seconds(1), probe: probe)
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.removed) }
+    #expect(await collector.events == [.opened, .removed])
+    link.close()
+}
+
+@Test func aWatchCallbackRunningDuringCloseCannotPublishRemovedAfterClosed() async throws {
+    let port = try SymlinkedPort()
+    defer { port.cleanUp() }
+    let entered = Gate()
+    let release = Gate()
+    let finished = Gate()
+    let first = FirstOnly()
+    let probe = LinkProbe(directoryEvent: { phase in
+        switch phase {
+        case .entered:
+            if first.take() {
+                entered.signal()
+                release.waitBlocking()
+            }
+        case .finished: finished.signal()
+        }
+    })
+    let link = PosixSerialLink(path: port.node.path, writeTimeout: .seconds(1), probe: probe)
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.opened) }
+    try port.removeNode()
+    await entered.wait()
+    link.close()
+    await collector.until { $0.contains(.closed) }
+    release.signal()
+    await finished.wait()
+    link.close()
+    await collector.until { $0.filter { $0 == .closed }.count == 2 }
+    #expect(await collector.nonReceived() == [.opened, .closed, .closed])
 }
 
 @Test func closeInterruptsASendBlockedOnAFullOutputBuffer() async throws {
     let pty = try Pty()
-    let link = PosixSerialLink(path: pty.path, writeTimeout: .seconds(120))
+    let blocked = Gate()
+    let probe = LinkProbe(writeBlocked: { blocked.signal() })
+    let link = PosixSerialLink(path: pty.path, writeTimeout: .seconds(60), probe: probe)
     let collector = Collector(link)
     link.open(settings: SerialSettings())
     await collector.until { $0.contains(.opened) }
     let sending = Task.detached { link.send(Data(repeating: 0x55, count: 1 << 20)) }
-    try await Task.sleep(for: .milliseconds(200))
+    await blocked.wait()
     link.close()
+    #expect(await bounded { await sending.value } == false)
     await collector.until { $0.contains(.closed) }
-    #expect(await sending.value == false)
     #expect(await collector.nonReceived() == [.opened, .closed])
+}
+
+@Test func closeIsNotBlockedBySendToADeviceThatDrainsOneByteAtATime() async throws {
+    let pty = try Pty()
+    let blocked = Gate()
+    let probe = LinkProbe(writeBlocked: { blocked.signal() })
+    let link = PosixSerialLink(path: pty.path, writeTimeout: .seconds(60), probe: probe)
+    let collector = Collector(link)
+    link.open(settings: SerialSettings())
+    await collector.until { $0.contains(.opened) }
+    let finished = LockedFlag()
+    Thread {
+        var byte = [UInt8](repeating: 0, count: 1)
+        while !finished.isSet {
+            _ = read(pty.master, &byte, 1)
+            usleep(2_000)
+        }
+    }.start()
+    let sending = Task.detached { link.send(Data(repeating: 0x55, count: 1 << 22)) }
+    await blocked.wait()
+    link.close()
+    #expect(await bounded { await sending.value } == false)
+    finished.set()
+    await collector.until { $0.contains(.closed) }
 }
 
 @Test func theWriteTimeoutIsOneDeadlineNotRestartedByASlowReader() async throws {
