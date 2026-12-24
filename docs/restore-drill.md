@@ -35,7 +35,7 @@ Retention thins old snapshots to the newest 10, then one per 15 minutes for two 
 2. **Race and record.** Accept at least 6 heats. Edit one accepted time. Then accept one more heat, so the newest snapshot is taken after the edit. Note the number of accepted heats, one level's standings (screenshot), and the edited time. Look at `snapshots/` on the drive: a new `backup-….derby` folder should appear within seconds of each accept. Write down the name of the newest one, and wait for it before going on.
 3. **Take the drive.** Eject it in Finder. Quit the app on Mac A, or leave it; the drill must work with Mac A switched off.
 4. **Prepare Mac B.** The app installed, macOS 14 or later, the date and time correct. Plug in the drive. Do not copy anything from Mac A's disk.
-5. **Restore the newest snapshot.** In the app on Mac B, choose File > Restore From Backup…, then Choose Backup Folder… and pick the destination folder on the drive (the folder that contains `snapshots/`). The list shows each snapshot's time, size and event title, newest first; select the one you wrote down in step 2. Leave the default name or type one, and keep the location outside iCloud Drive, Desktop and Documents (the app asks you to confirm those before copying anything). Restore. Snapshots that cannot be restored (made by a newer app, damaged, or missing a photo file) are listed with the reason and cannot be selected. Before restoring, run `shasum -a 256` on the snapshot's `event.sqlite` and note it. The restore never writes into the drive, and refuses a name that already exists or a location inside the backup folder.
+5. **Restore the newest snapshot.** In the app on Mac B, choose File > Restore From Backup…, then Choose Backup Folder… and pick the destination folder on the drive (the folder that contains `snapshots/`). The list shows each snapshot's time, size and event title, newest first; select the one you wrote down in step 2. Leave the default name or type one, and keep the location outside iCloud Drive, Desktop and Documents (the app asks you to confirm those before copying anything). Restore. Snapshots that cannot be restored (made by a newer app, damaged, or missing a photo file) stay in the list and can be selected, but Restore is disabled and the reason is shown. The list only reads titles and file presence, so deeper damage in a listed snapshot is found only when you restore: the restore runs a full integrity check first and stops with "damaged", having written nothing. Before restoring, run `shasum -a 256` on the snapshot's `event.sqlite` and note it. The restore never writes into the drive, and refuses a name that already exists or a location inside the backup folder, and a disk that cannot rename folders safely (restore to the Mac's own disk instead). There is no manual copy fallback.
 6. **It opens.** The restored event opens in the app when the copy finishes. Cancel stops the copy and publishes nothing.
 7. **Check it** against the table below.
 8. **Race on.** Stage the next heat, type its times, and accept. Then run `shasum -a 256` on the snapshot's `event.sqlite` again.
@@ -73,16 +73,18 @@ All of these:
 
 | What you see | Meaning |
 |---|---|
-| "... was created by a newer version of Derby. Update the app to open it." | Mac B's app is older than the one that wrote the backup. Install the same or a newer build. Nothing was written |
-| "... is not a Derby event folder." | The folder has no `event.sqlite`: the copy in step 5 went to the wrong place |
-| Names but no photos | `assets/photos` was not copied, or went into the wrong folder |
+| "This backup was made by a newer version of Derby." | Mac B's app is older than the one that wrote the backup. Install the same or a newer build, or pick an older backup. Nothing was written |
+| "This backup is damaged and cannot be read." | The snapshot failed the integrity check, or has leftover journal files. Pick an older backup. Nothing was written |
+| "The file ... is missing from the backup folder." | A photo or logo is not in the drive's `assets/` folder. Copy the whole destination folder, or pick another backup |
+| "... already exists" / "inside the backup folder" | Choose another name or a location outside the backup folder |
+| "That location cannot safely receive a restored event" | The disk cannot rename folders atomically. Restore to the Mac's own disk |
 | `snapshots/` is empty | Backups are not being written; see the first section |
 
 ## Version compatibility
 
 - **macOS.** 14 or later on both Macs.
 - **Schema.** An event is opened at the app's own schema and older events are upgraded in place when opened, one way. The migrations today are `v1`, `car-number-nullable`, `welcome-times-text`, `entry-discarded-jumped-rails` and `run-off-rounds`. An event with a migration the app does not know is refused with the message above, and nothing is written. So Mac B must run the same build as Mac A, or a newer one. After opening with a newer build, keep the original snapshot as it is: the restored folder was upgraded and an older app cannot open it.
-- **Snapshot format.** The `derby-backup.json` marker is format 1. The manual restore does not read it, but the store lists only folders that carry it, so a folder renamed or edited by hand is not a snapshot.
+- **Snapshot format.** The `derby-backup.json` marker is format 1. The store lists only folders that carry it, so a folder renamed or edited by hand is not a snapshot.
 - **Fonts and assets.** Bundled with the app. Nothing to install on Mac B.
 - **Machine-local settings stay behind:** the selected serial port, the camera, the chosen display and the list of recent events are Mac A's. Set them up again.
 - **The clock.** Snapshots are named by the time they were made and the newest is the latest time. Check Mac B's date before racing on, or its new backups may sort before the old ones.

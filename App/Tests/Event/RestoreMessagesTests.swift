@@ -66,4 +66,9 @@ final class RestoreMessagesTests: XCTestCase {
     func testUnconfirmedSyncedLocationExplainsItself() {
         XCTAssertTrue(message(EventSessionError.syncedLocationNotConfirmed).summary.contains("Confirm"))
     }
+
+    func testUnsupportedExclusiveRenameSaysToUseAnotherDisk() {
+        let result = message(BackupError.exclusiveRenameUnsupported(URL(filePath: "/Volumes/X/a.derby")))
+        XCTAssertTrue(result.remediation.contains("own disk"))
+    }
 }

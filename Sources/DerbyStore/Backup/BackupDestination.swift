@@ -14,6 +14,7 @@ public enum BackupError: Error, Equatable {
     case newerSchema(Timestamp)
     case corruptSnapshot(Timestamp)
     case restoreTargetInsideBackup(URL)
+    case exclusiveRenameUnsupported(URL)
 }
 
 extension BackupError: LocalizedError {
@@ -33,6 +34,8 @@ extension BackupError: LocalizedError {
         case .destinationBusy(let url): "Another backup to \(url.path) is already running."
         case .newerSchema: "This backup was made by a newer version of Derby."
         case .corruptSnapshot: "This backup's database cannot be read."
+        case .exclusiveRenameUnsupported(let url):
+            "\(url.deletingLastPathComponent().path) cannot safely receive a restored event, so nothing was restored."
         case .restoreTargetInsideBackup(let url):
             "\(url.path) is inside the backup folder, so nothing was restored."
         }
@@ -46,6 +49,7 @@ extension BackupError: LocalizedError {
         case .newerSchema: "Update Derby, or restore an older backup."
         case .corruptSnapshot: "Restore a different backup; this one is damaged."
         case .restoreTargetInsideBackup: "Choose a location outside the backup folder."
+        case .exclusiveRenameUnsupported: "Restore to a location on a disk that supports safe renames, such as the Mac's own disk."
         default: nil
         }
     }
@@ -222,11 +226,9 @@ public struct BackupSnapshot: Hashable, Sendable {
         self.destination = destination
     }
 
-    /// Rebuilds a full event folder from the database and exactly the photo and branding files the
-    /// snapshot references, so recovery needs nothing from the source laptop. The database is
-    /// integrity-checked and every referenced file is checked before anything is written, and
-    /// the finished folder is published with an exclusive rename. Cancelling the calling task
-    /// stops the restore before publication.
+    /// Rebuilds a full event folder from the snapshot and exactly the assets it references,
+    /// never writing into the backup. Fails closed rather than publish without an exclusive
+    /// rename; cancelling the calling task stops it before publication.
     public func restore(to target: URL) throws {
         try restore(to: target, hooks: RestoreHooks())
     }
@@ -271,22 +273,18 @@ public struct BackupSnapshot: Hashable, Sendable {
             }
             try hooks.beforePublish(staging)
             try Task.checkCancellation()
-            try Self.publish(staging, as: target)
+            try Self.publish(staging, as: target, hooks: hooks)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
         }
     }
 
-    private static func publish(_ staging: URL, as target: URL) throws {
-        if renamex_np(staging.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
+    private static func publish(_ staging: URL, as target: URL, hooks: RestoreHooks) throws {
+        if hooks.exclusiveRename(staging.path, target.path) == 0 { return }
         switch errno {
         case EEXIST: throw BackupError.restoreTargetExists(target)
-        case ENOTSUP, EINVAL:
-            guard !FileManager.default.fileExists(atPath: target.path) else {
-                throw BackupError.restoreTargetExists(target)
-            }
-            try FileManager.default.moveItem(at: staging, to: target)
+        case ENOTSUP, EINVAL: throw BackupError.exclusiveRenameUnsupported(target)
         default: throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
@@ -295,6 +293,7 @@ public struct BackupSnapshot: Hashable, Sendable {
 struct RestoreHooks {
     var afterDatabaseCopied: (URL) throws -> Void = { _ in }
     var beforePublish: (URL) throws -> Void = { _ in }
+    var exclusiveRename: (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }
 }
 
 public struct BackupReport: Hashable, Sendable {

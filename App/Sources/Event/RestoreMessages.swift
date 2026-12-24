@@ -56,6 +56,10 @@ enum RestoreMessages {
             RestoreMessage(
                 summary: "\(url.lastPathComponent) already exists, so nothing was restored.",
                 remediation: "Choose a different name or location for the restored event.")
+        case .exclusiveRenameUnsupported:
+            RestoreMessage(
+                summary: "That location cannot safely receive a restored event, so nothing was restored.",
+                remediation: "Choose a location on a disk that supports safe renames, such as the Mac's own disk.")
         case .restoreTargetInsideBackup:
             RestoreMessage(
                 summary: "The restored event cannot be saved inside the backup folder.",
