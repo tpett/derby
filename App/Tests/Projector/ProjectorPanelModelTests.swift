@@ -80,12 +80,14 @@ final class ProjectorPanelModelTests: XCTestCase {
         }
     }
 
-    func testMixedGroupingOffersAllLevelsOpenClassAndNoChampionStandingsYet() async throws {
+    func testStandingsOfferAllLevelsEachLevelAndOpenClassWhateverTheGrouping() async throws {
         try await withSettingsFixture { f in
+            let name = try XCTUnwrap(f.engine.snapshot.levels.first { $0.id == LevelID(1) }).name
             let model = panel(try ControllerRig(f))
             XCTAssertEqual(
-                try button(model, .standings).choices.map(\.scene), [.standings(.allLevels), .standings(.open)])
-            XCTAssertEqual(try button(model, .standings).choices.map(\.title), ["All levels", "Open class"])
+                try button(model, .standings).choices.map(\.scene),
+                [.standings(.allLevels), .standings(.level(LevelID(1))), .standings(.open)])
+            XCTAssertEqual(try button(model, .standings).choices.map(\.title), ["All levels", name, "Open class"])
         }
     }
 
@@ -96,9 +98,10 @@ final class ProjectorPanelModelTests: XCTestCase {
             let model = panel(r)
             let standings = try button(model, .standings)
             XCTAssertEqual(
-                Array(standings.choices.prefix(2).map(\.scene)),
-                [.standings(.level(LevelID(1))), .standings(.level(LevelID(2)))])
-            XCTAssertEqual(Array(standings.choices.prefix(2).map(\.title)), [names[LevelID(1)]!, names[LevelID(2)]!])
+                Array(standings.choices.prefix(3).map(\.scene)),
+                [.standings(.allLevels), .standings(.level(LevelID(1))), .standings(.level(LevelID(2)))])
+            XCTAssertEqual(
+                Array(standings.choices.dropFirst().prefix(2).map(\.title)), [names[LevelID(1)]!, names[LevelID(2)]!])
             XCTAssertEqual(
                 Array(try button(model, .podium).choices.prefix(2).map(\.scene)),
                 [.podium(.level(LevelID(1))), .podium(.level(LevelID(2)))])
@@ -110,13 +113,13 @@ final class ProjectorPanelModelTests: XCTestCase {
             let r = try ControllerRig(f, levels: [1, 2], separate: true)
             let model = panel(r)
             model.show(try button(model, .standings))
-            XCTAssertEqual(r.controller.scene, .standings(.level(LevelID(1))))
+            XCTAssertEqual(r.controller.scene, .standings(.allLevels))
             model.show(
                 try XCTUnwrap(
                     try button(model, .standings).choices.first { $0.scene == .standings(.level(LevelID(2))) }))
             model.show(try button(model, .upNext))
             model.show(try button(model, .standings))
-            XCTAssertEqual(r.controller.scene, .standings(.level(LevelID(1))))
+            XCTAssertEqual(r.controller.scene, .standings(.allLevels))
             model.show(
                 try XCTUnwrap(
                     try button(model, .standings).choices.first { $0.scene == .standings(.level(LevelID(2))) }))
