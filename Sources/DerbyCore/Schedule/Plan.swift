@@ -1,0 +1,140 @@
+public struct PlannedHeat: Equatable, Sendable {
+    public var groupKey: String
+    public var stage: HeatStage
+    public var kind: HeatKind
+    public var sequence: Int
+    public var counts: Bool
+    /// `lanes[0]` is lane 1. Empty lanes are nil.
+    public var lanes: [EntryID?]
+}
+
+public struct PlanGroup: Equatable, Sendable {
+    /// `level-<id>`, `official` (mixed levels) or `open`.
+    public var key: String
+    /// Ascending by id; rotation car index `i` is `entries[i]`.
+    public var entries: [EntryID]
+    public var schedule: RotationSchedule
+}
+
+public struct ExcludedEntry: Equatable, Sendable {
+    public enum Reason: Equatable, Sendable {
+        case status(StatusChip)
+        case openClassDisabled
+        case noRacingLevel
+    }
+
+    public var entryID: EntryID
+    public var reason: Reason
+}
+
+public struct HeatPlan: Equatable, Sendable {
+    public var seed: UInt64
+    public var groups: [PlanGroup]
+    public var heats: [PlannedHeat]
+    /// Cars that are present in the roster but cannot be scheduled, ascending by id.
+    public var excluded: [ExcludedEntry]
+    /// Scheduled only because the operator overrode; the caller logs these.
+    public var overridden: [EntryID]
+
+    /// Levels are grouped in `sortOrder`; disabled levels and levels without an id are skipped.
+    /// Withdrawn and removed cars are neither scheduled nor listed as excluded.
+    public static func build(
+        entries: [Entry], levels: [Level], settings: Settings, seed: UInt64
+    ) -> HeatPlan {
+        let racingLevels = levels.filter { $0.enabled && $0.id != nil }
+            .sorted { $0.sortOrder < $1.sortOrder }
+        let racingLevelIDs = Set(racingLevels.compactMap(\.id))
+
+        var official: [Entry] = []
+        var open: [Entry] = []
+        var excluded: [ExcludedEntry] = []
+        var overridden: [EntryID] = []
+
+        func noteOverride(_ entry: Entry) {
+            if entry.schedulingEligibility(weightLimit: settings.weightLimit) == .overridden {
+                overridden.append(entry.id)
+            }
+        }
+
+        for entry in entries.sorted(by: { $0.id < $1.id }) {
+            if entry.isWithdrawn || entry.isRemoved { continue }
+            switch entry.schedulingEligibility(weightLimit: settings.weightLimit) {
+            case .ineligible:
+                excluded.append(
+                    ExcludedEntry(
+                        entryID: entry.id,
+                        reason: .status(entry.statusChip(weightLimit: settings.weightLimit))))
+                continue
+            case .overridden, .eligible: break
+            }
+            switch entry.class {
+            case .open:
+                if settings.openClassEnabled {
+                    open.append(entry)
+                    noteOverride(entry)
+                } else {
+                    excluded.append(ExcludedEntry(entryID: entry.id, reason: .openClassDisabled))
+                }
+            case .official:
+                if let level = entry.levelID, racingLevelIDs.contains(level) {
+                    official.append(entry)
+                    noteOverride(entry)
+                } else {
+                    excluded.append(ExcludedEntry(entryID: entry.id, reason: .noRacingLevel))
+                }
+            }
+        }
+
+        var members: [(key: String, entries: [Entry])] = []
+        switch settings.grouping {
+        case .mixed:
+            members.append(("official", official))
+        case .separate:
+            for level in racingLevels {
+                guard let id = level.id else { continue }
+                members.append(("level-\(id.rawValue)", official.filter { $0.levelID == id }))
+            }
+        }
+        members.append(("open", open))
+
+        var groups: [PlanGroup] = []
+        var heats: [PlannedHeat] = []
+        for member in members where !member.entries.isEmpty {
+            let ids = member.entries.map(\.id)
+            let schedule = RotationSchedule.build(
+                carCount: ids.count, laneCount: settings.laneCount, seed: seed)
+            groups.append(PlanGroup(key: member.key, entries: ids, schedule: schedule))
+            for lineup in schedule.heats {
+                heats.append(
+                    PlannedHeat(
+                        groupKey: member.key, stage: .main, kind: .scheduled,
+                        sequence: heats.count + 1, counts: true,
+                        lanes: lineup.map { $0.map { ids[$0] } }))
+            }
+        }
+
+        excluded.sort { $0.entryID < $1.entryID }
+        return HeatPlan(
+            seed: seed, groups: groups, heats: heats, excluded: excluded, overridden: overridden)
+    }
+
+    /// Grouping and lane count lock once any heat has an accepted run.
+    public static func canRebuild(heats: [Heat]) -> Bool {
+        !heats.contains { $0.hasAcceptedRuns }
+    }
+
+    /// One counting one-off heat per lane (1-based) the car has no counting run in.
+    public static func makeUpHeats(
+        for entry: EntryID, groupKey: String, laneCount: Int, countedLanes: Set<Int>,
+        firstSequence: Int
+    ) -> [PlannedHeat] {
+        let missing = Array(stride(from: 1, through: laneCount, by: 1)).filter { !countedLanes.contains($0) }
+        return missing.enumerated().map { offset, lane in
+            var lanes = [EntryID?](repeating: nil, count: laneCount)
+            lanes[lane - 1] = entry
+            return PlannedHeat(
+                groupKey: groupKey, stage: .main, kind: .oneOff, sequence: firstSequence + offset,
+                counts: true, lanes: lanes)
+        }
+    }
+}

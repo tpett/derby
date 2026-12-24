@@ -41,10 +41,11 @@ private let roster: [Entry] = [
         let plan = HeatPlan.build(
             entries: roster, levels: levels, settings: settings(.separate), seed: 1)
         #expect(plan.groups.map(\.key) == ["level-1", "level-2", "level-3", "open"])
-        #expect(plan.groups.map(\.entries) == [
-            [EntryID(1), EntryID(2)], [EntryID(3)], [EntryID(4), EntryID(5)],
-            [EntryID(6), EntryID(7)],
-        ])
+        #expect(
+            plan.groups.map(\.entries) == [
+                [EntryID(1), EntryID(2)], [EntryID(3)], [EntryID(4), EntryID(5)],
+                [EntryID(6), EntryID(7)],
+            ])
     }
 
     @Test func separateFollowsOperatorLevelOrder() {
@@ -125,10 +126,11 @@ private let roster: [Entry] = [
             entries: entries, levels: levels, settings: settings(.mixed), seed: 1)
         #expect(plan.groups[0].entries == [EntryID(1)])
         #expect(plan.excluded.map(\.entryID) == (2...6).map { EntryID($0) })
-        #expect(plan.excluded.map(\.reason) == [
-            .status(.notHere), .status(.needsWeighIn), .status(.overLimit),
-            .status(.needsInspection), .status(.failedInspection),
-        ])
+        #expect(
+            plan.excluded.map(\.reason) == [
+                .status(.notHere), .status(.needsWeighIn), .status(.overLimit),
+                .status(.needsInspection), .status(.failedInspection),
+            ])
     }
 
     @Test func openCarOnlyNeedsToBePresent() {
@@ -177,9 +179,11 @@ private let roster: [Entry] = [
             entries: roster, levels: levels, settings: settings(.separate), seed: 5)
         #expect(plan.groups.map(\.schedule.heats.count) == [4, 4, 4, 4])
         #expect(plan.heats.count == 16)
-        #expect(plan.heats.map(\.groupKey) == plan.groups.flatMap {
-            Array(repeating: $0.key, count: $0.schedule.heats.count)
-        })
+        #expect(
+            plan.heats.map(\.groupKey)
+                == plan.groups.flatMap {
+                    Array(repeating: $0.key, count: $0.schedule.heats.count)
+                })
     }
 
     @Test(arguments: [Grouping.separate, .mixed], [2, 3, 4])
@@ -238,22 +242,25 @@ private let roster: [Entry] = [
             for: EntryID(8), groupKey: "official", laneCount: 4, countedLanes: [],
             firstSequence: 12)
         #expect(heats.map(\.sequence) == [12, 13, 14, 15])
-        #expect(heats.map(\.lanes) == [
-            [EntryID(8), nil, nil, nil], [nil, EntryID(8), nil, nil],
-            [nil, nil, EntryID(8), nil], [nil, nil, nil, EntryID(8)],
-        ])
-        #expect(heats.allSatisfy {
-            $0.kind == .oneOff && $0.counts && $0.stage == .main && $0.groupKey == "official"
-        })
+        #expect(
+            heats.map(\.lanes) == [
+                [EntryID(8), nil, nil, nil], [nil, EntryID(8), nil, nil],
+                [nil, nil, EntryID(8), nil], [nil, nil, nil, EntryID(8)],
+            ])
+        #expect(
+            heats.allSatisfy {
+                $0.kind == .oneOff && $0.counts && $0.stage == .main && $0.groupKey == "official"
+            })
     }
 
     @Test func onlyLanesStillNeededAreFilled() {
         let heats = HeatPlan.makeUpHeats(
             for: EntryID(8), groupKey: "level-2", laneCount: 4, countedLanes: [1, 3],
             firstSequence: 5)
-        #expect(heats.map(\.lanes) == [
-            [nil, EntryID(8), nil, nil], [nil, nil, nil, EntryID(8)],
-        ])
+        #expect(
+            heats.map(\.lanes) == [
+                [nil, EntryID(8), nil, nil], [nil, nil, nil, EntryID(8)],
+            ])
         #expect(heats.map(\.sequence) == [5, 6])
     }
 
