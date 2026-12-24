@@ -203,7 +203,7 @@ The operator spends the day here.
 - "Test run" arms the timer with no heat and shows raw lane times as they arrive, to check the lane mapping. Nothing is saved to a heat.
 - Lane mapping uses each sensor once. Choosing one already in use swaps the two.
 - "Reverse lane order on screen" changes only the order of rows on Now Racing.
-- The raw log shows the latest 500 lines. Everything is stored. "Clear" clears the view, not the stored log. Add "Save log".
+- The raw log shows the latest 500 lines. Everything is stored. "Clear" clears the view, not the stored log. Add "Save log", which writes the whole stored log, not just the view, to a text file.
 - Simulator mode shows a "SIMULATOR" label on every management screen, so it is never mistaken for the real thing.
 - Test pattern: a border at the screen edges, 5% margins, the lane colors and sample text.
 

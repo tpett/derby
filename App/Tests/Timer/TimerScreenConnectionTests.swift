@@ -19,11 +19,12 @@ final class TimerScreenConnectionTests: XCTestCase {
     func testTestConnectionReportsWhatArrivesWithinFiveSeconds() async throws {
         try await withSettingsFixture { f in
             let scheduler = ManualScheduler()
-            let stub = StubTimer()
-            let hub = makeHub(f, scheduler: scheduler) { _ in stub }
+            let source = StubSource()
+            let hub = makeHub(f, scheduler: scheduler) { _ in source.make() }
             let model = makeModel(hub)
             try await hub.select(.simulator)
             await model.testConnection()
+            let stub = try XCTUnwrap(source.latest)
             XCTAssertEqual(model.connectionTest, .running)
             XCTAssertEqual(scheduler.pendingDelays, [5])
             await stub.emit(.raw(direction: .inbound, bytes: Data([1, 2, 3])))
@@ -85,18 +86,20 @@ final class TimerScreenConnectionTests: XCTestCase {
                 model.connectionTest,
                 .finished(ConnectionTestReport(link: .failed("The timer did not respond."), bytesReceived: 0)))
             XCTAssertEqual(scheduler.pendingDelays, [])
-            XCTAssertEqual(hub.choice, .none)
+            XCTAssertEqual(hub.choice, .manual)
         }
     }
 
     func testADisconnectDuringTheWindowIsReported() async throws {
         try await withSettingsFixture { f in
             let scheduler = ManualScheduler()
-            let stub = StubTimer()
-            let hub = makeHub(f, scheduler: scheduler) { _ in stub }
+            let source = StubSource()
+            let hub = makeHub(f, scheduler: scheduler) { _ in source.make() }
             let model = makeModel(hub)
             try await hub.select(.simulator)
             await model.testConnection()
+            let stub = try XCTUnwrap(source.latest)
+            await stub.failConnects(with: StubTimerFailure())
             await stub.emit(.disconnected(reason: "Cable pulled"))
             await waitUntil { f.engine.timerState.connection == .disconnected(reason: "Cable pulled") }
             await scheduler.advance(seconds: 5)
@@ -123,7 +126,7 @@ final class TimerScreenConnectionTests: XCTestCase {
             await model.testConnection()
             XCTAssertEqual(made, 2)
             XCTAssertEqual(scheduler.pendingDelays, [5])
-            await model.select(.none)
+            await model.select(.manual)
             XCTAssertEqual(hub.choice, .simulator)
         }
     }
@@ -161,7 +164,7 @@ final class TimerScreenConnectionTests: XCTestCase {
             let model = makeModel(makeHub(f))
             await model.select(.simulator)
             XCTAssertTrue(try XCTUnwrap(model.error).contains("Heat 2"))
-            XCTAssertEqual(model.choice, .none)
+            XCTAssertEqual(model.choice, .manual)
         }
     }
 

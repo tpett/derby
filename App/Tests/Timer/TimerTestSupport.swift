@@ -39,7 +39,7 @@ actor StubTimer: TimerAdapter {
     nonisolated let events: AsyncStream<TimerEvent>
     nonisolated let supportsForceEnd = true
     private let continuation: AsyncStream<TimerEvent>.Continuation
-    private let connectError: (any Error)?
+    private var connectError: (any Error)?
     private let latch: Latch?
     private let onConnect: [TimerEvent]
     private(set) var calls: [String] = []
@@ -64,6 +64,18 @@ actor StubTimer: TimerAdapter {
     func forceEnd() async throws { calls.append("forceEnd") }
 
     func emit(_ event: TimerEvent) { continuation.yield(event) }
+    func failConnects(with error: (any Error)?) { connectError = error }
+}
+
+@MainActor
+final class StubSource {
+    private(set) var latest: StubTimer?
+
+    func make() -> StubTimer {
+        let stub = StubTimer()
+        latest = stub
+        return stub
+    }
 }
 
 @MainActor
@@ -108,7 +120,11 @@ final class ManualScheduler: TimerScheduler {
 func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
     while !condition() {
         await withCheckedContinuation { resume in
-            withObservationTracking { _ = condition() } onChange: { resume.resume() }
+            withObservationTracking {
+                _ = condition()
+            } onChange: {
+                resume.resume()
+            }
         }
     }
 }

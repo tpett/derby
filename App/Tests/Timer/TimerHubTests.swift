@@ -10,7 +10,7 @@ final class TimerHubTests: XCTestCase {
     func testNoTimerIsAttachedAtFirst() async throws {
         try await withSettingsFixture { f in
             let hub = makeHub(f)
-            XCTAssertEqual(hub.choice, .none)
+            XCTAssertEqual(hub.choice, .manual)
             XCTAssertFalse(hub.isSimulatorActive)
             XCTAssertEqual(f.engine.timerState.connection, .detached)
         }
@@ -30,8 +30,8 @@ final class TimerHubTests: XCTestCase {
         try await withSettingsFixture { f in
             let hub = makeHub(f)
             try await hub.select(.simulator)
-            try await hub.select(.none)
-            XCTAssertEqual(hub.choice, .none)
+            try await hub.select(.manual)
+            XCTAssertEqual(hub.choice, .manual)
             XCTAssertFalse(hub.isSimulatorActive)
             XCTAssertEqual(f.engine.timerState.connection, .detached)
         }
@@ -60,7 +60,7 @@ final class TimerHubTests: XCTestCase {
                 } catch let error as TimerSwitchError {
                     XCTAssertTrue(blocked, "\(status)")
                     XCTAssertEqual(error, .blocked(hub.switchBlockedReason ?? ""))
-                    XCTAssertEqual(hub.choice, .none)
+                    XCTAssertEqual(hub.choice, .manual)
                     XCTAssertEqual(f.engine.timerState.connection, .detached)
                 }
             }
@@ -73,7 +73,7 @@ final class TimerHubTests: XCTestCase {
             try await hub.select(.simulator)
             try f.addHeat(status: .running)
             do {
-                try await hub.select(.none)
+                try await hub.select(.manual)
                 XCTFail("expected the switch to be blocked")
             } catch {
                 XCTAssertEqual(error as? TimerSwitchError, .blocked(hub.switchBlockedReason ?? ""))
@@ -101,7 +101,7 @@ final class TimerHubTests: XCTestCase {
             } catch TimerSwitchError.engine(let inner) {
                 guard case .timerCommandFailed = inner else { return XCTFail("\(inner)") }
             }
-            XCTAssertEqual(hub.choice, .none)
+            XCTAssertEqual(hub.choice, .manual)
             XCTAssertFalse(hub.isSimulatorActive)
         }
     }
@@ -154,7 +154,7 @@ final class TimerHubTests: XCTestCase {
             await latch.waitUntilEntered()
             XCTAssertTrue(hub.isSwitching)
             do {
-                try await hub.select(.none)
+                try await hub.select(.manual)
                 XCTFail("expected a refusal")
             } catch {
                 XCTAssertEqual(error as? TimerSwitchError, .busy)
@@ -175,7 +175,7 @@ final class TimerHubTests: XCTestCase {
             } catch {
                 XCTAssertEqual(error as? TimerSwitchError, .unavailable)
             }
-            XCTAssertEqual(hub.choice, .none)
+            XCTAssertEqual(hub.choice, .manual)
         }
     }
 
@@ -184,7 +184,7 @@ final class TimerHubTests: XCTestCase {
             let hub = makeHub(f)
             try await hub.select(.simulator)
             await hub.detach()
-            XCTAssertEqual(hub.choice, .none)
+            XCTAssertEqual(hub.choice, .manual)
             XCTAssertEqual(f.engine.timerState.connection, .detached)
         }
     }

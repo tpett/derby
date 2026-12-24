@@ -1,0 +1,269 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct TimerScreen: View {
+    @State private var model: TimerScreenModel
+
+    init(hub: TimerHub) {
+        _model = State(
+            initialValue: TimerScreenModel(
+                hub: hub, logWriter: AtomicTimerLogWriter(), ports: DeviceDirectoryPorts()))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                if let error = model.error {
+                    Text(error)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.color(.chipFailedText))
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.color(.chipFailedBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityLabel("Error: \(error)")
+                }
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(spacing: 24) {
+                        TimerConnectionCard(model: model)
+                        TestRunCard(model: model)
+                        LaneMappingCard(model: model)
+                    }
+                    VStack(spacing: 24) {
+                        RawLogCard(model: model)
+                        NoticesCard(model: model)
+                    }
+                }
+            }
+            .padding(.horizontal, 40)
+            .padding(.vertical, 32)
+        }
+        .background(Theme.color(.paper))
+        .foregroundStyle(Theme.color(.ink))
+        .navigationTitle("Timer & Display")
+        .task {
+            while !Task.isCancelled {
+                model.refreshLog()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .onDisappear {
+            model.cancelConnectionTest()
+            model.stopTestRun()
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("TIMER & DISPLAY")
+                .font(CondensedFont.font(size: 48, weight: 800))
+            Spacer()
+            let connected: Bool = {
+                if case .connected = model.timerState.connection { return true }
+                return false
+            }()
+            Text(model.connectionSummary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.color(connected ? .chipGoodText : .chipNeutralText))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    Theme.color(connected ? .chipGoodBackground : .chipNeutralBackground), in: Capsule())
+        }
+    }
+}
+
+private struct TimerConnectionCard: View {
+    let model: TimerScreenModel
+
+    var body: some View {
+        RosterCard {
+            Text("TIMER CONNECTION").font(CondensedFont.font(size: 28, weight: 700))
+            HStack(spacing: 8) {
+                choiceButton("Manual entry", .manual, disabled: nil)
+                choiceButton("Simulator", .simulator, disabled: nil)
+                choiceButton("Track timer (USB)", nil, disabled: model.serialUnavailableReason)
+            }
+            if let reason = model.switchDisabledReason {
+                Text(reason).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            }
+            Text(portsText).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            HStack(spacing: 12) {
+                Button("Test connection") { Task { await model.testConnection() } }
+                    .buttonStyle(RosterButtonStyle(kind: .primary))
+                    .keyboardShortcut("t", modifiers: [.command])
+                    .disabled(model.testConnectionDisabledReason != nil)
+                    .help(
+                        model.testConnectionDisabledReason
+                            ?? "Reconnect and report what arrives in 5 seconds (Command-T)")
+                Button("Disconnect") { Task { await model.select(.manual) } }
+                    .buttonStyle(RosterButtonStyle())
+                    .disabled(model.choice == .manual || model.switchDisabledReason != nil)
+                    .help(model.switchDisabledReason ?? "Detach the timer and enter times by hand")
+            }
+            switch model.connectionTest {
+            case .idle: EmptyView()
+            case .running:
+                Text("Listening for 5 seconds…").font(.system(size: 15, weight: .semibold))
+            case .finished(let report):
+                Text(report.summary).font(.system(size: 15, weight: .semibold))
+            }
+        }
+    }
+
+    private var portsText: String {
+        model.detectedPorts.isEmpty
+            ? "No serial ports found."
+            : "Serial ports found: " + model.detectedPorts.joined(separator: ", ")
+    }
+
+    private func choiceButton(_ title: String, _ choice: TimerChoice?, disabled: String?) -> some View {
+        let selected = choice != nil && model.choice == choice
+        return Button(title) {
+            if let choice { Task { await model.select(choice) } }
+        }
+        .buttonStyle(RosterButtonStyle(kind: selected ? .primary : .secondary))
+        .disabled(disabled != nil || (!selected && model.switchDisabledReason != nil))
+        .help(disabled ?? model.switchDisabledReason ?? "Use \(title.lowercased()) as the timer")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct TestRunCard: View {
+    let model: TimerScreenModel
+
+    var body: some View {
+        RosterCard {
+            Text("TEST RUN").font(CondensedFont.font(size: 28, weight: 700))
+            Text("Arms the timer with no heat. Nothing is saved.")
+                .font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            HStack(spacing: 12) {
+                Button("Test run") { Task { await model.startTestRun() } }
+                    .buttonStyle(RosterButtonStyle(kind: .primary))
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(model.testRunDisabledReason != nil)
+                    .help(model.testRunDisabledReason ?? "Arm the timer and show raw lane times (Shift-Command-R)")
+                Button("Stop") { model.stopTestRun() }
+                    .buttonStyle(RosterButtonStyle())
+                    .disabled(!model.isTestRunActive)
+                    .help(model.isTestRunActive ? "End the test run" : "No test run is active")
+            }
+            if model.isTestRunActive {
+                ForEach(model.testRunRows) { row in
+                    HStack {
+                        Text(row.label).font(.system(size: 16, weight: .semibold))
+                        if let sensor = row.sensor, row.lane != nil {
+                            Text("sensor \(sensor)").font(.system(size: 14))
+                                .foregroundStyle(Theme.color(.inkMuted))
+                        }
+                        Spacer()
+                        Text(row.timeText).font(.system(size: 18, weight: .bold).monospacedDigit())
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
+private struct LaneMappingCard: View {
+    let model: TimerScreenModel
+
+    var body: some View {
+        RosterCard {
+            Text("LANE MAPPING").font(CondensedFont.font(size: 28, weight: 700))
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                ForEach(model.mappingRows) { row in
+                    RosterFieldLabel(label: "Lane \(row.lane) reads from") {
+                        Picker(
+                            "Lane \(row.lane) reads from",
+                            selection: Binding(
+                                get: { row.sensor }, set: { model.assign(sensor: $0, toLane: row.lane) })
+                        ) {
+                            ForEach(model.sensorChoices, id: \.self) { Text("Sensor \($0)").tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(minHeight: RosterLayout.fieldHeight)
+                        .help("Choosing a sensor another lane uses swaps the two lanes")
+                    }
+                }
+            }
+            Toggle(
+                "Reverse lane order on screen",
+                isOn: Binding(get: { model.reverseLaneOrder }, set: { model.setReverseLaneOrder($0) })
+            )
+            .frame(minHeight: RosterLayout.minControlHeight)
+            .help("Changes only the order of rows on Now Racing")
+            Text(model.laneOrderPreview).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+        }
+    }
+}
+
+private struct RawLogCard: View {
+    let model: TimerScreenModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("RAW SERIAL LOG").font(CondensedFont.font(size: 28, weight: 700))
+            ScrollView {
+                Text(model.logLines.isEmpty ? "No timer traffic yet." : model.logLines.joined(separator: "\n"))
+                    .font(.system(size: 13, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(height: 280)
+            .padding(14)
+            .background(Theme.color(.navyDarkest), in: RoundedRectangle(cornerRadius: 10))
+            Text("Showing the latest 500 lines. Everything is stored.")
+                .font(.system(size: 13)).foregroundStyle(Theme.color(.tan))
+            HStack(spacing: 12) {
+                Button("Clear") { model.clearLog() }
+                    .buttonStyle(RosterButtonStyle())
+                    .keyboardShortcut("k", modifiers: [.command])
+                    .help("Clear this view. The stored log is kept (Command-K)")
+                Button("Save log") { save() }
+                    .buttonStyle(RosterButtonStyle())
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .disabled(model.saveLogDisabledReason != nil)
+                    .help(model.saveLogDisabledReason ?? "Save the whole stored log as a text file (Shift-Command-S)")
+            }
+            if let status = model.logStatus {
+                Text(status).font(.system(size: 13)).foregroundStyle(Theme.color(.tan))
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Theme.color(.cream))
+        .background(Theme.color(.navyDeep), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "timer-log.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await model.saveLog(to: url) }
+    }
+}
+
+private struct NoticesCard: View {
+    let model: TimerScreenModel
+
+    var body: some View {
+        RosterCard {
+            HStack {
+                Text("TIMER MESSAGES").font(CondensedFont.font(size: 28, weight: 700))
+                Spacer()
+                Button("Clear") { model.clearNotices() }
+                    .buttonStyle(RosterButtonStyle())
+                    .disabled(model.notices.isEmpty)
+                    .help(model.notices.isEmpty ? "There are no messages" : "Dismiss every message")
+            }
+            if model.notices.isEmpty {
+                Text("Nothing to report.").font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+            }
+            ForEach(model.notices) { Text($0.text).font(.system(size: 15)) }
+        }
+    }
+}
