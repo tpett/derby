@@ -34,6 +34,10 @@ public enum HeatMachine {
             let i = try index(id, board, from: [.armed, .running])
             board.heats[i].status = .staged
             board.heats[i].pending = nil
+        case .discardPending(let id):
+            let i = try index(id, board, from: [.staged, .armed, .running])
+            guard board.heats[i].pending != nil else { throw HeatWarning.noPendingResult }
+            board.heats[i].pending = nil
         case .acceptPending(let id):
             let i = try index(id, board, from: [.staged, .armed, .running])
             guard board.heats[i].pending != nil else { throw HeatWarning.noPendingResult }

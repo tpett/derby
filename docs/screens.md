@@ -124,7 +124,7 @@ The operator spends the day here.
 - Heat states are Queued, Staged, Armed, Running, Done and Voided. The chip shows STAGED once placed, then ARMED and RUNNING.
 - Each lane has racer, car, live place, editable time and outcome. Editing a time recomputes places at once.
 - **Accept result** is enabled when every car has a time or an unfinished outcome. Return triggers it when no field has focus.
-- **Re-run heat** before acceptance aborts an Armed or Running heat back to Staged; its unaccepted results stay in audit history and do not count. After Done, it builds a new one-off heat (same stage and counts flag). Only one heat is Staged, Armed or Running at a time. Confirms only on a Done heat.
+- **Re-run heat** before acceptance aborts an Armed or Running heat back to Staged; its unaccepted results stay in audit history and do not count. On a Staged heat with a pending result it discards that result and the heat stays Staged. After Done, it builds a new one-off heat (same stage and counts flag). Only one heat is Staged, Armed or Running at a time. Confirms only on a Done heat.
 - Typed times can be accepted from Staged, Armed or Running.
 - **Swap lanes** picks two lanes. After a run it flags the affected cars "needs make-up lane" and offers a counting one-off heat.
 - **Force end** ends a Running heat early through the adapter. Disabled if the driver does not support it.
