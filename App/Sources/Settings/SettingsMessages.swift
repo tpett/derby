@@ -77,6 +77,33 @@ enum SettingsMessages {
         case .duplicateCarInHeat: "A car can only race once in a heat."
         case .entryWithdrawn: "That car is withdrawn."
         case .entryNotSchedulable: "That car is not ready to be scheduled."
+        case .heatRefused(let warning): heatMessage(warning)
+        case .pendingResultExists: "Accept or discard the saved result before arming."
+        case .invalidLaneResult(let lane, let fault): laneMessage(lane, fault)
+        }
+    }
+
+    static func heatMessage(_ warning: HeatWarning) -> String {
+        switch warning {
+        case .unknownHeat: "That heat no longer exists."
+        case .illegalTransition: "The heat is not in a state where that can be done."
+        case .anotherHeatInProgress: "Another heat is armed or running."
+        case .noPendingResult: "The heat has no saved result."
+        case .resultDiscardedBeforeArmed: "A result arrived before the heat was armed."
+        case .resultIgnoredNotArmed: "A result arrived for a heat that is not armed."
+        case .gateIgnoredNotArmed: "The gate opened while no heat was armed."
+        case .duplicateResultKeptFirst: "A second result arrived; the first was kept."
+        }
+    }
+
+    static func laneMessage(_ lane: Int, _ fault: LaneResultFault) -> String {
+        switch fault {
+        case .invalidTime: "Lane \(lane): enter a time such as 3.1234."
+        case .missingTime: "Lane \(lane): enter a time or mark the car unfinished."
+        case .timeWithUnfinishedOutcome: "Lane \(lane): an unfinished car has no time."
+        case .noCarInLane: "Lane \(lane) has no car. Clear its time."
+        case .unknownLane, .duplicateLane: "Lane \(lane) is not part of this heat."
+        case .stalePendingResult: "Lane \(lane): the saved result is for a different car."
         }
     }
 

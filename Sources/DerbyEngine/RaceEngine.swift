@@ -12,8 +12,13 @@ public final class RaceEngine {
     public private(set) var snapshot: EngineSnapshot
 
     public internal(set) var timerState = TimerState()
+    public internal(set) var displayEvent: DisplayEventNotice?
+    /// Set when the latest backup after an accepted heat failed; cleared by the next success.
+    public internal(set) var backupFailure: String?
 
     @ObservationIgnored var timerSession: TimerSession?
+    @ObservationIgnored var backupAction: (@Sendable (Timestamp) async throws -> Void)?
+    @ObservationIgnored var backupTasks: [Task<Void, Never>] = []
     @ObservationIgnored let clock: @Sendable () -> Timestamp
     @ObservationIgnored var logoFiles = LogoFileOperations.live
     @ObservationIgnored var photoHooks = PhotoHooks.live
@@ -22,6 +27,7 @@ public final class RaceEngine {
         store: EventStore,
         clock: @escaping @Sendable () -> Timestamp = RaceEngine.systemClock
     ) throws {
+        try Self.restoreInterruptedHeats(in: store, at: clock())
         self.store = store
         self.clock = clock
         self.snapshot = try EngineSnapshot.load(from: store)

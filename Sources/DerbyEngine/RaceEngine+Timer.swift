@@ -58,6 +58,13 @@ extension RaceEngine {
     }
 
     public func armTimer(heat heatID: Int64) async throws {
+        try await armTimer(heat: heatID, beforeArming: {}, afterArmed: {})
+    }
+
+    /// `afterArmed` runs inside the command gate with no suspension since the timer's events were drained.
+    func armTimer(
+        heat heatID: Int64, beforeArming: () throws -> Void, afterArmed: () throws -> Void
+    ) async throws {
         let session = try attachedTimer()
         try await session.gate.run {
             try requireCurrent(session)
@@ -65,6 +72,7 @@ extension RaceEngine {
                 throw EngineError.heatNotFound(heatID)
             }
             guard heat.status == .staged else { throw EngineError.heatNotArmable(heat.status) }
+            try beforeArming()
             let mapping = currentLaneMapping()
             let sensors = Set(
                 try store.occupiedHeatLanes(heat: heatID).compactMap { mapping.sensor(forLane: $0.lane) })
@@ -72,6 +80,7 @@ extension RaceEngine {
             try await resetAndArm(session, sensors: sensors)
             await drainTimerEvents()
             try requireCurrent(session)
+            try afterArmed()
         }
     }
 
@@ -288,7 +297,7 @@ extension RaceEngine {
         }
     }
 
-    private nonisolated static func heat(_ record: HeatRecord, in tx: AuditTransaction) throws -> Heat {
+    nonisolated static func heat(_ record: HeatRecord, in tx: AuditTransaction) throws -> Heat {
         let runs = try tx.unacceptedRuns(heat: record.id!)
         let pending = runs.first.map { first in
             PendingResult(

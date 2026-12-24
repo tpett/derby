@@ -639,7 +639,8 @@ final class SettingsMessagesTests: XCTestCase {
             .openClassHasCars(count: 1), .levelHasCars(LevelID(1), count: 3), .levelNotFound(LevelID(1)),
             .staleProposal, .timerNotAttached, .timerSessionEnded, .timerCommandFailed("x"),
             .invalidTimerSettings, .heatNotFound(1), .heatNotArmable(.armed), .testRunBlocked(heat: 1),
-            .noRunningHeat, .forceEndUnavailable,
+            .noRunningHeat, .forceEndUnavailable, .heatRefused(.noPendingResult),
+            .pendingResultExists(heat: 1), .invalidLaneResult(lane: 2, .invalidTime),
         ]
         for error in errors {
             XCTAssertFalse(SettingsMessages.message(for: error, levelName: "Hawks").isEmpty, "\(error)")
