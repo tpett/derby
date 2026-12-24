@@ -5,10 +5,10 @@ import UniformTypeIdentifiers
 struct TimerScreen: View {
     @State private var model: TimerScreenModel
 
-    init(hub: TimerHub) {
+    init(hub: TimerHub, ports: any SerialPortListing = DeviceDirectoryPorts()) {
         _model = State(
             initialValue: TimerScreenModel(
-                hub: hub, logWriter: AtomicTimerLogWriter(), ports: DeviceDirectoryPorts()))
+                hub: hub, logWriter: AtomicTimerLogWriter(), ports: ports))
     }
 
     var body: some View {
@@ -227,11 +227,11 @@ private struct RawLogCard: View {
                 .font(.system(size: 13)).foregroundStyle(Theme.color(.tan))
             HStack(spacing: 12) {
                 Button("Clear") { model.clearLog() }
-                    .buttonStyle(RosterButtonStyle())
+                    .buttonStyle(RosterButtonStyle(kind: .onDark))
                     .keyboardShortcut("k", modifiers: [.command])
                     .help("Clear this view. The stored log is kept (Command-K)")
                 Button("Save log") { save() }
-                    .buttonStyle(RosterButtonStyle())
+                    .buttonStyle(RosterButtonStyle(kind: .onDark))
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                     .disabled(model.saveLogDisabledReason != nil)
                     .help(model.saveLogDisabledReason ?? "Save the whole stored log as a text file (Shift-Command-S)")

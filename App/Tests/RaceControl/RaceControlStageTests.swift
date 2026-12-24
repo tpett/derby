@@ -17,6 +17,38 @@ final class RaceControlStageTests: XCTestCase {
         }
     }
 
+    func testTheUpNextCardListsWhoRunsInEachLaneOfTheNextHeat() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let next = try XCTUnwrap(m.next)
+            XCTAssertEqual(m.nextLanes.map(\.entry), next.lanes)
+            XCTAssertEqual(m.nextLanes.map(\.lane), [1, 2, 3, 4])
+        }
+    }
+
+    func testTheUpNextCardShowsEachLanesRacerAndCarNumber() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let shown = try await SnapshotRenderer.visibleText(
+                of: StageNextCard(model: m), size: CGSize(width: 520, height: 600))
+            let joined = shown.joined(separator: "\n")
+            for lane in m.nextLanes {
+                guard case .car(let number, let racer) = lane.occupant else {
+                    return XCTFail("lane \(lane.lane) is empty")
+                }
+                XCTAssertTrue(joined.contains(racer), "\(racer) missing from \(shown)")
+                XCTAssertTrue(joined.contains(number), "\(number) missing from \(shown)")
+            }
+        }
+    }
+
+    func testNoNextHeatMeansNoUpNextLanes() async throws {
+        try await withSettingsFixture { f in
+            let m = RaceControlModel(engine: f.engine)
+            XCTAssertTrue(m.nextLanes.isEmpty)
+        }
+    }
+
     func testStagingPlacesTheHeatAndTheNextOneMovesUp() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()

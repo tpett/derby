@@ -139,32 +139,44 @@ struct JudgingGroupView: View {
                 Text(group.summary).font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.color(.inkMuted))
             }
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Award")
-                        ForEach(judges, id: \.id) { Text($0.name) }
-                        Text("Result")
-                        Text("Race Judge")
-                    }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.color(.inkMuted))
-                    ForEach(group.rows) { row in
-                        GridRow {
-                            Text(row.title).font(.system(size: 16, weight: .bold))
-                            ForEach(Array(row.cells.enumerated()), id: \.offset) { index, cell in
-                                VoteMenu(
-                                    model: model, row: row, cell: cell, judge: judges[index])
-                            }
-                            Text(row.result)
-                                .font(.system(size: 16, weight: .semibold))
-                                .frame(minWidth: 200, alignment: .leading)
-                            RulingControls(model: model, row: row)
-                        }
+            ForEach(group.rows) { row in
+                AwardBlock(model: model, row: row, judges: judges)
+            }
+        }
+    }
+}
+
+private struct AwardBlock: View {
+    let model: JudgingModel
+    let row: JudgingBoard.Row
+    let judges: [JudgeSummary]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(row.title).font(.system(size: 18, weight: .bold)).fixedSize()
+                Spacer(minLength: 8)
+                Text(row.result)
+                    .font(.system(size: 16, weight: .semibold))
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .leading)],
+                alignment: .leading, spacing: 8
+            ) {
+                ForEach(Array(row.cells.enumerated()), id: \.offset) { index, cell in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(judges[index].name)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.color(.inkMuted))
+                        VoteMenu(model: model, row: row, cell: cell, judge: judges[index])
                     }
                 }
             }
+            RulingControls(model: model, row: row)
         }
+        .padding(.vertical, 6)
     }
 }
 

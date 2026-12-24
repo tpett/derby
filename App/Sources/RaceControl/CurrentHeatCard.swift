@@ -133,7 +133,7 @@ private struct LaneRow: View {
                 )
                 .font(.system(size: 18).monospacedDigit())
                 .rosterField(invalid: lane.problem != nil && !lane.time.isEmpty)
-                .frame(width: 120)
+                .frame(width: 104)
                 .focused(focus, equals: .current(lane: lane.lane))
                 .onSubmit { focus.wrappedValue = nil }
                 .disabled(lane.outcome != .finished)
@@ -148,7 +148,7 @@ private struct LaneRow: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 140, height: RosterLayout.minControlHeight)
+                .frame(width: 112, height: RosterLayout.minControlHeight)
                 .accessibilityLabel("Lane \(lane.lane) outcome")
             }
         }
@@ -161,7 +161,7 @@ private struct LaneRow: View {
         case .car(let number, let racer):
             VStack(alignment: .leading) {
                 Text(number).font(.system(size: 18, weight: .bold))
-                Text(racer).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted))
+                Text(racer).font(.system(size: 14)).foregroundStyle(Theme.color(.inkMuted)).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
         case .empty:

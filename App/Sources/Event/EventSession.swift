@@ -1,3 +1,4 @@
+import DerbyCore
 import DerbyEngine
 import DerbyStore
 import Foundation
@@ -59,6 +60,8 @@ final class EventSession {
     private let makeBackupCoordinator: (EventStore, BackupDestination, BackupSchedule) -> any BackupTriggering
     private var retirements: [ObjectIdentifier: Task<Void, Never>] = [:]
     private let restoreWorker: @Sendable (BackupSnapshot, URL) throws -> Void
+    private let clock: @Sendable () -> Timestamp
+    let serialPorts: any SerialPortListing
 
     init(
         recents: RecentEvents,
@@ -67,11 +70,15 @@ final class EventSession {
         makeBackupCoordinator:
             @escaping (EventStore, BackupDestination, BackupSchedule) ->
             any BackupTriggering = RaceEngine.liveBackupCoordinator,
-        restoreWorker: @escaping @Sendable (BackupSnapshot, URL) throws -> Void = { try $0.restore(to: $1) }
+        restoreWorker: @escaping @Sendable (BackupSnapshot, URL) throws -> Void = { try $0.restore(to: $1) },
+        clock: @escaping @Sendable () -> Timestamp = RaceEngine.systemClock,
+        serialPorts: any SerialPortListing = DeviceDirectoryPorts()
     ) {
         self.recents = recents
         self.home = home
         self.restoreWorker = restoreWorker
+        self.clock = clock
+        self.serialPorts = serialPorts
         self.makeBackupTicker = makeBackupTicker
         self.makeBackupCoordinator = makeBackupCoordinator
     }
@@ -142,7 +149,7 @@ final class EventSession {
         guard form.canCreate, let folder = form.folderURL else { throw EventSessionError.invalidName }
         let store = try Self.translating(folder) { try EventStore.create(at: folder) }
         do {
-            let engine = try RaceEngine(store: store)
+            let engine = try RaceEngine(store: store, clock: clock)
             try engine.setTitle(form.trimmedTitle)
             install(engine, at: folder)
         } catch {
@@ -160,7 +167,7 @@ final class EventSession {
             throw error
         }
         do {
-            install(try RaceEngine(store: store), at: folder)
+            install(try RaceEngine(store: store, clock: clock), at: folder)
         } catch {
             try? store.close()
             throw EventSessionError.failed(String(describing: error))

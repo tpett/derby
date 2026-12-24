@@ -57,6 +57,12 @@ enum PodiumLayout {
         }
     }
 
+    static let nameGutter = 16
+
+    static func nameBox(slotWidth: Int) -> Int {
+        max(0, slotWidth - 2 * nameGutter)
+    }
+
     static func slotWidth(place: Int) -> Int {
         place == 1 ? 580 : 520
     }

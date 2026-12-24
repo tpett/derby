@@ -1,9 +1,13 @@
+import AppKit
 import DerbyCore
 import SwiftUI
 
 struct DesignAwardsScene: View {
     let group: DesignAwardGroup
     let carsByEntry: [EntryID: PodiumCar]
+    let title: String
+    let troopLine: String?
+    let logo: NSImage?
     let showPhotos: Bool
     let photos: any PhotoProvider
     let onKey: (DesignAwardsPager.Key) -> Void
@@ -12,25 +16,39 @@ struct DesignAwardsScene: View {
         let shown = PhotoAvailability.shown(
             entries: group.awards.map(\.winner), showPhotos: showPhotos, provider: photos)
         let cards = DesignAwardsLayout.cards(group.awards, photos: shown)
-        VStack(alignment: .leading, spacing: CGFloat(DesignAwardsLayout.gridSpacing)) {
-            Text(group.label.uppercased())
-                .font(CondensedFont.font(size: 88))
-                .foregroundStyle(Theme.color(.orange))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            ForEach(Array(stride(from: 0, to: cards.count, by: DesignAwardsLayout.columns)), id: \.self) { start in
-                HStack(alignment: .top, spacing: CGFloat(DesignAwardsLayout.gridSpacing)) {
-                    ForEach(start..<min(start + DesignAwardsLayout.columns, cards.count), id: \.self) { index in
-                        AwardCard(
-                            title: group.awards[index].title, layout: cards[index],
-                            car: carsByEntry[group.awards[index].winner], photos: photos)
+        let qualifier = group.label.uppercased()
+        let headingWidth =
+            SceneText.labelWidth(qualifier, size: 30, tracking: 4) + 20
+            + CondensedFont.measuredWidth(of: "DESIGN AWARDS", size: 88)
+        VStack(spacing: 0) {
+            PublicSceneHeader(title: title, troopLine: troopLine, logo: logo, trailingWidth: headingWidth) {
+                HStack(alignment: .firstTextBaseline, spacing: 20) {
+                    Text(qualifier)
+                        .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
+                        .tracking(4)
+                        .foregroundStyle(Theme.color(.tan))
+                        .lineLimit(1)
+                    Text("DESIGN AWARDS")
+                        .font(CondensedFont.font(size: 88))
+                        .foregroundStyle(Theme.color(.orange))
+                }
+                .accessibilityElement(children: .combine)
+            }
+            VStack(alignment: .leading, spacing: CGFloat(DesignAwardsLayout.gridSpacing)) {
+                ForEach(Array(stride(from: 0, to: cards.count, by: DesignAwardsLayout.columns)), id: \.self) { start in
+                    HStack(alignment: .top, spacing: CGFloat(DesignAwardsLayout.gridSpacing)) {
+                        ForEach(start..<min(start + DesignAwardsLayout.columns, cards.count), id: \.self) { index in
+                            AwardCard(
+                                title: group.awards[index].title, layout: cards[index],
+                                car: carsByEntry[group.awards[index].winner], photos: photos)
+                        }
                     }
                 }
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 96)
+            .padding(.vertical, 40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 96)
-        .padding(.vertical, 40)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.color(.navyDeep))
         .foregroundStyle(Theme.color(.cream))

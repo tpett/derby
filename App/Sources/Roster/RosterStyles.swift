@@ -7,13 +7,13 @@ enum RosterLayout {
 }
 
 struct RosterButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, destructive }
+    enum Kind { case primary, secondary, destructive, onDark }
 
     var kind: Kind = .secondary
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let tint = Theme.color(kind == .destructive ? .red : .navy)
+        let tint = Theme.color(kind == .destructive ? .red : kind == .onDark ? .cream : .navy)
         configuration.label
             .font(.system(size: 16, weight: .bold))
             .padding(.horizontal, 20)

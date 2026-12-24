@@ -1,14 +1,18 @@
+import AppKit
 import DerbyCore
 import SwiftUI
 
 struct HeatResultScene: View {
     let model: HeatResultModel
+    let title: String
+    let troopLine: String?
+    let logo: NSImage?
     let showPhotos: Bool
     let photos: any PhotoProvider
 
     var body: some View {
         VStack(spacing: 0) {
-            title
+            header
             VStack(spacing: CGFloat(HeatResultLayout.rowGap)) {
                 ForEach(model.rows, id: \.lane) { row in
                     HeatResultRowView(row: row, photoData: photoData(for: row), timeColumnWidth: timeColumnWidth)
@@ -22,29 +26,31 @@ struct HeatResultScene: View {
         .foregroundStyle(Theme.color(.cream))
     }
 
-    private var title: some View {
+    private var header: some View {
         let text = model.title.uppercased()
         let size = HeatResultLayout.titleSize
         let fit = PublicFit.headerTitle(
             baseSize: size,
             naturalWidth: CondensedFont.measuredWidth(of: text, size: CGFloat(size)),
             boxWidth: HeatResultLayout.titleBoxWidth)
-        return HStack(alignment: .firstTextBaseline, spacing: 20) {
-            Text("FINAL")
-                .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
-                .tracking(4)
-                .foregroundStyle(Theme.color(.tan))
-            Text(text)
-                .font(CondensedFont.font(size: CGFloat(fit.size)))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(Theme.color(.orange))
+        let trailingWidth =
+            SceneText.labelWidth("FINAL", size: 30, tracking: 4) + 20
+            + CondensedFont.measuredWidth(of: text, size: CGFloat(fit.size))
+        return PublicSceneHeader(title: title, troopLine: troopLine, logo: logo, trailingWidth: trailingWidth) {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                Text("FINAL")
+                    .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
+                    .tracking(4)
+                    .foregroundStyle(Theme.color(.tan))
+                Text(text)
+                    .font(CondensedFont.font(size: CGFloat(fit.size)))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(Theme.color(.orange))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, 64)
-        .frame(height: CGFloat(HeatResultLayout.titleHeight))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var timeColumnWidth: Int {
@@ -115,13 +121,8 @@ private struct HeatResultRowView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(row.timeText)
-                        .font(CondensedFont.font(size: CGFloat(HeatResultLayout.timeSize)))
-                        .foregroundStyle(row.place == nil ? Theme.color(.tan) : Theme.color(.cream))
-                    trailing
-                }
-                .frame(width: CGFloat(columnWidth), alignment: .trailing)
+                HeatResultTimeColumn(row: row)
+                    .frame(width: CGFloat(columnWidth), alignment: .trailing)
             }
             .padding(.horizontal, CGFloat(HeatResultLayout.rowPadding))
         }
@@ -147,23 +148,6 @@ private struct HeatResultRowView: View {
         }
     }
 
-    @ViewBuilder
-    private var trailing: some View {
-        switch row.trailing {
-        case .winner:
-            Text("WINNER")
-                .font(.custom(Theme.fontFamily, size: CGFloat(HeatResultLayout.winnerLabelSize)).weight(.bold))
-                .tracking(4)
-                .foregroundStyle(Theme.color(.gold))
-        case .gap(let text):
-            Text(text)
-                .font(CondensedFont.font(size: CGFloat(HeatResultLayout.gapSize), weight: 500))
-                .foregroundStyle(Theme.color(.tan))
-        case .none:
-            EmptyView()
-        }
-    }
-
     private var placeBlock: some View {
         HStack(alignment: .top, spacing: 4) {
             if let place = row.place {
@@ -181,5 +165,37 @@ private struct HeatResultRowView: View {
             alignment: .top
         )
         .background(placeFill)
+    }
+}
+
+struct HeatResultTimeColumn: View {
+    let row: HeatResultRow
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(row.timeText)
+                .font(CondensedFont.font(size: CGFloat(HeatResultLayout.timeSize)))
+                .foregroundStyle(row.place == nil ? Theme.color(.tan) : Theme.color(.cream))
+                .frame(height: CGFloat(HeatResultLayout.timeSize))
+            trailing
+                .frame(height: CGFloat(HeatResultLayout.trailingLineHeight))
+        }
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        switch row.trailing {
+        case .winner:
+            Text("WINNER")
+                .font(.custom(Theme.fontFamily, size: CGFloat(HeatResultLayout.winnerLabelSize)).weight(.bold))
+                .tracking(4)
+                .foregroundStyle(Theme.color(.gold))
+        case .gap(let text):
+            Text(text)
+                .font(CondensedFont.font(size: CGFloat(HeatResultLayout.gapSize), weight: 500))
+                .foregroundStyle(Theme.color(.tan))
+        case .none:
+            EmptyView()
+        }
     }
 }

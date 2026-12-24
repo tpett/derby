@@ -1,12 +1,16 @@
+import AppKit
 import DerbyCore
 import SwiftUI
 
 struct StandingsScene: View {
     let model: StandingsModel
+    let title: String
+    let troopLine: String?
+    let logo: NSImage?
 
     var body: some View {
         VStack(spacing: 0) {
-            title
+            sceneHeader
             HStack(alignment: .top, spacing: CGFloat(StandingsLayout.columnGap)) {
                 table
                 StandingsPanelsView(panels: model.panels)
@@ -20,22 +24,25 @@ struct StandingsScene: View {
         .foregroundStyle(Theme.color(.cream))
     }
 
-    private var title: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            Text(model.qualifier.uppercased())
-                .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
-                .tracking(4)
-                .foregroundStyle(Theme.color(.tan))
-                .lineLimit(1)
-            Text("STANDINGS")
-                .font(CondensedFont.font(size: CGFloat(StandingsLayout.titleSize)))
-                .foregroundStyle(Theme.color(.orange))
+    private var sceneHeader: some View {
+        let qualifier = model.qualifier.uppercased()
+        let trailingWidth =
+            SceneText.labelWidth(qualifier, size: 30, tracking: 4) + 20
+            + CondensedFont.measuredWidth(of: "STANDINGS", size: CGFloat(StandingsLayout.titleSize))
+        return PublicSceneHeader(title: title, troopLine: troopLine, logo: logo, trailingWidth: trailingWidth) {
+            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                Text(qualifier)
+                    .font(.custom(Theme.fontFamily, size: 30).weight(.semibold))
+                    .tracking(4)
+                    .foregroundStyle(Theme.color(.tan))
+                    .lineLimit(1)
+                Text("STANDINGS")
+                    .font(CondensedFont.font(size: CGFloat(StandingsLayout.titleSize)))
+                    .foregroundStyle(Theme.color(.orange))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, 64)
-        .frame(height: CGFloat(StandingsLayout.titleHeight))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var table: some View {
@@ -147,19 +154,25 @@ private struct StandingsPanelsView: View {
 
     private var value: Font { CondensedFont.font(size: CGFloat(StandingsLayout.panelValueSize)) }
 
+    private func valueText(_ text: String) -> some View {
+        Text(text)
+            .font(value)
+            .frame(height: CGFloat(StandingsLayout.panelValueSize), alignment: .leading)
+    }
+
     var body: some View {
         VStack(spacing: CGFloat(StandingsLayout.panelGap)) {
             panel("Fastest single run") {
                 if let fastest = panels.fastest {
-                    Text(fastest.timeText).font(value).foregroundStyle(Theme.color(.orange))
+                    valueText(fastest.timeText).foregroundStyle(Theme.color(.orange))
                     fastestName(fastest)
                 } else {
-                    Text(StandingsModel.dash).font(value).foregroundStyle(Theme.color(.tan))
+                    valueText(StandingsModel.dash).foregroundStyle(Theme.color(.tan))
                 }
             }
             panel("Heats complete") {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(panels.heatsComplete)").font(value)
+                    valueText("\(panels.heatsComplete)")
                     Text("of \(panels.heatsTotal)")
                         .font(.custom(Theme.fontFamily, size: 36).weight(.medium))
                         .foregroundStyle(Theme.color(.tan))
@@ -175,7 +188,7 @@ private struct StandingsPanelsView: View {
                 .accessibilityHidden(true)
             }
             panel("Racers in the field") {
-                Text("\(panels.fieldCount)").font(value)
+                valueText("\(panels.fieldCount)")
                 Text(panels.note)
                     .font(.custom(Theme.fontFamily, size: CGFloat(StandingsLayout.panelDetailSize)))
                     .foregroundStyle(Theme.color(.tan))

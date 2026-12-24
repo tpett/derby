@@ -1,0 +1,209 @@
+# Visual QA
+
+The first look at the built app. A snapshot harness renders each screen with synthetic data; the PNGs were read one by one and compared with the mockups in [screens/](screens/). Where a mockup and [screens.md](screens.md) disagree, screens.md wins and the difference is flagged.
+
+## The harness
+
+`App/Tests/Visual/`, run by `script/app-build` as `VisualQASnapshotTests`.
+
+- Two synthetic events are built through the real engine on a fixed step clock, using the rehearsal fill (`RehearsalEvent.fill`, seed 2027, 24 invented racers): **mid-race** (check-in done, schedule built, heats 1 to 6 accepted, heat 7 running with a stub timer's result waiting for review and a refused second result as a timer notice, three judges with votes including a tie) and **finished** (all 21 heats accepted, a tie for first in one level, a champion race built and mostly raced). The management screens render through `ManagementView` with a real `EventSession`.
+- Public scenes cannot be hosted in the public window yet, so each scene view is built from the engine snapshot (`PublicSceneData`) and rendered directly at 1920x1080, with and without synthetic gradient photos.
+- Rendering uses an `NSHostingView` in an off-screen light-appearance window, one pixel per point. Bundled Open Sans comes from the app bundle the tests are hosted in.
+- The test asserts that every shot renders, is the requested size and is not one flat color. It writes no goldens. PNGs go to a `screenshots` folder under `.build/visual-qa/` (git-ignored) or under `$DERBY_VISUAL_QA_DIR`; only that folder is emptied before a run, and its path is printed (`VISUAL-QA screenshots: ...`).
+
+Run just the harness: `xcodebuild -project Derby.xcodeproj -scheme DerbyApp -destination 'platform=macOS' -derivedDataPath .build/xcode test -only-testing:DerbyAppTests/VisualQASnapshotTests` (after `xcodegen generate`).
+
+Limits to know about:
+
+- The system sidebar material is not captured off screen: in the full-window renders the sidebar column is a blank white panel. `admin-sidebar.png` renders the same `EventSidebar` view alone, so the sidebar findings below are from that image and the code.
+- Fixed inputs: both events run on step clocks (building, then a second clock for the reopened sessions), so the audit log, timer log and heat times are repeatable; the session is given an empty serial port list, so the machine's devices never show. Still not fixed: audit and timer timestamps are formatted in the machine's time zone, and the Welcome slideshow follows `Date()` and starts at slide 0. Text recognition (used by one test, not by the harness) depends on the macOS version.
+- Not rendered: print output (check-in sheet and ballots, covered by their own PDF tests), the camera sheet, the test pattern, alerts and confirmation sheets, Simulator-mode banner. The Restore sheet is rendered only in its empty state (no backup folder); the populated list needs a real backup folder.
+- Management screens come in two sizes: 1440x900 (the window) and `-tall`, taller, so content below the fold is visible. Screens that scroll are cut off at 900.
+
+Severity: **High** the screen cannot be used or a required element is missing; **Medium** clearly wrong but usable; **Low** cosmetic or a density difference. "Fixed" means fixed on this branch with the commit named in the history.
+
+## Management screens
+
+Paths are under `.build/visual-qa/screenshots/`. Mockups are `docs/screens/*.png`.
+
+### Race Control
+
+Screenshots: `admin-race-control.png`, `admin-race-control-tall.png` (mid-race), `admin-race-control-finished.png`. Mockup: `admin-race-control.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Up Next card showed only "Heat 8 of 21" and a disabled button; the mockup lists the four racers and car numbers. | Medium | Fixed: `RaceControlModel.nextLanes`, listed on the card |
+| Racer names in the Current Heat lane rows wrapped onto two or three lines ("Ione / Juniperson", "No number" above a wrapped name). | Medium | Fixed: time and outcome controls narrowed, names kept to one line |
+| No Projector Screen card (scene buttons, auto-show toggle) and no "Projector: Now Racing" chip. | High (planned) | Not fixed: bead `derby-2m1.7`, which also needs the public window host |
+| The banner spans the page above both columns; the mockup puts it inside the Current Heat card. Status shows as plain text lines ("Timer connected.", backup line) instead of header chips. | Low | Not fixed |
+| Lane rows have a bare lane number, no colored lane circle, no car name ("Car 12 · Sasquatch Express"), and the place is a numeral ("1") rather than "2nd". | Low | Not fixed |
+| Completed Heats lists every lane of every heat with four buttons; the mockup is one line per heat with text links. "Re-run car" is a small text link, well under 44 px. | Low | Not fixed |
+| Completed Heats shows times such as `3.012` and `3.086`: trailing zeros are dropped by design (`LaneTimeText`, tested). Columns do not line up. | Low | Not fixed, by design |
+| Ties card (finished state) and the champion banner ("Stage Champion race · Heat 6") render as intended. | | OK |
+
+### Roster & Check-in
+
+Screenshots: `admin-roster.png`, `admin-roster-tall.png`. Mockup: `admin-roster.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Title "ROSTER & CHECK-IN" wrapped onto two lines because four header buttons took the width. | Medium | Fixed: print and save-as-PDF are one "Check-in sheet" menu; the title does not wrap |
+| The car-number field was too narrow: its "Unassigned" placeholder was clipped ("Unassignec"). | Medium | Fixed: field widened to 180 pt |
+| No camera button ("Take photo with iPhone"); only "Choose file...". | Medium (planned) | Not fixed: bead `derby-rur.4` |
+| The form puts the photo block below the pickers and adds Mark ready anyway and Remove racer; the mockup has the photo at the left of the form. | Low | Not fixed |
+| "Edit" is dark body text, not the orange-brown link color of the mockup. Level text such as "Mountain Lions · Open" wraps. | Low | Not fixed |
+| Tiles, filters, chips and columns match the mockup and screens.md. | | OK |
+
+### Heat Schedule
+
+Screenshots: `admin-schedule.png`, `admin-schedule-tall.png` (mid-race), `admin-schedule-finished.png`. Mockup: `admin-schedule.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| **The table did not fit a 1440 window.** The lane columns collapsed to nothing (no car numbers visible), the action buttons were pushed out of the card and the whole screen shifted left, clipping "HEAT SCHEDULE". Cause: `.frame(width: 330)` was applied to a group of three buttons and sized each one 330 pt wide. | High | Fixed: actions grouped in an `HStack`; Skip and Delete moved into a "More" menu; columns budgeted by `ScheduleColumns.laneWidth` |
+| An unnumbered car shows "No num..." in a lane cell (column is about 60 pt). | Low | Not fixed |
+| The mockup has Rounds and "Racers to schedule" (Official, Open) inputs; the app has neither. screens.md does not list them and says Open class cars get their own schedule. | Low | Flagged: mockup and screens.md disagree, screens.md followed |
+| The Champion Race card is in the left column; the mockup puts it under the table. Done rows show disabled "Edit lanes"/"More" where the mockup shows "Re-run". | Low | Not fixed |
+| The header chip reads "Seed 1"; the mockup chip reads "Every car runs every lane once". | Low | Not fixed |
+
+### Design Judging
+
+Screenshots: `admin-judging.png`, `admin-judging-tall.png`. Mockup: `admin-judging.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| **The Race Judge picker and "Record winner directly" sat in columns off to the right of the card, reachable only by scrolling sideways, and a tie's result text ("Tie: #33 ..., #51 Zeke Marshpipe") was cut at the card edge.** A first fix still clipped the tie text (re-render showed "Marshpi"). | High | Fixed in the second pass: the grid is gone; each award is a block with its result on the title line, judges' votes in a wrapping grid and the ruling controls below. `JudgingLayoutTests` measure the narrowest layout (252 pt) against the 1064 pt card, with three judges and a long tie, and with nine judges. Re-rendered and viewed: nothing is cut |
+| Results are plain bold text; the mockup shows green, orange and beige pills ("Tie · Race Judge decides", "Waiting for 2 votes"). | Low | Not fixed |
+| No "Show awards on projector" button. | Medium (planned) | Not fixed: needs the public window (`derby-2m1.2`) |
+| The level and body-type buttons fill orange when selected; the mockup fills navy. The Judges card lists names with Remove; the mockup shows one input per judge. | Low | Not fixed |
+| Vote menus are system menus about 24 px tall (see Decisions). | Medium | Not fixed |
+
+### Timer & Display
+
+Screenshots: `admin-timer.png`, `admin-timer-tall.png`. Mockup: `admin-timer.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| **Clear and Save log on the dark Raw Serial Log card were navy on navy and nearly invisible.** | High | Fixed: `RosterButtonStyle.Kind.onDark` (cream) |
+| No Projector Display card (display picker, show-result and photo toggles, durations, Open public screen, Show test pattern). | High (planned) | Not fixed: bead `derby-2m1.2` |
+| No serial port or baud pickers; the choice is Manual entry, Simulator, Track timer (USB) (disabled). The mockup has two segments and the pickers. | Medium (planned) | Not fixed: no USB driver yet (`derby-4v7.6`) |
+| The raw log is a hex dump with ISO timestamps; the mockup is a readable sample. There is no Copy log (screens.md asks for Save log instead). | Low | Not fixed |
+| Lane mapping pickers and the reverse-order checkbox are small system controls. | Medium | Not fixed (see Decisions) |
+
+### Event Settings
+
+Screenshots: `admin-event-settings.png`, `admin-event-settings-tall.png`. Mockup: `admin-event-settings.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Layout and content follow the mockup (Branding with live preview, Race Rules, Program Levels, Welcome times) and add the screens.md sections (Race Control, Projector, Backups). The logo tile is absent when no logo is set. | | OK |
+| Checkboxes and the grouping picker are small system controls; disabled rows are drawn at half opacity, which makes "Allow an Open class" and every level look unchecked-grey. | Medium | Not fixed (see Decisions) |
+
+### Sidebar and window
+
+Screenshot: `admin-sidebar.png` (the full-window renders cannot show it). Mockup: the left column of every `admin-*.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| The sidebar is the stock system source list: system accent-blue symbols and grey selection. The mockup is a navy panel with a logo tile, an orange selected pill, white labels and a footer ("Troop TX-2456 / Mixed levels · 24 racers"). The header shows the event title only. | Medium | Not fixed (see Decisions) |
+| Body text across the management screens is the system font. branding.md asks for Open Sans for labels and body; only titles, names and numbers use it (124 `.system(size:)` calls against 22 Open Sans ones). | Medium | Not fixed (see Decisions) |
+
+### Welcome, New Event, Audit
+
+Screenshots: `admin-welcome.png`, `sheet-create-event.png`, `sheet-restore-backup.png`, `sheet-audit-log.png`. Not drawn in the mockups.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Welcome: New Event... and Open Event... are about 28 px tall despite `.controlSize(.large)`; the list shows full folder paths. | Low | Not fixed |
+| New Event: Location defaults to Application Support as required. The synced-location warning was not triggered, so it was not seen. | | OK / not exercised |
+| Restore From Backup (empty state): system-styled gray buttons and a plain text field rather than the app's 44 px button style; the same "No backup folder is set" sentence appears twice (source row and list overlay). | Low | Not fixed |
+| Audit log: rows read like command slugs ("accept-heat: 1 field changed, 4 records added or removed"). Plain and consistent with the rest. | Low | Not fixed |
+
+## Public scenes (1920x1080)
+
+Paths are under `.build/visual-qa/screenshots/`. Mockups are `docs/screens/public-*.png`.
+
+### Welcome
+
+Screenshots: `public-welcome.png`, `public-welcome-no-photos.png`. Mockup: `public-welcome.png`.
+
+Matches the mockup closely: troop line, title on two lines with the orange rule, three rows with orange times ("After lunch" included), photo panel with name and car beneath. With photos the 4:3 photo is centered in the taller panel as screens.md says. With no photos the text is centered and the panel is gone, as screens.md says, where the mockup draws a "Car photo slideshow" placeholder (screens.md wins). No logo is set, so no logo tile. No discrepancies.
+
+### Now Racing
+
+Screenshots: `public-now-racing.png`, `public-now-racing-no-photos.png`. Mockup: `public-now-racing.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Layout, lane colors, car tiles, chip and "Heat 7 of 21" match. The chip reads RACING (filled) because the stub timer opened the gate; the mockup shows STAGED. | | OK |
+| With no photo the tile is removed, not drawn as a placeholder (screens.md; the mockup draws one). | | OK |
+| The "Up next" strip truncates full names ("Maren As...", "Zeke Mar...") because the invented racers have two-word names; the 56 px floor and four names in the strip leave little room. The mockup uses "Dexter F." style names. | Low | Not fixed, by design |
+
+### Up Next
+
+Screenshots: `public-up-next.png`, `public-up-next-no-photos.png`. Mockup: `public-up-next.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| Matches the owner's layout: heading, four cards, five "coming up" rows with car-number chips. | | OK |
+| With no photos each card keeps its full height with the text centered in a mostly empty card; screens.md says to let the text take the space. Full names are truncated ("Maren As..."). | Low | Not fixed |
+
+### Heat Result
+
+Screenshot: `public-heat-result.png`. Mockup: `public-heat-result.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| No header (logo, event title, troop line) although screens.md gives every scene but Welcome one. | High | Fixed: shared `PublicSceneHeader` |
+| The "WINNER" label was cut off by the bottom edge of the first row: the 112 px time numerals were taller than their layout height. | Medium | Fixed: line heights pinned; `HeatResultTimeColumn` is tested to fit the row |
+| The mockup has a footer ("UP NEXT · HEAT 8 / Racers to the staging table, please"). screens.md does not mention it and the app has none. | Low | Not fixed: owner question |
+
+### Standings
+
+Screenshots: `public-standings.png` (after heat 6), `public-standings-final.png` (after heat 21, tie for first). Mockup: `public-standings.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| No header. | High | Fixed |
+| **The scene was taller than 1080:** the "STANDINGS" title was cut at the top of the screen and the third side panel ran off the bottom. Panel value text at 96 px had a taller line box than the layout constants assume. | High | Fixed: line height pinned; `testAFullStandingsPageFitsTheScreen` |
+| Rank numerals are plain in the all-levels view, where the mockup colors the top three. screens.md says plain. | | OK (screens.md wins) |
+| Long names truncate next to the level label ("Bram Pebb...") at the 56 px floor. | Low | Not fixed, by design |
+
+### Podium
+
+Screenshots: `public-podium.png` (Foxes, tie for first), `public-podium-champion.png`. Mockup: `public-podium.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| No header. | High | Fixed |
+| With a tie for first the two long names ran into each other ("Calla WillowmereZeke Marshpipe"). | Medium | Fixed: names fit a box narrower than the slot by a 16 px gutter each side |
+| The mockup has a gold "CHAMPION" label above the winner's name; the app has none. screens.md does not mention it. | Low | Not fixed: owner question |
+| The pedestals run off the bottom edge, as in the mockup. | | OK |
+
+### Design Awards
+
+Screenshot: `public-design-awards.png` (Adventurers, Wood Block). Mockup: `public-design-awards.png`.
+
+| Discrepancy | Severity | Status |
+|---|---|---|
+| No header; the group label was a large orange title at the left. | High | Fixed: header with the group label and "DESIGN AWARDS" on the right |
+| The cards are smaller than the mockup (240 px photo against about 326) and the bottom third of the screen is empty. The layout constants are pinned by `DesignAwardsLayoutTests`. | Medium | Not fixed: owner question |
+| The label separator is a comma ("Adventurers, Wood Block"); the mockup uses a dot. race-rules.md writes "All levels, Wood Block", so the comma stays. | | OK (docs win) |
+
+## Defects against existing requirements (follow-up work, not fixed here)
+
+These are not open questions: a written requirement is not met. Each needs a bead.
+
+1. **Body and label text is not Open Sans.** branding.md asks for Open Sans for labels and body; about 124 `.system(size:)` calls do not use it. A mechanical sweep across about 60 files that other work is editing, so it waits for a quiet moment.
+2. **Management controls under 44 px.** screens.md: "Controls are at least 44 px tall." System pickers, menus and checkboxes draw about 24 px (roster form, schedule setup, settings, outcome pickers, vote menus, lane mapping). `Menu` ignores a sized label under `.menuStyle(.button)`, and `.borderlessButton` drops the bezel (both tried here and reverted), so this needs shared picker, menu and toggle styles.
+3. **Up Next with no photos.** screens.md: "remove the tile and let the text take the space." The tile is removed but each card keeps its photo-sized height with the text centered in it, and names still truncate.
+4. **Completed Heats "Re-run car"** is a small text link under the 44 px minimum.
+5. **Welcome buttons** (New Event, Open Event, Restore) draw about 28 px tall.
+
+## Decisions needed
+
+1. **Sidebar chrome.** Restyle to the mockup (navy panel, orange selected pill, logo tile, troop and racer-count footer) or keep the native sidebar? Owner: design. It is the most visible difference on every management screen; screens.md only says "native SwiftUI controls styled to match".
+2. **Mockup items screens.md does not mention:** the Heat Result footer ("UP NEXT · HEAT 8"), the Podium "CHAMPION" label, status chips in the Race Control header, and Rounds and Racers-to-schedule on Heat Schedule. Owner: product, to add to screens.md or drop from the mockups.
+3. **Design Awards card size.** Grow the cards toward the mockup (and re-pin `DesignAwardsLayoutTests`) or keep the smaller cards? Owner: design.
+4. **Completed Heats density.** Keep a row per lane or fold to the mockup's one line per heat? Owner: design.
+5. **Screenshots in CI.** Upload the PNGs as a CI artifact, or leave them local? Owner: whoever owns the CI setup.
