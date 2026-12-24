@@ -259,6 +259,14 @@ enum BackupAssets {
         return url
     }
 
+    /// The file name inside `folder` for a stored event-relative path such as `photos/x.jpg`.
+    static func assetName(forStoredPath path: String, in folder: String) throws -> String {
+        let name = path.hasPrefix(folder + "/") ? String(path.dropFirst(folder.count + 1)) : path
+        try validName(name)
+        return name
+    }
+
+    /// Asset file names, not stored paths: every folder holds its files flat.
     static func references(inSnapshotAt file: URL) throws -> (photos: [String], branding: [String]) {
         var configuration = Configuration()
         configuration.readonly = true
@@ -274,7 +282,12 @@ enum BackupAssets {
                     """)
             let branding = try String.fetchAll(
                 db, sql: "SELECT logo_file FROM event WHERE logo_file IS NOT NULL")
-            return (photos, branding)
+            return (
+                try photos.map { try assetName(forStoredPath: $0, in: EventStore.photosFolderName) },
+                try branding.map {
+                    try assetName(forStoredPath: $0, in: EventStore.brandingFolderName)
+                }
+            )
         }
     }
 }

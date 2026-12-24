@@ -336,4 +336,22 @@ struct BackupSnapshotTests {
             #expect(try fileNames(destination.photosFolder) == ["car-1.jpg"])
         }
     }
+
+    @Test func photosAndLogoCreatedByTheStoreBackUpAndRestoreUnderTheirStoredPaths() throws {
+        try withBackupFixture { store, destination, root in
+            let photo = try savePhotoThroughStore(store, number: 1)
+            let logo = try setLogoLikeTheEngine(store)
+            let report = try store.backup(to: destination, at: at(hour))
+            let fm = FileManager.default
+            let photoNames = try fileNames(destination.photosFolder)
+            #expect(photoNames == [photo.original, photo.crop].map { ($0 as NSString).lastPathComponent }.sorted())
+            #expect(try fileNames(destination.brandingFolder) == [(logo as NSString).lastPathComponent])
+
+            let target = root.appendingPathComponent("restored.derby")
+            try report.snapshot.restore(to: target)
+            for path in [photo.original, photo.crop, logo] {
+                #expect(fm.fileExists(atPath: target.appendingPathComponent(path).path))
+            }
+        }
+    }
 }
