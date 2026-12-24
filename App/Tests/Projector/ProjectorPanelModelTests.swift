@@ -353,6 +353,21 @@ final class ProjectorSequenceSettingsTests: XCTestCase {
         }
     }
 
+    func testDigitsWithLeadingZerosAndPastedSpacesAreAcceptedOverflowIsNot() async throws {
+        try await withSettingsFixture { f in
+            let panel = try model(f)
+            panel.setSeconds(.resultSeconds, "007")
+            XCTAssertEqual(f.engine.snapshot.settings.resultSeconds, 7)
+            XCTAssertEqual(panel.secondsText(.resultSeconds), "7")
+            panel.setSeconds(.standingsSeconds, " 12 ")
+            XCTAssertEqual(f.engine.snapshot.settings.standingsSeconds, 12)
+            panel.setSeconds(.resultSeconds, "99999999999999999999")
+            XCTAssertEqual(panel.secondsText(.resultSeconds), "99999999999999999999")
+            XCTAssertNotNil(panel.message(for: .resultSeconds))
+            XCTAssertEqual(f.engine.snapshot.settings.resultSeconds, 7)
+        }
+    }
+
     func testPublicSequenceUsesTheChangedTimes() async throws {
         try await withSettingsFixture { f in
             let r = try ControllerRig(f)
