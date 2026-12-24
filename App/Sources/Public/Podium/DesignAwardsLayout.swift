@@ -8,15 +8,15 @@ struct AwardCardLayout: Equatable {
 }
 
 enum DesignAwardsLayout {
-    static let cardWidth = 848
+    static let cardWidth = 880
     static let cardPadding = 32
-    static let photoGap = 24
-    static let photoWidth = 240
+    static let photoGap = 32
+    static let photoWidth = 400
     static let captionSize = 30
     static let gridSpacing = 32
-    static let sideMargin = 96
+    static let sideMargin = 64
     static let verticalPadding = 40
-    static let availableHeight = 880
+    static let availableHeight = 1080 - SceneHeaderLayout.height - 2 * verticalPadding
     static let columns = 2
     private static let textHeight = 183
 
