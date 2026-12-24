@@ -56,6 +56,10 @@ enum SettingsMessages {
         case .testRunBlocked: "Finish or abort the current heat before a test run."
         case .noRunningHeat: "No heat is running."
         case .forceEndUnavailable: "This timer cannot be force ended."
+        case .judgeNameRequired: "Enter the judge's name."
+        case .judgeNotFound: "That judge is no longer on the panel."
+        case .awardNotFound: "That award is no longer offered."
+        case .entryNotEligibleForAward: "That car is not in this award's group."
         }
     }
 

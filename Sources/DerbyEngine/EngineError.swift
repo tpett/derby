@@ -37,4 +37,9 @@ public enum EngineError: Error, Equatable, Sendable {
     case testRunBlocked(heat: Int64)
     case noRunningHeat
     case forceEndUnavailable
+    case judgeNameRequired
+    case judgeNotFound(JudgeID)
+    /// The award is hidden, merged away, or has no eligible car.
+    case awardNotFound(AwardKey)
+    case entryNotEligibleForAward(EntryID, AwardKey)
 }

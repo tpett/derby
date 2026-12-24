@@ -18,7 +18,10 @@ extension EngineHarness {
     }
 
     func cars(_ count: Int, level: Int64 = 1) throws -> [EntryID] {
-        try (1...count).map { EntryID(try addEntry(number: $0 + Int(level) * 100, level: level)) }
+        defer { try? engine.reload() }
+        return try (1...count).map {
+            EntryID(try addEntry(number: $0 + Int(level) * 100, level: level))
+        }
     }
 
     func voteRows() throws -> [VoteRecord] {

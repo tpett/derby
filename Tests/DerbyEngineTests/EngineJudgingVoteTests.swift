@@ -19,9 +19,10 @@ struct EngineJudgingVoteTests {
             #expect(rows[0].levelID == .value(LevelID(1)))
             #expect(rows[0].bodyType == .value(.wood))
             #expect(rows[0].entryID == cars[0].rawValue)
-            #expect(h.engine.snapshot.judging.votes == [
-                Vote(judge: judges[0], key: creativeWoodL1, entry: cars[0])
-            ])
+            #expect(
+                h.engine.snapshot.judging.votes == [
+                    Vote(judge: judges[0], key: creativeWoodL1, entry: cars[0])
+                ])
             #expect(h.result(creativeWoodL1)?.tally == [cars[0]: 1])
             #expect(h.result(creativeWoodL1)?.status == .awaitingVotes(missingJudges: 2))
             #expect(try h.rows("cast-vote").count == 1)
@@ -71,7 +72,7 @@ struct EngineJudgingVoteTests {
         try await withEngine { h in
             let judges = try h.judges(3)
             let level2 = try h.cars(1, level: 2)
-            let level1 = try h.cars(1)
+            _ = try h.cars(1)
             let open = EntryID(try h.addEntry(number: 700, class: .open))
             for car in [level2[0], open, EntryID(9_999)] {
                 #expect(
@@ -80,7 +81,6 @@ struct EngineJudgingVoteTests {
             }
             try h.engine.castVote(judge: judges[0], key: creativeWoodL2, entry: level2[0])
             #expect(try h.voteRows().count == 1)
-            _ = level1
         }
     }
 

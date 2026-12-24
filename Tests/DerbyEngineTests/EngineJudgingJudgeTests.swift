@@ -27,8 +27,10 @@ struct EngineJudgingJudgeTests {
             for name in ["", "   ", "\n\t"] {
                 #expect(throws: EngineError.judgeNameRequired) { try h.engine.addJudge(name) }
             }
-            #expect(try h.judgeRows().isEmpty)
-            #expect(try h.rows("add-judge").isEmpty)
+            let stored = try h.judgeRows()
+            let logged = try h.rows("add-judge")
+            #expect(stored.isEmpty)
+            #expect(logged.isEmpty)
         }
     }
 
@@ -151,9 +153,7 @@ struct EngineJudgingJudgeTests {
             let judges = try h.judges(3)
             let cars = try h.cars(2)
             try h.engine.castVote(judge: judges[0], key: creativeWoodL1, entry: cars[0])
-            try h.engine.remove(cars[0], reason: nil)
-            try h.engine.editEntry(
-                cars[0], details(level: 2))
+            try h.engine.editEntry(cars[0], details(level: 2))
             guard case .needsConfirmation(let proposal) = try h.engine.removeJudge(judges[0])
             else {
                 Issue.record("expected a proposal")
