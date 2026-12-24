@@ -69,4 +69,15 @@ final class LaneInputTests: XCTestCase {
             LaneInputs.resolve(texts, roster: roster),
             LaneInputs.resolve(texts, roster: roster.reversed()))
     }
+
+    func testFixedLanesKeepTheirCarWhateverTheirTextAndCountAsPlaced() {
+        let inputs = LaneInputs.resolve(
+            ["", "12", "11"], roster: roster, fixed: [0: EntryID(5), 2: EntryID(1)])
+        XCTAssertEqual(inputs.slots[0], .car(EntryID(5), name: "Ed"))
+        XCTAssertEqual(inputs.slots[1], .car(EntryID(2), name: "Bo"))
+        XCTAssertEqual(inputs.slots[2], .car(EntryID(1), name: "Ada"))
+        let clash = LaneInputs.resolve(["11", ""], roster: roster, fixed: [1: EntryID(1)])
+        XCTAssertEqual(clash.slots[0], .problem(LaneInputs.repeated))
+        XCTAssertEqual(clash.lanes, [nil, EntryID(1)])
+    }
 }

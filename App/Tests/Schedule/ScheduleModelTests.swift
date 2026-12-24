@@ -146,6 +146,93 @@ final class ScheduleModelTests: XCTestCase {
         }
     }
 
+    func testThePreviewIsComputedOncePerRosterAndSettingsState() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(4)
+            let m = ScheduleModel(engine: f.engine)
+            _ = m.totalHeats
+            _ = m.totalHeats
+            _ = m.leftOutCount
+            XCTAssertEqual(m.previewComputations, 1)
+            try f.readyCar(9)
+            XCTAssertEqual(m.totalHeats, try f.engine.previewSchedule().totalHeats)
+            _ = m.leftOutCount
+            XCTAssertEqual(m.previewComputations, 2)
+            m.setGrouping(.separate)
+            _ = m.totalHeats
+            XCTAssertEqual(m.previewComputations, 3)
+            try f.engine.withdraw(f.entryID(number: 9))
+            _ = m.totalHeats
+            XCTAssertEqual(m.previewComputations, 4)
+            _ = m.totalHeats
+            XCTAssertEqual(m.previewComputations, 4)
+        }
+    }
+
+    func testLaneHeadingsFollowTheLaneCount() async throws {
+        try await withSettingsFixture { f in
+            let m = ScheduleModel(engine: f.engine)
+            for count in 2...4 {
+                m.setLaneCount(count)
+                XCTAssertEqual(m.laneHeadings, (1...count).map { "Lane \($0)" })
+            }
+        }
+    }
+
+    func testAnUnnumberedCarKeepsItsLaneWhenTheHeatIsSavedUnchanged() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(3)
+            let loose = try f.readyUnnumberedCar()
+            let m = ScheduleModel(engine: f.engine)
+            m.build()
+            let heat = try XCTUnwrap(f.engine.snapshot.schedule.heats.first)
+            let lane = try XCTUnwrap(heat.lanes.firstIndex(of: loose))
+            m.beginEdit(heat.id)
+            XCTAssertEqual(m.editText(lane), "")
+            XCTAssertEqual(m.editPlaceholder(lane), "No number")
+            XCTAssertNil(m.editBlocker)
+            m.saveEdit()
+            XCTAssertTrue(m.pendingEditWarnings.isEmpty)
+            XCTAssertNil(m.editingHeat)
+            XCTAssertEqual(
+                f.engine.snapshot.schedule.heats.first { $0.id == heat.id }?.lanes, heat.lanes)
+        }
+    }
+
+    func testAnUnnumberedCarStaysPutWhileOtherLanesAreEdited() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(3)
+            let loose = try f.readyUnnumberedCar()
+            let m = ScheduleModel(engine: f.engine)
+            m.build()
+            let heat = try XCTUnwrap(f.engine.snapshot.schedule.heats.first)
+            let numbered = heat.lanes.indices.filter { heat.lanes[$0] != loose && heat.lanes[$0] != nil }
+            m.beginEdit(heat.id)
+            let first = m.editText(numbered[0])
+            m.setEditText(lane: numbered[0], text: m.editText(numbered[1]))
+            m.setEditText(lane: numbered[1], text: first)
+            m.saveEdit()
+            m.confirmEdit()
+            let after = try XCTUnwrap(f.engine.snapshot.schedule.heats.first { $0.id == heat.id })
+            XCTAssertEqual(after.lanes.firstIndex(of: loose), heat.lanes.firstIndex(of: loose))
+        }
+    }
+
+    func testClearingAnOccupiedLaneStillRemovesItsCar() async throws {
+        try await withSettingsFixture { f in
+            try f.readyCars(4)
+            let m = ScheduleModel(engine: f.engine)
+            m.build()
+            let heat = try XCTUnwrap(f.engine.snapshot.schedule.heats.first)
+            m.beginEdit(heat.id)
+            m.setEditText(lane: 0, text: "")
+            m.saveEdit()
+            m.confirmEdit()
+            let after = try XCTUnwrap(f.engine.snapshot.schedule.heats.first { $0.id == heat.id })
+            XCTAssertNil(after.lanes[0])
+        }
+    }
+
     func testOneOffEntryResolvesNamesAndInsertsAHeatThatDoesNotCountByDefault() async throws {
         try await withSettingsFixture { f in
             try f.readyCars(4)
