@@ -22,12 +22,12 @@ extension SettingsFixture {
     }
 
     @discardableResult
-    func readyUnnumberedCar(level: Int64 = 1) throws -> EntryID {
+    func readyUnnumberedCar(level: Int64 = 1, carName: String = "Car") throws -> EntryID {
         let id = try engine.saveCheckIn(
             nil,
             CheckInSave(
                 details: EntryDetails(
-                    racerName: "Loose", carName: "Car", levelID: LevelID(level),
+                    racerName: "Loose", carName: carName, levelID: LevelID(level),
                     class: .official, bodyType: .wood),
                 carNumber: nil, weight: Weight(hundredths: 450), inspection: .passed))
         try engine.setCheckedIn(id, true)
