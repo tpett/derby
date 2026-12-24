@@ -45,8 +45,8 @@ struct DesignAwardsScene: View {
                     }
                 }
             }
-            .padding(.horizontal, 96)
-            .padding(.vertical, 40)
+            .padding(.horizontal, CGFloat(DesignAwardsLayout.sideMargin))
+            .padding(.vertical, CGFloat(DesignAwardsLayout.verticalPadding))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

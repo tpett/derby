@@ -14,6 +14,8 @@ enum DesignAwardsLayout {
     static let photoWidth = 240
     static let captionSize = 30
     static let gridSpacing = 32
+    static let sideMargin = 96
+    static let verticalPadding = 40
     static let availableHeight = 880
     static let columns = 2
     private static let textHeight = 183
