@@ -83,3 +83,23 @@ func noTimeSentinels(us: Int, isNoTime: Bool) {
     var buffer = LineBuffer()
     #expect(buffer.append(Data([0xFF, 0x41, 0x0D])).count == 1)
 }
+
+@Test(arguments: ["9.9990", "9.999000", "09.999", "0", "0.0000", "00.000", ".0"])
+func sentinelEquivalentSpellingsAreNoTime(text: String) throws {
+    let us = try #require(TimerTime.microseconds(fromSeconds: text))
+    #expect(TimerTime.isNoTime(microseconds: us))
+}
+
+@Test func secondsTextAcceptsExactlyIntMax() {
+    #expect(TimerTime.microseconds(fromSeconds: "9223372036854.775807") == Int.max)
+    #expect(TimerTime.microseconds(fromSeconds: "9223372036854.775808") == nil)
+    #expect(TimerTime.microseconds(fromSeconds: "9223372036855") == nil)
+    #expect(TimerTime.microseconds(fromSeconds: "9223372036854") == 9_223_372_036_854_000_000)
+}
+
+@Test func lineBufferJoinsACrlfSplitAcrossChunks() {
+    var buffer = LineBuffer()
+    #expect(buffer.append(Data("GATE\r".utf8)) == ["GATE"])
+    #expect(buffer.append(Data("\nGATE\r".utf8)) == ["GATE"])
+    #expect(buffer.append(Data("\n".utf8)).isEmpty)
+}

@@ -7,7 +7,7 @@ private struct Rig {
     let link = FakeSerialLink()
     let log = MemoryLog()
     let adapter: SerialTimerAdapter
-    var reader: EventReader
+    let reader: EventReader
 
     init(canForceEnd: Bool = true, baudRate: Int = 19200) {
         adapter = SerialTimerAdapter(
@@ -17,7 +17,7 @@ private struct Rig {
     }
 
     func connected() async throws -> Rig {
-        var rig = self
+        let rig = self
         try await rig.adapter.connect()
         #expect(await rig.reader.next(1) == [.connected(model: nil)])
         return rig
@@ -25,7 +25,7 @@ private struct Rig {
 }
 
 @Test func connectOpensTheLinkAtTheConfiguredBaudAndReportsConnected() async throws {
-    var rig = Rig(baudRate: 57600)
+    let rig = Rig(baudRate: 57600)
     try await rig.adapter.connect()
     #expect(rig.link.opens == [57600])
     #expect(await rig.reader.next(1) == [.connected(model: nil)])
@@ -42,7 +42,7 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
 }
 
 @Test func failedOpenLeavesTheAdapterDisconnectedAndRetryable() async throws {
-    var rig = Rig()
+    let rig = Rig()
     rig.link.failOpen(code: 2)
     try? await rig.adapter.connect()
     await #expect(throws: SerialAdapterError.notConnected) { try await rig.adapter.reset() }
@@ -59,7 +59,7 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
 }
 
 @Test func inboundBytesEmitRawThenParsedEventsAcrossChunks() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject("HELLO SYN-1\r\nGA")
     rig.link.inject("TE\r\n")
     #expect(
@@ -72,7 +72,7 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
 }
 
 @Test func resultsApplyTheNoTimeRule() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject("RESULT 1=3.001 2=0.000 3=9.999 4=P4\r\n")
     let events = await rig.reader.next(2)
     #expect(
@@ -86,7 +86,7 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
 }
 
 @Test func resetThenArmSendTheParsersCommandsAndEmitRawOutbound() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     try await rig.adapter.reset()
     try await rig.adapter.arm(lanes: [3, 1])
     #expect(rig.link.sent == [Data("RST\r\n".utf8), Data("ARM 1,3\r\n".utf8)])
@@ -121,7 +121,7 @@ func connectThrowsWhenTheOpenFails(code: Int32) async {
     SerialLinkEvent.removed, .error(code: 5), .error(code: 6),
 ])
 func disconnectSignalsEmitOneDisconnectedAndCloseOnce(signal: SerialLinkEvent) async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject(signal)
     rig.link.inject(.removed)
     rig.link.inject(.error(code: 5))
@@ -139,7 +139,7 @@ func disconnectSignalsEmitOneDisconnectedAndCloseOnce(signal: SerialLinkEvent) a
 
 @Test(arguments: [Int32(25), 22, 4, 35])
 func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject(.error(code: code))
     rig.link.inject("GATE\r\n")
     #expect(
@@ -150,7 +150,7 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
 }
 
 @Test func repeatedErrorCodesAreLoggedOncePerOpen() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     for _ in 0..<50 { rig.link.inject(.error(code: 25)) }
     rig.link.inject("GATE\r\n")
     _ = await rig.reader.next(2)
@@ -159,7 +159,7 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
 }
 
 @Test func failedSendThrowsAndDisconnectsOnce() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.failSends()
     await #expect(throws: SerialAdapterError.sendFailed) { try await rig.adapter.reset() }
     await #expect(throws: SerialAdapterError.notConnected) { try await rig.adapter.reset() }
@@ -173,16 +173,81 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
 }
 
 @Test func bytesAfterADisconnectAreIgnored() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject(.removed)
     rig.link.inject("GATE\r\n")
-    #expect(await rig.reader.next(1) == [.disconnected(reason: "Device removed")])
+    #expect(
+        await rig.reader.next(2) == [
+            .disconnected(reason: "Device removed"),
+            .raw(direction: .inbound, bytes: Data("GATE\r\n".utf8)),
+        ])
     try await rig.adapter.connect()
     #expect(await rig.reader.next(1) == [.connected(model: nil)])
+    #expect(rig.log.lines.contains { $0.hasSuffix("rx 6B 47 41 54 45 0D 0A |GATE..|") })
+}
+
+@Test func bytesWhileConnectingAreLoggedAndEmittedRawButNotParsed() async throws {
+    let rig = Rig()
+    rig.link.deferOpen()
+    let adapter = rig.adapter
+    let connecting = Task { try await adapter.connect() }
+    while rig.link.opens.isEmpty { await Task.yield() }
+    rig.link.inject("GATE\r\n")
+    rig.link.inject(.opened)
+    try await connecting.value
+    #expect(
+        await rig.reader.next(2) == [
+            .raw(direction: .inbound, bytes: Data("GATE\r\n".utf8)), .connected(model: nil),
+        ])
+    #expect(rig.log.lines.contains { $0.hasSuffix("rx 6B 47 41 54 45 0D 0A |GATE..|") })
+}
+
+@Test func connectWaitsForADelayedCloseBeforeReopening() async throws {
+    let rig = try await Rig().connected()
+    rig.link.holdCloses()
+    await rig.adapter.disconnect()
+    let adapter = rig.adapter
+    let reconnecting = Task { try await adapter.connect() }
+    for _ in 0..<50 { await Task.yield() }
+    #expect(rig.link.opens.count == 1)
+    rig.link.completeCloses()
+    try await reconnecting.value
+    #expect(rig.link.opens.count == 2)
+    #expect(
+        await rig.reader.next(2) == [.disconnected(reason: nil), .connected(model: nil)])
+}
+
+@Test func eventsQueuedBeforeADelayedCloseCompletesNeverAffectTheNextSession() async throws {
+    let rig = try await Rig().connected()
+    rig.link.holdCloses()
+    rig.link.inject(.removed)
+    #expect(await rig.reader.next(1) == [.disconnected(reason: "Device removed")])
+    rig.link.inject(.error(code: 5))
+    rig.link.inject(.removed)
+    let adapter = rig.adapter
+    let reconnecting = Task { try await adapter.connect() }
+    for _ in 0..<50 { await Task.yield() }
+    rig.link.completeCloses()
+    try await reconnecting.value
+    rig.link.inject("GATE\r\n")
+    #expect(
+        await rig.reader.next(3) == [
+            .connected(model: nil),
+            .raw(direction: .inbound, bytes: Data("GATE\r\n".utf8)), .gateOpened,
+        ])
+}
+
+@Test func disconnectThenImmediateReconnectOpensTwiceInOrder() async throws {
+    let rig = try await Rig().connected()
+    await rig.adapter.disconnect()
+    try await rig.adapter.connect()
+    #expect(rig.link.opens.count == 2)
+    #expect(
+        await rig.reader.next(2) == [.disconnected(reason: nil), .connected(model: nil)])
 }
 
 @Test func reconnectingDropsAPartialLineFromTheOldSession() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject("GA")
     rig.link.inject(.removed)
     _ = await rig.reader.next(2)
@@ -195,7 +260,7 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
 }
 
 @Test func explicitDisconnectClosesAndReportsWithoutAReason() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     await rig.adapter.disconnect()
     #expect(await rig.reader.next(1) == [.disconnected(reason: nil)])
     #expect(rig.link.closes == 1)
@@ -207,7 +272,7 @@ func otherErrorsAreLoggedButNeverDisconnect(code: Int32) async throws {
 }
 
 @Test func everyByteInBothDirectionsAndLifecycleEventsAreLogged() async throws {
-    var rig = try await Rig().connected()
+    let rig = try await Rig().connected()
     rig.link.inject("GATE\r\n")
     try await rig.adapter.reset()
     _ = await rig.reader.next(2)

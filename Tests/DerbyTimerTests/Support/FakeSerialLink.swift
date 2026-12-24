@@ -11,6 +11,8 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     private var _sent: [Data] = []
     private var _openOutcome: SerialLinkEvent? = .opened
     private var _sendSucceeds = true
+    private var _holdCloses = false
+    private var _heldCloses = 0
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
@@ -19,6 +21,17 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     var sent: [Data] { lock.withLock { _sent } }
 
     func failOpen(code: Int32) { lock.withLock { _openOutcome = .error(code: code) } }
+    func deferOpen() { lock.withLock { _openOutcome = nil } }
+    func holdCloses() { lock.withLock { _holdCloses = true } }
+
+    func completeCloses() {
+        let held = lock.withLock {
+            defer { _heldCloses = 0 }
+            return _heldCloses
+        }
+        for _ in 0..<held { continuation.yield(.closed) }
+    }
+
     func succeedOpen() { lock.withLock { _openOutcome = .opened } }
     func failSends() { lock.withLock { _sendSucceeds = false } }
 
@@ -34,8 +47,12 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
     }
 
     func close() {
-        lock.withLock { _closes += 1 }
-        continuation.yield(.closed)
+        let held = lock.withLock {
+            _closes += 1
+            if _holdCloses { _heldCloses += 1 }
+            return _holdCloses
+        }
+        if !held { continuation.yield(.closed) }
     }
 
     func send(_ data: Data) -> Bool {
@@ -53,14 +70,30 @@ final class MemoryLog: TimerLogSink, @unchecked Sendable {
     func write(_ line: String) { lock.withLock { _lines.append(line) } }
 }
 
-struct EventReader {
-    var iterator: AsyncStream<TimerEvent>.AsyncIterator
+final class EventReader: @unchecked Sendable {
+    private let lock = NSLock()
+    private var buffered: [TimerEvent] = []
+    private var task: Task<Void, Never>?
 
-    init(_ adapter: some TimerAdapter) { iterator = adapter.events.makeAsyncIterator() }
+    init(_ adapter: some TimerAdapter) {
+        let stream = adapter.events
+        task = Task { [self] in
+            for await event in stream { lock.withLock { buffered.append(event) } }
+        }
+    }
 
-    mutating func next(_ count: Int) async -> [TimerEvent] {
-        var out: [TimerEvent] = []
-        while out.count < count, let event = await iterator.next() { out.append(event) }
-        return out
+    deinit { task?.cancel() }
+
+    /// Returns fewer than `count` events if they do not arrive within five seconds.
+    func next(_ count: Int) async -> [TimerEvent] {
+        let deadline = Date().addingTimeInterval(5)
+        while lock.withLock({ buffered.count }) < count, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        return lock.withLock {
+            let out = Array(buffered.prefix(count))
+            buffered.removeFirst(out.count)
+            return out
+        }
     }
 }

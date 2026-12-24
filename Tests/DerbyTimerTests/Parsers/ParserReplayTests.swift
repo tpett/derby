@@ -70,3 +70,15 @@ private func fixture(_ name: String) throws -> String {
         try ParserReplay.run(log: "nonsense", parser: SyntheticLineParser())
     }
 }
+
+@Test func replayDropsPartialInputAtEachRecordedConnectionBoundary() throws {
+    let log = [
+        "2026-12-23T04:26:40.000Z evt opened /dev/cu.synthetic",
+        "2026-12-23T04:26:40.100Z rx 2B 47 41 |GA|",
+        "2026-12-23T04:26:40.200Z evt disconnected Device removed",
+        "2026-12-23T04:26:40.300Z evt closed",
+        "2026-12-23T04:26:41.000Z evt opened /dev/cu.synthetic",
+        "2026-12-23T04:26:41.100Z rx 3B 54 45 0D |TE.|",
+    ].joined(separator: "\n")
+    #expect(try ParserReplay.run(log: log, parser: SyntheticLineParser()) == [])
+}
