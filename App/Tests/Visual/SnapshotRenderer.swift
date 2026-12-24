@@ -38,6 +38,13 @@ enum SnapshotRenderer {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     }
 
+    /// Every native AppKit control the view puts on screen, with the frame it is laid out at.
+    static func nativeControls<V: View>(in view: V, size: CGSize) async -> [NativeControl] {
+        let (host, window) = await hosted(view, size: size)
+        defer { window.orderOut(nil) }
+        return NativeControl.collect(in: host)
+    }
+
     private static func hosted<V: View>(_ view: V, size: CGSize) async -> (NSHostingView<some View>, NSWindow) {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
         host.frame = CGRect(origin: .zero, size: size)
@@ -128,5 +135,36 @@ struct Shot {
         self.name = name
         size = CGSize(width: width, height: height)
         self.view = AnyView(view)
+    }
+}
+
+struct NativeControl: CustomStringConvertible {
+    var kind: String
+    var label: String
+    var frame: CGRect
+
+    var description: String { "\(kind) \"\(label)\" \(Int(frame.width))x\(Int(frame.height))" }
+
+    @MainActor
+    static func collect(in root: NSView) -> [NativeControl] {
+        var found: [NativeControl] = []
+        func visit(_ view: NSView) {
+            guard !view.isHidden else { return }
+            if let control = view as? NSControl, isInteractive(control) {
+                let label = control.accessibilityLabel() ?? (control as? NSButton)?.title ?? control.stringValue
+                found.append(
+                    NativeControl(
+                        kind: String(describing: type(of: control)), label: label, frame: control.frame))
+            }
+            view.subviews.forEach(visit)
+        }
+        visit(root)
+        return found
+    }
+
+    @MainActor
+    private static func isInteractive(_ control: NSControl) -> Bool {
+        if let field = control as? NSTextField { return field.isEditable }
+        return true
     }
 }
