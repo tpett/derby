@@ -45,7 +45,9 @@ final class RestoreModelTests: XCTestCase {
     }
 
     @discardableResult
-    private func backUp(title: String, at micros: Int64, photo: String? = nil) throws -> BackupSnapshot {
+    private func backUp(
+        title: String, at micros: Int64, photo: String? = nil, into target: BackupDestination? = nil
+    ) throws -> BackupSnapshot {
         let folder = root.appending(path: "live-\(micros).derby")
         let store = try EventStore.create(at: folder)
         defer { try? store.close() }
@@ -62,7 +64,7 @@ final class RestoreModelTests: XCTestCase {
                     arguments: [db.lastInsertedRowID, photo])
             }
         }
-        return try store.backup(to: destination, at: Timestamp(microsecondsSinceEpoch: micros)).snapshot
+        return try store.backup(to: target ?? destination, at: Timestamp(microsecondsSinceEpoch: micros)).snapshot
     }
 
     private func markNewerSchema(_ snapshot: BackupSnapshot) {
@@ -189,19 +191,118 @@ final class RestoreModelTests: XCTestCase {
         XCTAssertEqual(session.engine?.snapshot.event.title, "Backed Up")
     }
 
-    func testRestoringIntoASyncedFolderWaitsForConfirmationBeforeOpening() async throws {
-        try backUp(title: "Spring", at: hour)
+    func testRestoringIntoASyncedFolderNeedsConsentAndCreatesNothingWithoutIt() async throws {
+        let snapshot = try backUp(title: "Spring", at: hour)
         let documents = root.appending(path: "Documents", directoryHint: .isDirectory)
         let session = makeSession()
         let model = makeModel(session, parent: documents)
         await model.load()
         model.select(model.rows[0].id)
+        XCTAssertEqual(model.warning?.location, .documents)
+        XCTAssertEqual(model.disabledReason, "Confirm the location warning to continue.")
+        let declined = await model.restore()
+        XCTAssertFalse(declined)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: documents.path))
+
+        let target = documents.appending(path: "Spring (restored).derby")
+        do {
+            try await session.restore(snapshot, to: target, allowSyncedLocation: false)
+            XCTFail("expected the unconfirmed location to be refused")
+        } catch {
+            XCTAssertEqual(error as? EventSessionError, .syncedLocationNotConfirmed)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: documents.path))
+        XCTAssertNil(session.engine)
+
+        model.acknowledgedWarning = true
+        XCTAssertNil(model.disabledReason)
         let restored = await model.restore()
         XCTAssertTrue(restored)
-        XCTAssertNil(session.engine)
-        XCTAssertEqual(session.pendingOpen?.warning.location, .documents)
-        XCTAssertTrue(
-            FileManager.default.fileExists(atPath: documents.appending(path: "Spring (restored).derby").path))
+        XCTAssertNil(session.pendingOpen)
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Spring")
+    }
+
+    func testChoosingAnotherLocationWithdrawsTheConsent() async throws {
+        try backUp(title: "Spring", at: hour)
+        let documents = root.appending(path: "Documents", directoryHint: .isDirectory)
+        let model = makeModel(makeSession(), parent: documents)
+        await model.load()
+        model.select(model.rows[0].id)
+        model.acknowledgedWarning = true
+        model.chooseParent(root.appending(path: "Desktop", directoryHint: .isDirectory))
+        XCTAssertFalse(model.acknowledgedWarning)
+        XCTAssertEqual(model.warning?.location, .desktop)
+    }
+
+    func testATargetInsideTheBackupFolderIsRefusedWithAReason() async throws {
+        try backUp(title: "Spring", at: hour)
+        let model = makeModel(makeSession(), parent: destination.folder)
+        await model.load()
+        model.select(model.rows[0].id)
+        XCTAssertTrue(model.disabledReason?.contains("inside the backup folder") ?? false)
+        let restored = await model.restore()
+        XCTAssertFalse(restored)
+    }
+
+    func testCancellingDuringTheCopyPublishesNothingAndKeepsTheOpenEvent() async throws {
+        try backUp(title: "Spring", at: hour)
+        let started = expectation(description: "worker started")
+        let gate = DispatchSemaphore(value: 0)
+        let session = makeSession(worker: { snapshot, target in
+            started.fulfill()
+            gate.wait()
+            try Task.checkCancellation()
+            try snapshot.restore(to: target)
+        })
+        let other = root.appending(path: "Other.derby")
+        let store = try EventStore.create(at: other)
+        try RaceEngine(store: store).setTitle("Other")
+        try store.close()
+        XCTAssertTrue(session.attemptOpen(other))
+        let model = makeModel(session)
+        await model.load()
+        model.select(model.rows[0].id)
+        let running = Task { await model.restore() }
+        await fulfillment(of: [started], timeout: 10)
+        XCTAssertEqual(model.phase, .restoring)
+        XCTAssertEqual(model.disabledReason, "Restoring…")
+        let cancelling = Task { await model.cancel() }
+        await Task.yield()
+        gate.signal()
+        await cancelling.value
+        let restored = await running.value
+        XCTAssertFalse(restored)
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.phase, .loaded)
+        XCTAssertEqual(session.engine?.snapshot.event.title, "Other")
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: root.appending(path: "Events/Spring (restored).derby").path))
+    }
+
+    func testALoadThatFinishesAfterANewerOneCannotOverwriteIt() async throws {
+        let slowFolder = root.appending(path: "Slow", directoryHint: .isDirectory)
+        let fastFolder = root.appending(path: "Fast", directoryHint: .isDirectory)
+        try backUp(title: "Slow", at: hour, into: BackupDestination(folder: slowFolder))
+        try backUp(title: "Fast", at: 2 * hour, into: BackupDestination(folder: fastFolder))
+        let slowStarted = expectation(description: "slow list started")
+        let release = DispatchSemaphore(value: 0)
+        let model = RestoreModel(
+            session: makeSession(), destination: nil, parent: root, timeZone: TimeZone(identifier: "UTC")!,
+            lister: { destination in
+                if destination.folder == slowFolder {
+                    slowStarted.fulfill()
+                    release.wait()
+                }
+                return try destination.summaries()
+            })
+        let first = Task { await model.use(folder: slowFolder) }
+        await fulfillment(of: [slowStarted], timeout: 10)
+        await model.use(folder: fastFolder)
+        release.signal()
+        await first.value
+        XCTAssertEqual(model.rows.map(\.title), ["Fast"])
+        XCTAssertEqual(model.destination?.folder, fastFolder)
+        XCTAssertEqual(model.phase, .loaded)
     }
 
     func testAFailedRestoreReportsRemediationAndKeepsTheOpenEvent() async throws {
