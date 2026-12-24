@@ -95,7 +95,7 @@ public enum BackupLocation {
         return existing
     }
 
-    private static func canonical(_ url: URL) -> URL {
+    static func canonical(_ url: URL) -> URL {
         let standard = url.standardizedFileURL
         let existing = nearestExistingAncestor(of: standard)
         let suffix = standard.pathComponents.dropFirst(existing.pathComponents.count)

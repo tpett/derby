@@ -1,5 +1,4 @@
 import Foundation
-import GRDB
 
 public enum BackupSnapshotState: Hashable, Sendable {
     case restorable
@@ -49,8 +48,12 @@ extension BackupSnapshot {
         return BackupSnapshotSummary(snapshot: self, title: contents.title, sizeBytes: size, state: state)
     }
 
-    /// Checked before restore writes anything.
     func requireRestorableDatabase() throws {
+        do {
+            try SnapshotDatabase.read(databaseFile) { try $0.requireIntegrity() }
+        } catch {
+            throw BackupError.corruptSnapshot(timestamp)
+        }
         let contents: (title: String, newerSchema: Bool)
         do {
             contents = try readContents()
@@ -61,15 +64,11 @@ extension BackupSnapshot {
     }
 
     private func readContents() throws -> (title: String, newerSchema: Bool) {
-        var configuration = Configuration()
-        configuration.readonly = true
-        let queue = try DatabaseQueue(path: databaseFile.path, configuration: configuration)
-        defer { try? queue.close() }
-        return try queue.read { db in
-            let migrator = EventSchema.migrator
-            let unknown = try migrator.appliedIdentifiers(db).subtracting(migrator.migrations)
-            let title = try String.fetchOne(db, sql: "SELECT title FROM event LIMIT 1") ?? ""
-            return (title, !unknown.isEmpty)
+        try SnapshotDatabase.read(databaseFile) { database in
+            let applied = Set(try database.firstColumn("SELECT identifier FROM grdb_migrations").compactMap { $0 })
+            let unknown = applied.subtracting(EventSchema.migrator.migrations)
+            let title = try database.firstColumn("SELECT title FROM event LIMIT 1").first ?? nil
+            return (title ?? "", !unknown.isEmpty)
         }
     }
 
