@@ -258,6 +258,7 @@ final class TimerLabModelTests: XCTestCase {
                 return !lab.capturedBytes.isEmpty
             }
             await lab.stopCapture()
+            await lab.settle()
             XCTAssertEqual(lab.capturedBytes, Data("1 3.100 2 3.200\r\n".utf8))
             XCTAssertEqual(lab.report.heats.count, 1)
             XCTAssertEqual(lab.captureState, .stopped)

@@ -19,8 +19,10 @@ final class TimerLabViewHostTests: XCTestCase {
     }
 
     private func lab(_ f: SettingsFixture, links: Links) -> TimerLabModel {
+        let hub = makeHub(f)
+        hub.selectSerialPort("/dev/cu.usbserial-1")
         let model = TimerLabModel(
-            hub: makeHub(f), store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
+            hub: hub, store: TimerProfileStore(directory: f.scratch.appendingPathComponent("profiles")),
             makeCaptureLink: { links.next() })
         model.select(BuiltInTimerProfiles.dtx000.id)
         return model
@@ -41,6 +43,7 @@ final class TimerLabViewHostTests: XCTestCase {
                     AccessibilityTree.press("Capture from timer", in: hosted.host),
                     "\(AccessibilityTree.elements(in: hosted.host).filter { $0.role == "AXButton" })")
                 await waitUntil("the capture to open the port") { model.isCapturing }
+                guard !links.made.isEmpty else { return XCTFail("no capture link was made") }
                 XCTAssertEqual(links.made.map(\.opens), [[BuiltInTimerProfiles.dtx000.serial]])
 
                 links.made[0].inject("1 3.100 2 3.200\r\n")
@@ -66,6 +69,7 @@ final class TimerLabViewHostTests: XCTestCase {
                         AccessibilityTree.press("Capture from timer", in: hosted.host),
                         "\(AccessibilityTree.elements(in: hosted.host).filter { $0.role == "AXButton" })")
                     await waitUntil("capture \(round) to open the port") { model.isCapturing }
+                    guard links.made.count == round else { return XCTFail("capture \(round) made no link") }
                     links.made[round - 1].inject("\(round) 3.\(round)00\r\n")
                     await waitPolling("the refresh to show capture \(round)") { shows("3.\(round)00", in: hosted) }
                 }
