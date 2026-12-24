@@ -7,7 +7,7 @@ Read `docs/timer-integration.md` first: it defines the profile fields, the templ
 ## Rules
 
 - Never invent a protocol detail. Every claim in the final profile is either observed in a recording or labelled UNVERIFIED in its `notes`.
-- A profile must never produce a wrong time silently. If a line is unclear, make the rule fail and show a warning, not guess.
+- A profile must never produce a wrong time silently. Write result templates strictly enough that a damaged line matches no rule: an unmatched line yields no result, and the race loop then offers "Enter by hand" when no result arrives. Do not loosen a template to make a doubtful line parse.
 - Work from recordings, not live trial and error. Each hypothesis is tested by replaying a saved log in the Timer Lab, so it can be repeated.
 - Keep every raw recording. They become fixtures under `Tests/DerbyTimerTests/Fixtures/` if time allows.
 
@@ -20,7 +20,7 @@ Read `docs/timer-integration.md` first: it defines the profile fields, the templ
 ## 2. Connect and find the device (5 minutes)
 
 1. Plug in USB. Run `ls /dev/cu.*` before and after; the new entry is the timer (for example `/dev/cu.usbserial-XXXX`).
-2. No new device: the chip may need a vendor driver (FTDI, CH340 and Prolific are common), or the timer is HID or Bluetooth. Check System Information > USB. If it cannot appear as a serial port, stop and tell the owner; manual time entry is the fallback.
+2. No new device: the chip may need a vendor driver (FTDI, CH340 and Prolific are common), or the timer is HID or Bluetooth. Check System Information > USB. If it cannot appear as a serial port, stop and tell the owner; typed times on Race Control ("Enter by hand") are the fallback.
 
 ## 3. Record raw bytes (30 minutes)
 
@@ -74,7 +74,7 @@ Cross-check at least two heats by hand against the physical finish order. Do not
 ## 6. Prove it (20 minutes)
 
 - Replay every recording from step 3 in the Timer Lab. The expected outcome: scenarios 2, 5 and 7 give the correct lane times in the correct lanes; scenario 3 gives no time for the empty lane; scenario 4 gives no result for the car that did not finish and never a made-up number; noise lines are ignored, not reported as failures.
-- Corrupt a copy of a recording (delete a byte, cut a line short). The Lab must show a failing line with a column and an explanation, not a result.
+- Corrupt a copy of a recording (delete a byte, cut a line short). Success is: no result for that heat and never a wrong time. The Lab will usually mark the line "No rule matches this line" (not matched); a column and caret appear only when a rule matches and the template then fails. Either outcome passes. Any result row built from a damaged line fails the test: tighten the template.
 - Compare against the physical order from your notes, time for time.
 - Select the profile for the event ("Use for this event") and run the app's Test run on the timer with the real lanes once the serial link exists. Confirm lane mapping with one car per lane.
 
@@ -83,8 +83,8 @@ Cross-check at least two heats by hand against the physical finish order. Do not
 1. Export the profile JSON (Timer Lab > Export). Name it after the timer, for example `acme-timer-3000.json`.
 2. Save recordings and your notes file next to it, for example `docs/timer-captures/<timer>/`. Contain no private data.
 3. Add a row to the evidence table in `docs/timer-integration.md`: timer, source URL or "observed", verified details, UNVERIFIED details.
-4. If a field the timer needs is missing from the profile format (for example a framing or template feature), do not hack around it. Write down the smallest change, mark the timer as needing it, and tell the owner; use manual time entry for the event if there is no time to build it.
+4. If a field the timer needs is missing from the profile format (for example a framing or template feature), do not hack around it. Write down the smallest change, mark the timer as needing it, and tell the owner; use typed times on Race Control ("Enter by hand") for the event if there is no time to build it.
 
 ## When to stop
 
-If after the allotted time a full heat does not parse correctly and repeatably, stop, tell the owner, and run the event with manual time entry (see `docs/screens.md` Race Control). Time spent guessing is worse than a clean fallback.
+If after the allotted time a full heat does not parse correctly and repeatably, stop, tell the owner, and run the event with typed times on Race Control ("Enter by hand", see `docs/screens.md`). Time spent guessing is worse than a clean fallback.
