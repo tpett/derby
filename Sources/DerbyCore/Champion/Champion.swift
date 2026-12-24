@@ -34,13 +34,51 @@ public struct FinalistSelection: Sendable, Hashable {
     public var unsettled: [UnsettledLevel]
     public var levelsWithoutFinalists: [LevelID]
 
+    public init(
+        finalists: [Finalist], unsettled: [UnsettledLevel], levelsWithoutFinalists: [LevelID]
+    ) {
+        self.finalists = finalists
+        self.unsettled = unsettled
+        self.levelsWithoutFinalists = levelsWithoutFinalists
+    }
+
     public var finalistCount: Int { finalists.count }
     public var needsConfirmation: Bool { !unsettled.isEmpty }
     public var isSmallFinal: Bool { !levelsWithoutFinalists.isEmpty }
 }
 
+/// How a built champion race no longer matches who should be racing it.
+public struct FinalistChange: Sendable, Hashable {
+    /// Finalists today who are not in the built race.
+    public var added: [EntryID]
+    /// Cars in the built race who are no longer finalists.
+    public var removed: [EntryID]
+
+    public init(added: [EntryID], removed: [EntryID]) {
+        self.added = added
+        self.removed = removed
+    }
+}
+
 public enum Champion {
     public static let groupKey = "champion"
+    /// The champion race has a top-three podium, so a tie for any of those places needs a run-off.
+    public static let podiumPlaces = 3
+
+    /// Each finalist races every lane once, so a race has as many heats as cars, or lanes if more.
+    public static func heatCount(finalists: Int, laneCount: Int) -> Int {
+        finalists == 0 ? 0 : max(finalists, laneCount)
+    }
+
+    public static func finalistChange(
+        entrants: Set<EntryID>, selection: FinalistSelection
+    ) -> FinalistChange? {
+        let wanted = Set(selection.finalists.map(\.entry))
+        guard wanted != entrants else { return nil }
+        return FinalistChange(
+            added: wanted.subtracting(entrants).sorted(),
+            removed: entrants.subtracting(wanted).sorted())
+    }
 
     /// Every car sharing a place at or inside the cut is a finalist, so a tie across the cut
     /// sends more cars than `finalistsPerLevel` until a run-off settles it.

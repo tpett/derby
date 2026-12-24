@@ -44,7 +44,7 @@ public struct RunOffReport: Sendable, Hashable {
 
     public static func make(
         levels: [Level], entries: [Entry], runs: [Run], heats: [Heat], rounds: [RunOffRound],
-        settings: Settings
+        champion: Set<EntryID> = [], settings: Settings
     ) -> RunOffReport {
         let orderedLevels = levels.compactMap { level in level.id.map { (level, $0) } }
             .sorted { ($0.0.sortOrder, $0.1) < ($1.0.sortOrder, $1.1) }
@@ -59,6 +59,13 @@ public struct RunOffReport: Sendable, Hashable {
             matched.formUnion(standings.matchedRunOffs)
             ties += listedTies(standings)
         }
+        if !champion.isEmpty {
+            let standings = Ranking.championStandings(
+                finalists: champion, entries: entries, runs: runs, heats: heats, runOffs: rounds,
+                settings: settings)
+            matched.formUnion(standings.matchedRunOffs)
+            ties += listedTies(standings)
+        }
 
         let reports = rounds.map {
             RunOffRoundReport(
@@ -68,7 +75,10 @@ public struct RunOffReport: Sendable, Hashable {
         }
         for index in ties.indices {
             let cars = Set(ties[index].entries)
-            let same = reports.filter { $0.round.tied == cars }
+            let stage: HeatStage = ties[index].group == .champion ? .championRunoff : .runoff
+            let same = reports.filter {
+                $0.round.tied == cars && RunOff.stage(of: $0.round, heats: heats) == stage
+            }
             ties[index].openRound = same.first { $0.status == .awaitingResults }?.round
             ties[index].racedRounds = same.filter { $0.status == .tiedAgain }.count
         }
@@ -78,8 +88,9 @@ public struct RunOffReport: Sendable, Hashable {
     private static func status(of round: RunOffRound, runs: [Run], heats: [Heat])
         -> RunOffRoundStatus
     {
+        let stage = RunOff.stage(of: round, heats: heats)
         let live = heats.contains {
-            round.heatIDs.contains($0.id) && $0.stage == .runoff && $0.status != .voided
+            round.heatIDs.contains($0.id) && $0.stage == stage && $0.status != .voided
         }
         guard live else { return .abandoned }
         guard let ordered = RunOff.order(round, runs: runs, heats: heats) else {

@@ -165,7 +165,7 @@ private func places(_ s: Standings) -> [[Int64]] {
         let standings = race.standings([1, 2])
         #expect(standings.rows.map(\.entry.rawValue) == [2, 1])
         #expect(standings.rows.map(\.place) == [1, 2])
-        #expect(standings.rows.allSatisfy(\.settledByRunOff))
+        #expect(standings.rows.allSatisfy { $0.settledByRunOff })
         #expect(standings.awardTies.isEmpty && standings.matchedRunOffs == [round])
     }
 
