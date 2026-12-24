@@ -72,7 +72,7 @@ extension AcceptanceEvent {
             let timer = try #require(sim)
             if try status(id) == .staged { try await engine.arm(heat: id) }
             try await timer.runHeat()
-            await engine.drainTimerEvents()
+            await engine.settleTimer(timer)
             try engine.acceptPending(heat: id)
             for (lane, outcome) in outcomes {
                 try engine.editRun(heat: id, lane: lane, time: "", outcome: outcome)
@@ -120,7 +120,7 @@ extension AcceptanceEvent {
             let timer = try #require(sim)
             try await engine.arm(heat: id)
             try await timer.runHeat()
-            await engine.drainTimerEvents()
+            await engine.settleTimer(timer)
         }
     }
 

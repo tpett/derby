@@ -15,6 +15,9 @@ public actor SimulatorTimer: TimerAdapter {
     private var armedLanes: Set<Int>?
     private var running = false
     private var lastResult: [LaneResult]?
+    /// Every event yielded so far, including duplicates. A consumer that has handled this many
+    /// events has seen everything the simulator has sent.
+    public private(set) var eventsEmitted = 0
 
     public init(configuration: SimulatorConfiguration = .init()) {
         (events, continuation) = AsyncStream.makeStream()
@@ -25,7 +28,7 @@ public actor SimulatorTimer: TimerAdapter {
 
     public func connect() async throws {
         connected = true
-        continuation.yield(.connected(model: "Simulator"))
+        emit(.connected(model: "Simulator"))
     }
 
     public func disconnect() async {
@@ -38,7 +41,7 @@ public actor SimulatorTimer: TimerAdapter {
         armedLanes = nil
         running = false
         if configuration.faults.contains(.earlyResult) {
-            continuation.yield(.result(lastResult ?? makeResult(lanes: [1, 2, 3, 4])))
+            emit(.result(lastResult ?? makeResult(lanes: [1, 2, 3, 4])))
         }
     }
 
@@ -57,7 +60,7 @@ public actor SimulatorTimer: TimerAdapter {
         guard armedLanes != nil else { throw SimulatorError.notArmed }
         running = true
         if !configuration.faults.contains(.noGateEvent) {
-            continuation.yield(.gateOpened)
+            emit(.gateOpened)
         }
     }
 
@@ -73,8 +76,8 @@ public actor SimulatorTimer: TimerAdapter {
         let result = makeResult(lanes: lanes)
         lastResult = result
         if faults.contains(.noResult) { return }
-        continuation.yield(.result(result))
-        if faults.contains(.duplicateResult) { continuation.yield(.result(result)) }
+        emit(.result(result))
+        if faults.contains(.duplicateResult) { emit(.result(result)) }
     }
 
     public func runHeat() throws {
@@ -86,6 +89,11 @@ public actor SimulatorTimer: TimerAdapter {
         continuation.finish()
     }
 
+    private func emit(_ event: TimerEvent) {
+        eventsEmitted += 1
+        continuation.yield(event)
+    }
+
     private func requireConnected() throws {
         guard connected else { throw SimulatorError.notConnected }
     }
@@ -94,7 +102,7 @@ public actor SimulatorTimer: TimerAdapter {
         connected = false
         armedLanes = nil
         running = false
-        continuation.yield(.disconnected(reason: reason))
+        emit(.disconnected(reason: reason))
     }
 
     private func makeResult(lanes: Set<Int>) -> [LaneResult] {

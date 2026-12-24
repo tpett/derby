@@ -32,6 +32,25 @@ private func armedSim(
     #expect(await drain(sim) == [.connected(model: "Simulator")])
 }
 
+private struct EmissionCase: Sendable {
+    var faults: Set<SimulatorFault>
+    var expected: Int
+}
+
+@Test(arguments: [
+    EmissionCase(faults: [], expected: 3),
+    EmissionCase(faults: [.duplicateResult], expected: 4),
+    EmissionCase(faults: [.noGateEvent], expected: 2),
+    EmissionCase(faults: [.noResult], expected: 2),
+    EmissionCase(faults: [.earlyResult], expected: 4),
+])
+private func eventsEmittedCountsEveryYieldedEvent(_ emission: EmissionCase) async throws {
+    let sim = try await armedSim(faults: emission.faults)
+    try await sim.runHeat()
+    #expect(await sim.eventsEmitted == emission.expected)
+    #expect(await drain(sim).count == emission.expected)
+}
+
 @Test func timesAreNearThreeSecondsInMicroseconds() async throws {
     let sim = try await armedSim()
     try await sim.runHeat()
