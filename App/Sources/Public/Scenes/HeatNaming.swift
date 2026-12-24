@@ -9,7 +9,7 @@ struct HeatName: Equatable {
 
 enum HeatNaming {
     static func name(of heat: SceneHeat, in heats: [SceneHeat]) -> HeatName {
-        let prefix = heat.stage == .champion || heat.stage == .championRunoff ? "Champion race · " : ""
+        let prefix = heat.stage == .champion || heat.stage == .championRunoff ? ChampionLabels.prefix : ""
         if heat.stage == .runoff || heat.stage == .championRunoff {
             return HeatName(title: "Run-off")
         }

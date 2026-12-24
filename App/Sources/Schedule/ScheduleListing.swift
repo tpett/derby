@@ -59,6 +59,18 @@ enum ScheduleListing {
         }
     }
 
+    static func championSection(heats: [ScheduledHeat], roster: [Entry]) -> ScheduleSection? {
+        let group = heats.filter { $0.stage == .champion }
+            .sorted { ($0.sequence, $0.id) < ($1.sequence, $1.id) }
+        guard !group.isEmpty else { return nil }
+        let entries = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ScheduleSection(
+            id: Champion.groupKey, title: ChampionLabels.race, levelID: nil,
+            rows: group.map { row($0, entries) },
+            run: group.filter { $0.status == .done }.count,
+            total: group.filter { $0.status != .voided }.count)
+    }
+
     private static func row(_ heat: ScheduledHeat, _ entries: [EntryID: Entry]) -> ScheduleRow {
         ScheduleRow(
             id: heat.id, sequence: heat.sequence,
