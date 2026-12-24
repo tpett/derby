@@ -494,7 +494,7 @@ final class RosterModelTests: XCTestCase {
                 })
             m.edit(first)
             XCTAssertNil(m.busyReason)
-            let task = Task { await m.attachPhoto(from: source) }
+            let task = Task { _ = await m.attachPhoto(from: source) }
             await started.wait()
             XCTAssertNotNil(m.busyReason)
 
