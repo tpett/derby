@@ -1,7 +1,6 @@
 extension HeatWarning: Error {}
 
 public enum HeatMachine {
-    /// A rejected input leaves the board unchanged and reports why.
     public static func reduce(_ board: HeatBoard, _ input: HeatInput) -> (HeatBoard, [HeatWarning]) {
         var next = board
         do {

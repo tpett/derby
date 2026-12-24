@@ -111,9 +111,8 @@ public struct HeatBoard: Sendable, Hashable {
         heats.first { $0.id == id }
     }
 
-    /// The first Queued heat by sequence. Derived, never a status.
     public var next: Heat? {
-        heats.filter { $0.status == .queued }.min { $0.sequence < $1.sequence }
+        heats.lazy.filter { $0.status == .queued }.min { $0.sequence < $1.sequence }
     }
 
     public var activeHeat: Heat? {
