@@ -59,24 +59,11 @@ extension EngineHarness {
         try store.database.read { try ScheduleRecord.fetchAll($0) }
     }
 
-    func rowCount(_ table: String) throws -> Int {
-        try store.database.read {
-            try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM \(table)")!
-        }
-    }
-
     func forceOpenClass(enabled: Bool) throws {
         try store.database.write {
             try $0.execute(sql: "UPDATE settings SET open_class_enabled = ?", arguments: [enabled])
         }
         try engine.reload()
-    }
-
-    func setHeatStatus(_ id: Int64, _ status: HeatStatus) throws {
-        try store.database.write {
-            try $0.execute(
-                sql: "UPDATE heat SET status = ? WHERE id = ?", arguments: [status.rawValue, id])
-        }
     }
 
     func acceptHeat(_ id: Int64, at accepted: Int64 = 10) throws {
