@@ -13,8 +13,9 @@ private let levels = [
     Level(id: lions, name: "Lions", sortOrder: 2),
 ]
 
-private func settings(finalists: Int = 1, lanes: Int = 4) -> Settings {
+private func settings(finalists: Int = 1, lanes: Int = 4, awards: Int = 3) -> Settings {
     var s = Settings()
+    s.awardsPerLevel = awards
     s.finalistsPerLevel = finalists
     s.laneCount = lanes
     return s
@@ -37,6 +38,7 @@ private struct Field {
     var runs: [Run] = []
     var heats: [Heat] = []
     var rounds: [RunOffRound] = []
+    var lineups: [HeatLineup] = []
 
     mutating func add(
         _ id: Int64, _ level: LevelID?, time: Int? = nil, laneTimes: [Int?]? = nil,
@@ -50,13 +52,23 @@ private struct Field {
         let times = laneTimes ?? (time.map { [Int?](repeating: $0, count: 4) } ?? [])
         for (i, t) in times.enumerated() {
             let heatID = Int(id) * 10 + i
-            heats.append(
-                Heat(id: heatID, sequence: heatID, status: voided && i == 0 ? .voided : .done))
+            let heat = Heat(id: heatID, sequence: heatID, status: voided && i == 0 ? .voided : .done)
+            heats.append(heat)
+            if voided && i == 0 {
+                lineups.append(HeatLineup(heat: heat, groupKey: "official", lanes: [EntryID(id)]))
+            }
             runs.append(
                 Run(
                     heatID: heatID, attempt: 1, lane: i + 1, entryID: EntryID(id), timeUs: t,
                     outcome: t == nil ? .dnf : .finished, acceptedAt: 1))
         }
+    }
+
+    mutating func addSkippedVoidedHeat(_ id: Int, lanes: [Int64?]) {
+        let heat = Heat(id: id, sequence: id, status: .voided)
+        heats.append(heat)
+        lineups.append(
+            HeatLineup(heat: heat, groupKey: "official", lanes: lanes.map { $0.map(EntryID.init) }))
     }
 
     mutating func addRunOff(_ heatID: Int, times: [Int64: Int]) {
@@ -75,7 +87,8 @@ private struct Field {
 
     func select(_ s: Settings = settings(), levels lv: [Level] = levels) -> FinalistSelection {
         Champion.finalists(
-            entries: entries, levels: lv, runs: runs, heats: heats, runOffs: rounds, settings: s)
+            entries: entries, levels: lv, runs: runs, heats: heats, lineups: lineups, runOffs: rounds,
+            settings: s)
     }
 }
 
@@ -188,26 +201,108 @@ private func threeLevelField() -> Field {
         f.add(1, foxes, time: 3_000_000)
         f.add(2, foxes, time: 3_100_000)
         f.add(3, foxes, time: 3_100_000)
-        let selection = f.select(settings(finalists: 2))
+        let selection = f.select(settings(finalists: 2, awards: 1))
         #expect(Set(ids(selection)) == [1, 2, 3])
         #expect(selection.unsettled == [UnsettledLevel(level: foxes, reasons: [.tied])])
         #expect(selection.needsConfirmation)
     }
 
-    @Test func aTieEntirelyInsideTheCutIsSettled() {
-        var f = Field()
-        f.add(1, foxes, time: 3_000_000)
-        f.add(2, foxes, time: 3_000_000)
-        f.add(3, foxes, time: 3_100_000)
-        #expect(f.select(settings(finalists: 2)).unsettled.isEmpty)
-    }
-
-    @Test func aTieBelowTheCutIsSettled() {
+    @Test func aTieInsideTheCutBeyondAwardPlacesIsSettled() {
         var f = Field()
         f.add(1, foxes, time: 3_000_000)
         f.add(2, foxes, time: 3_100_000)
         f.add(3, foxes, time: 3_100_000)
-        #expect(f.select(settings(finalists: 1)).unsettled.isEmpty)
+        #expect(f.select(settings(finalists: 3, awards: 1)).unsettled.isEmpty)
+    }
+
+    @Test func aTieBelowTheCutAndAwardPlacesIsSettled() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, time: 3_100_000)
+        f.add(3, foxes, time: 3_100_000)
+        #expect(f.select(settings(finalists: 1, awards: 1)).unsettled.isEmpty)
+    }
+
+    @Test func anAwardTieInsideTheCutNeedsConfirmation() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, time: 3_000_000)
+        f.add(3, foxes, time: 3_100_000)
+        let selection = f.select(settings(finalists: 2, awards: 3))
+        #expect(selection.unsettled == [UnsettledLevel(level: foxes, reasons: [.tied])])
+        #expect(ids(selection) == [1, 2])
+    }
+
+    @Test func anAwardTieBelowTheCutNeedsConfirmation() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, time: 3_100_000)
+        f.add(3, foxes, time: 3_100_000)
+        let selection = f.select(settings(finalists: 1, awards: 3))
+        #expect(selection.unsettled == [UnsettledLevel(level: foxes, reasons: [.tied])])
+        #expect(ids(selection) == [1])
+    }
+
+    @Test func aRunOffSettlingAnAwardTieClearsTheFlag() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, time: 3_100_000)
+        f.add(3, foxes, time: 3_100_000)
+        f.addRunOff(1, times: [2: 3_000_000, 3: 3_200_000])
+        #expect(f.select(settings(finalists: 1, awards: 3)).unsettled.isEmpty)
+    }
+
+    @Test func aCompletedWinnerWhoseCheckInIsLaterCorrectedStaysAFinalist() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, time: 3_100_000)
+        f.entries[0].weight = Weight(hundredths: 900)
+        f.entries[1].checkedIn = false
+        let selection = f.select(settings(finalists: 1))
+        #expect(ids(selection) == [1])
+        #expect(selection.unsettled.isEmpty)
+    }
+
+    @Test func aCarWithNoFinishedRunIsNeverAFinalist() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, foxes, checkedIn: false)
+        #expect(ids(f.select(settings(finalists: 3))) == [1])
+    }
+
+    @Test func aSkippedVoidedHeatWithoutRunsFlagsItsLevel() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, hawks, time: 3_000_000)
+        f.addSkippedVoidedHeat(500, lanes: [2, nil, nil, nil])
+        let selection = f.select()
+        #expect(selection.unsettled == [UnsettledLevel(level: hawks, reasons: [.voided])])
+    }
+
+    @Test func aVoidedMixedHeatFlagsEveryLevelItSeats() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, hawks, time: 3_000_000)
+        f.add(3, lions, time: 3_000_000)
+        f.addSkippedVoidedHeat(500, lanes: [1, 3, nil, nil])
+        #expect(f.select().unsettled.map(\.level) == [foxes, lions])
+    }
+
+    @Test func aVoidedHeatWithoutALineupAndNotCountingOrNotMainIsIgnored() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        let runOff = Heat(id: 501, stage: .runoff, sequence: 501, status: .voided)
+        let oneOff = Heat(id: 502, kind: .oneOff, sequence: 502, counts: false, status: .voided)
+        f.lineups.append(HeatLineup(heat: runOff, groupKey: "official", lanes: [EntryID(1)]))
+        f.lineups.append(HeatLineup(heat: oneOff, groupKey: "official", lanes: [EntryID(1)]))
+        #expect(f.select().unsettled.isEmpty)
+    }
+
+    @Test(arguments: [0, -1])
+    func aFinalistCountOutsideTheRulesSendsNobody(count: Int) {
+        let selection = threeLevelField().select(settings(finalists: count))
+        #expect(selection.finalists.isEmpty)
+        #expect(selection.levelsWithoutFinalists == [foxes, hawks, lions])
     }
 
     @Test func aCarStillMissingALaneMakesItsLevelUnfinished() {
@@ -283,11 +378,29 @@ private func threeLevelField() -> Field {
         #expect(ids(f.select()) == [1])
     }
 
-    @Test(arguments: [(0, true), (1, true), (2, true), (3, false), (4, false)])
-    func smallFinalWarnsBelowThreeFinalists(count: Int, small: Bool) {
+    @Test(arguments: [(0, true), (1, true), (2, true), (3, false)])
+    func smallFinalWarnsWhenFewerLevelsHaveCars(populated: Int, small: Bool) {
         var f = Field()
-        for i in 0..<count { f.add(Int64(i + 1), foxes, time: 3_000_000 + i * 10_000) }
-        #expect(f.select(settings(finalists: 3)).isSmallFinal == small)
+        for (index, level) in [foxes, hawks, lions].prefix(populated).enumerated() {
+            f.add(Int64(index + 1), level, time: 3_000_000)
+        }
+        let selection = f.select()
+        #expect(selection.isSmallFinal == small)
+        #expect(selection.finalistCount == populated)
+    }
+
+    @Test func manyFinalistsFromOneLevelStillWarnWhenOtherLevelsHaveNoCars() {
+        var f = Field()
+        for i in 0..<3 { f.add(Int64(i + 1), foxes, time: 3_000_000 + i * 10_000) }
+        #expect(f.select(settings(finalists: 3)).isSmallFinal)
+    }
+
+    @Test func disabledLevelsDoNotCountTowardTheSmallFinalWarning() {
+        var f = Field()
+        f.add(1, foxes, time: 3_000_000)
+        f.add(2, hawks, time: 3_000_000)
+        let lv = [levels[0], levels[1], Level(id: lions, name: "Lions", sortOrder: 2, enabled: false)]
+        #expect(!f.select(levels: lv).isSmallFinal)
     }
 }
 
