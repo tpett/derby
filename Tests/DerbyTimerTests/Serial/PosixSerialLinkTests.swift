@@ -368,7 +368,7 @@ func serialFailuresAreClassifiedByErrno(code: Int32, failure: SerialFailure) {
 private final class Gate: @unchecked Sendable {
     private let semaphore = DispatchSemaphore(value: 0)
     func signal() { semaphore.signal() }
-    func wait() async { await Task.detached { self.semaphore.wait() }.value }
+    func wait() async { await Task.detached { self.waitBlocking() }.value }
     func waitBlocking() { semaphore.wait() }
 }
 

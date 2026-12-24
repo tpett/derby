@@ -116,7 +116,7 @@ Run this with Derby itself, on the Mac that will run the event, with the timer (
 3. Choose Track timer (USB). Make the device send bytes. Do they reach the raw log as rx, including non-text bytes such as `00 FF 7F 80 0D`? Send (Test run, Arm) and confirm the device or loopback sees the tx bytes.
 4. Framing, one profile each: 9600 8N1, 7E1, 8N2, and 19200, 38400, 57600, 115200. Record which the hardware accepts and whether received text is correct (wrong parity or stop bits show as garbage). Try one nonstandard baud (for example 31250) to exercise `IOSSIOSPEED`.
 5. Flow control: confirm output is not held when the device asserts or drops CTS, DSR or DCD, and that XON/XOFF bytes (`11`, `13`) arrive as data.
-6. DTR and HUPCL: record what the device does when Derby opens the port (DTR rises) and when it closes (HUPCL drops DTR). Does the timer reset, change mode, or lose state on open, close, or Test connection (which reconnects)? An Arduino-style board that resets on open would break a heat in progress.
+6. DTR and HUPCL: observe and record, do not assume. Derby does not set DTR, RTS or HUPCL itself, so what happens depends on the settings the driver ends up with and on the chip. Record the effective termios (`stty -a -f /dev/cu.X` while connected, and the `HUPCL` flag), whether DTR rises when Derby opens the port and falls when it closes (a breakout box or the device's own behavior shows it), and whether the timer resets, changes mode or loses state on open, close or Test connection (which reconnects). A board that resets on open would break a heat in progress; if this happens, say so and the open path needs a change.
 7. Exclusive open: with Derby connected, open the same path from another program (`screen /dev/cu.X`). It must fail with "busy". Quit Derby's connection and confirm the other program can open it.
 8. Close and reopen with the device attached: Disconnect, then Track timer again. Bytes still flow.
 9. **Unplug while connected.** Does Race Control show the disconnect within a second or two, with no crash and no CPU spin (Activity Monitor)? Does the heat status stay unchanged?
@@ -135,7 +135,7 @@ Run this with Derby itself, on the Mac that will run the event, with the timer (
 - **C. Close and reopen** with the device attached (step 8).
 - **D. Observable unplug.** Unplugging while open is shown as a disconnect, with no crash and no sustained CPU spin, and a heat in progress is left alone (steps 9 and 10).
 - **E. Recovery.** After replug the device is found at its path and bytes flow again, including after a replug during an Armed or Running heat (steps 10 and 11).
-- **F. No surprise on open or close.** DTR and HUPCL do not disturb the timer (step 6).
+- **F. No surprise on open or close.** What DTR and HUPCL do on open and close is recorded, and none of it disturbs the timer (step 6).
 
 **Changes to the verdict:**
 

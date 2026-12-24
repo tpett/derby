@@ -2,6 +2,14 @@ import Darwin
 import Dispatch
 import Foundation
 
+/// Test seams that make otherwise racy orderings observable.
+struct LinkProbe: Sendable {
+    enum Phase: Sendable { case entered, finished }
+    var directoryEvent: (@Sendable (Phase) -> Void)?
+    var writeBlocked: (@Sendable () -> Void)?
+    var beforeMonitoring: (@Sendable () -> Void)?
+}
+
 /// A `SerialLink` over a `/dev/cu.*` device, using termios and a dedicated read thread.
 ///
 /// The port is opened exclusively. Closing interrupts any blocked write and joins the read thread
@@ -13,6 +21,7 @@ public final class PosixSerialLink: SerialLink, @unchecked Sendable {
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let queue = DispatchQueue(label: "derby.serial-link")
     private let writeTimeoutNanoseconds: UInt64
+    private let probe: LinkProbe
     private let sessionLock = NSLock()
     private var _session: Session?
 
@@ -22,7 +31,12 @@ public final class PosixSerialLink: SerialLink, @unchecked Sendable {
     }
 
     /// `writeTimeout` is one deadline for a whole `send`, however slowly the device drains.
-    public init(path: String, writeTimeout: Duration = .seconds(1)) {
+    public convenience init(path: String, writeTimeout: Duration = .seconds(1)) {
+        self.init(path: path, writeTimeout: writeTimeout, probe: LinkProbe())
+    }
+
+    init(path: String, writeTimeout: Duration, probe: LinkProbe) {
+        self.probe = probe
         self.path = path
         let parts = writeTimeout.components
         writeTimeoutNanoseconds =
@@ -45,10 +59,11 @@ public final class PosixSerialLink: SerialLink, @unchecked Sendable {
             do {
                 let opened = try Session.open(
                     path: path, settings: settings, writeTimeout: writeTimeoutNanoseconds,
-                    continuation: continuation)
+                    probe: probe, continuation: continuation)
+                opened.watchDirectory()
                 session = opened
-                continuation.yield(.opened)
-                opened.start()
+                opened.announceOpened()
+                opened.startReading()
             } catch let failure as Errno {
                 continuation.yield(.error(code: failure.code))
             } catch {
@@ -107,17 +122,21 @@ private final class Session: @unchecked Sendable {
     private let wake: (read: Int32, write: Int32)
     private let original: termios
     private let writeTimeout: UInt64
+    private let probe: LinkProbe
     private let writeLock = NSLock()
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let finished = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var removalReported = false
     private var closing = false
+    private var announced = false
+    private var removalPending = false
     private var watch: (any DispatchSourceFileSystemObject)?
 
     private init(
         path: String, claim: String, fd: Int32, wake: (Int32, Int32), original: termios,
-        writeTimeout: UInt64, continuation: AsyncStream<SerialLinkEvent>.Continuation
+        writeTimeout: UInt64, probe: LinkProbe,
+        continuation: AsyncStream<SerialLinkEvent>.Continuation
     ) {
         self.path = path
         self.claim = claim
@@ -125,11 +144,12 @@ private final class Session: @unchecked Sendable {
         self.wake = wake
         self.original = original
         self.writeTimeout = writeTimeout
+        self.probe = probe
         self.continuation = continuation
     }
 
     static func open(
-        path: String, settings: SerialSettings, writeTimeout: UInt64,
+        path: String, settings: SerialSettings, writeTimeout: UInt64, probe: LinkProbe,
         continuation: AsyncStream<SerialLinkEvent>.Continuation
     ) throws -> Session {
         let fd = Darwin.open(path, O_RDWR | O_NONBLOCK | O_NOCTTY)
@@ -154,7 +174,7 @@ private final class Session: @unchecked Sendable {
             if pipe(&pipeEnds) != 0 { throw Errno() }
             return Session(
                 path: path, claim: claim, fd: fd, wake: (pipeEnds[0], pipeEnds[1]), original: original,
-                writeTimeout: writeTimeout, continuation: continuation)
+                writeTimeout: writeTimeout, probe: probe, continuation: continuation)
         } catch {
             let code = (error as? Errno)?.code ?? EIO
             if haveOriginal { _ = tcsetattr(fd, TCSANOW, &original) }
@@ -203,8 +223,19 @@ private final class Session: @unchecked Sendable {
         }
     }
 
-    func start() {
-        watchDirectory()
+    /// Publishes `.opened`, then a removal that monitoring saw before it, so `.opened` is always first.
+    func announceOpened() {
+        lock.lock()
+        defer { lock.unlock() }
+        continuation.yield(.opened)
+        announced = true
+        if removalPending, !removalReported {
+            removalReported = true
+            continuation.yield(.removed)
+        }
+    }
+
+    func startReading() {
         let thread = Thread { [self] in
             readLoop()
             finished.signal()
@@ -235,21 +266,22 @@ private final class Session: @unchecked Sendable {
     func write(_ data: Data) -> Bool {
         writeLock.lock()
         defer { writeLock.unlock() }
-        if lock.withLock({ closing }) { return false }
         let deadline = DispatchTime.now().uptimeNanoseconds &+ writeTimeout
         var remaining = data[...]
         while !remaining.isEmpty {
+            if lock.withLock({ closing }) { return false }
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else { return false }
             let count = remaining.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
             if count > 0 {
                 remaining = remaining.dropFirst(count)
             } else if count < 0, errno == EAGAIN || errno == EINTR {
-                let now = DispatchTime.now().uptimeNanoseconds
-                guard now < deadline else { return false }
                 let milliseconds = Int32(min((deadline - now) / 1_000_000 + 1, 1000))
                 var waiting = [
                     pollfd(fd: fd, events: Int16(POLLOUT), revents: 0),
                     pollfd(fd: wake.read, events: Int16(POLLIN), revents: 0),
                 ]
+                probe.writeBlocked?()
                 if poll(&waiting, 2, milliseconds) < 0, errno != EINTR { return false }
                 if waiting[1].revents != 0 { return false }
             } else {
@@ -263,6 +295,10 @@ private final class Session: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard !closing, !removalReported else { return }
+        guard announced else {
+            removalPending = true
+            return
+        }
         removalReported = true
         continuation.yield(.removed)
     }
@@ -297,18 +333,23 @@ private final class Session: @unchecked Sendable {
         }
     }
 
-    private func watchDirectory() {
+    func watchDirectory() {
+        probe.beforeMonitoring?()
         let directory = (path as NSString).deletingLastPathComponent
         let directoryFD = Darwin.open(directory, O_EVTONLY)
         guard directoryFD >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: directoryFD, eventMask: .write, queue: .global())
         let target = path
+        let probe = probe
         source.setEventHandler { [weak self] in
+            probe.directoryEvent?(.entered)
             if access(target, F_OK) != 0 { self?.reportRemoved() }
+            probe.directoryEvent?(.finished)
         }
         source.setCancelHandler { Darwin.close(directoryFD) }
         watch = source
         source.resume()
+        if access(path, F_OK) != 0 { reportRemoved() }
     }
 }
