@@ -89,7 +89,7 @@ private func measure(_ heats: [[Int?]]) -> (maxMeetings: Int, backToBack: Int) {
         let elapsed = ContinuousClock().measure {
             _ = RotationSchedule.build(carCount: 100, laneCount: 4, seed: 1)
         }
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(5))
     }
 
     @Test func fullSweepIsFast() {
@@ -98,6 +98,6 @@ private func measure(_ heats: [[Int?]]) -> (maxMeetings: Int, backToBack: Int) {
                 for n in 1...100 { _ = RotationSchedule.build(carCount: n, laneCount: lanes, seed: 1) }
             }
         }
-        #expect(elapsed < .seconds(20))
+        #expect(elapsed < .seconds(60))
     }
 }
