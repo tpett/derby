@@ -40,7 +40,7 @@ final class PublicSceneLayoutTests: XCTestCase {
 
     private func elements<V: View>(_ scene: V) async -> (items: [AccessibilityTree.Element], window: CGRect) {
         await HostedWindow.with(
-            scene.appDefaultFont().frame(width: size.width, height: size.height), size: size, lightAppearance: true
+            scene.appDefaultFont().frame(width: size.width, height: size.height), size: size
         ) { hosted in (AccessibilityTree.elements(in: hosted.host), hosted.window.frame) }
     }
 

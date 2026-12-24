@@ -4,7 +4,9 @@ import SwiftUI
 /// bring their own off-screen windows.
 @main
 enum DerbyLaunch {
+    @MainActor
     static func main() {
+        AppAppearance.pin()
         if UserDefaults.standard.bool(forKey: "derbyBackgroundHost") {
             BackgroundHostApp.main()
         } else {
@@ -29,6 +31,7 @@ struct DerbyApp: App {
             ManagementView(navigation: navigation, session: session, projector: projector)
                 .handlesExternalEvents(preferring: ["management"], allowing: ["*"])
                 .appDefaultFont()
+                .preferredColorScheme(.light)
         }
         .defaultSize(width: 1440, height: 900)
         .handlesExternalEvents(matching: ["management"])
@@ -81,6 +84,6 @@ struct DerbyApp: App {
             ShellCommands(navigation: navigation, session: session)
             ProjectorCommands(host: projector, session: session)
         }
-        Window("Derby Help", id: HelpView.windowID) { HelpView() }
+        Window("Derby Help", id: HelpView.windowID) { HelpView().preferredColorScheme(.light) }
     }
 }

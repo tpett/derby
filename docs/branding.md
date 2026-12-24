@@ -73,7 +73,7 @@ Management status chips, background and text:
 
 Minor tints: `#5B7A2C` connected dot, `#E8B27A` banner border, `#E6DDC7` table lines, `#F0E9D6` photo preview stripe, white for inputs.
 
-Lane colors never change between screens. The interface is the same in light and dark mode.
+Lane colors never change between screens. The interface is the same in light and dark mode: the app pins the light appearance at launch (`AppAppearance`), so system dark mode never changes a window, sheet, alert or panel.
 
 ## Type
 

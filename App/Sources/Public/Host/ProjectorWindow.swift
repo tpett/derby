@@ -115,6 +115,7 @@ final class AppKitProjectorDriver: NSObject, ProjectorWindowDriving, NSWindowDel
             contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.hasShadow = false
+        window.appearance = AppAppearance.light
         window.backgroundColor = .black
         window.delegate = self
         window.onEscape = { [weak self] in self?.onEscape?() }
