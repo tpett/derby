@@ -34,6 +34,9 @@ enum UpNextLayout {
         (count + columns - 1) / columns
     }
 
+    static let photoFreeNameBoxWidth = cardWidth - 2 * cardPadding
+    static let photoFreeNameLines = 2
+
     static func nameBoxWidth(numberWidth: Int) -> Int {
         cardWidth - 2 * cardPadding - laneCircle - 2 * cardGap - numberWidth
     }
