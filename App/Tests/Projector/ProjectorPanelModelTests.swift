@@ -123,7 +123,7 @@ final class ProjectorPanelModelTests: XCTestCase {
             model.show(
                 try XCTUnwrap(
                     try button(model, .standings).choices.first { $0.scene == .standings(.level(LevelID(2))) }))
-            XCTAssertEqual(try button(model, .standings).target, .standings(.level(LevelID(2))))
+            XCTAssertEqual(try button(model, .standings).sceneToShow, .standings(.level(LevelID(2))))
             XCTAssertEqual(
                 try button(model, .standings).choices.filter(\.isCurrent).map(\.scene),
                 [.standings(.level(LevelID(2)))])

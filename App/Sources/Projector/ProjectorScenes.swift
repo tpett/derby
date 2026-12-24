@@ -63,8 +63,7 @@ struct ProjectorSceneButton: Identifiable {
     var kind: ProjectorSceneKind
     var isCurrent: Bool
     var choices: [ProjectorSceneChoice]
-    /// What the button and its shortcut show: the open group when the scene is already up, else the first.
-    var target: DisplayScene?
+    var sceneToShow: DisplayScene?
     var blocker: String?
 
     var id: ProjectorSceneKind { kind }

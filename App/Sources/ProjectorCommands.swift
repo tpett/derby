@@ -33,6 +33,7 @@ struct ProjectorCommands: Commands {
                     Button(button.title) { panel.show(button) }
                         .keyboardShortcut(button.kind.shortcutKey, modifiers: ProjectorSceneKind.shortcutModifiers)
                         .disabled(button.blocker != nil)
+                        .help(button.blocker ?? "Show \(button.title)")
                 }
                 ForEach(panel.buttons.filter { !$0.choices.isEmpty }) { button in
                     Menu("\(button.title) For") {

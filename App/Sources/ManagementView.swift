@@ -5,6 +5,16 @@ struct ManagementView: View {
     @Bindable var session: EventSession
     var projector: ProjectorHost?
 
+    private var sceneAlert: ScenePickAlert { session.sceneAlert }
+
+    private func dismissSceneAlert() {
+        sceneAlert.alertDismissed()
+        Task {
+            await Task.yield()
+            sceneAlert.representIfPending()
+        }
+    }
+
     var body: some View {
         Group {
             if session.engine == nil {
@@ -62,13 +72,16 @@ struct ManagementView: View {
             }
             .alert(
                 "Show this scene?",
-                isPresented: Binding(get: { session.display?.pendingPick != nil }, set: { _ in })
+                isPresented: Binding(
+                    get: { sceneAlert.isPresented },
+                    set: { if !$0 { dismissSceneAlert() } })
             ) {
-                Button("Show Anyway") { session.display?.confirmPendingPick() }
-                Button("Cancel", role: .cancel) { session.display?.cancelPendingPick() }
+                Button("Show Anyway") { sceneAlert.confirm() }
+                Button("Cancel", role: .cancel) { sceneAlert.cancel() }
             } message: {
-                Text(session.display?.pendingPick?.message ?? "")
+                Text(sceneAlert.message)
             }
+            .onChange(of: session.display?.pendingPick) { sceneAlert.sync() }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if SimulatorLabel.isShown(
                     on: navigation.selection, simulatorActive: session.timerHub?.isSimulatorActive == true)

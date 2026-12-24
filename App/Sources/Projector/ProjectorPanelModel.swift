@@ -18,7 +18,6 @@ struct ProjectorDisplayChoice: Identifiable, Equatable {
     var id: String { uuid }
 }
 
-/// What the Race Control and Timer & Display projector cards show and do.
 @MainActor @Observable
 final class ProjectorPanelModel {
     private(set) var error: String?
@@ -43,19 +42,19 @@ final class ProjectorPanelModel {
             let choices = Self.choices(for: kind, in: snapshot).map { choice in
                 ProjectorSceneChoice(title: choice.title, scene: choice.scene, isCurrent: choice.scene == current)
             }
-            let target =
+            let sceneToShow =
                 kind.hasGroups
                 ? (isCurrent ? current : choices.first?.scene) : Self.plainScene(kind)
             return ProjectorSceneButton(
-                kind: kind, isCurrent: isCurrent, choices: choices, target: target,
+                kind: kind, isCurrent: isCurrent, choices: choices, sceneToShow: sceneToShow,
                 blocker: blocker(kind, hasChoices: !choices.isEmpty, snapshot: snapshot))
         }
     }
 
     @discardableResult
     func show(_ button: ProjectorSceneButton) -> PublicDisplayController.PickOutcome? {
-        guard button.blocker == nil, let target = button.target else { return nil }
-        return display?.pick(target)
+        guard button.blocker == nil, let sceneToShow = button.sceneToShow else { return nil }
+        return display?.pick(sceneToShow)
     }
 
     @discardableResult
@@ -165,9 +164,7 @@ final class ProjectorPanelModel {
         switch kind {
         case .standings:
             var list: [(String, DisplayScene)] =
-                snapshot.settings.grouping == .mixed
-                ? [("All levels", .standings(.allLevels))]
-                : levels.map { ($0.0, .standings(.level($0.1))) }
+                [("All levels", .standings(.allLevels))] + levels.map { ($0.0, .standings(.level($0.1))) }
             if open { list.append(("Open class", .standings(.open))) }
             if champion { list.append(("Champion race", .standings(.champion))) }
             return list
