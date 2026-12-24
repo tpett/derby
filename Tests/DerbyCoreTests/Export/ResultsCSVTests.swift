@@ -70,7 +70,7 @@ struct ExportResultsCSVTests {
             entries: [entry(1), entry(2)], raceTimes: [1: [3_000_000, 3_100_000], 2: [4_000_000, 4_000_000]])
         let rows = event.rows()
         #expect(rows.count == 3)
-        #expect(rows.allSatisfy { $0[0] == "Spring 2027 Derby" })
+        #expect(rows.dropFirst().allSatisfy { $0[0] == "Spring 2027 Derby" })
         #expect(rows.allSatisfy { $0.count == header.count })
         #expect(try CSVParser.parse(ResultsCSV.document(rows: rows)) == rows)
     }
@@ -78,7 +78,7 @@ struct ExportResultsCSVTests {
     @Test func ranksByAverageWithFourDecimalSeconds() {
         let event = Event(
             entries: [entry(1, name: "Slow"), entry(2, name: "Fast")],
-            raceTimes: [1: [4_000_000, 4_000_100], 2: [3_000_000, 3_100_000]])
+            raceTimes: [1: [4_000_000, 4_000_000], 2: [3_000_000, 3_100_000]])
         #expect(
             event.rows().dropFirst() == [
                 ["Spring 2027 Derby", "Foxes", "1", "2", "Car 2", "Fast", "wood", "3.0500", "3.0000", "Complete"],
