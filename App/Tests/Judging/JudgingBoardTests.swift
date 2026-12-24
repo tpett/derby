@@ -109,7 +109,10 @@ final class JudgingBoardTests: XCTestCase {
         try await withSettingsFixture { f in
             try f.car(1, level: 1)
             try f.car(2, level: 2, body: .printed)
-            try f.engine.updateSettings { $0.mergeLevels = true; $0.mergeBodyTypes = true }
+            try f.engine.updateSettings {
+                $0.mergeLevels = true
+                $0.mergeBodyTypes = true
+            }
             let board = JudgingBoard(f.engine.snapshot)
             XCTAssertEqual(board.levelTabs.map(\.title), ["All levels"])
             XCTAssertEqual(board.bodyTabs(level: .all).map(\.title), ["All body types"])
@@ -141,28 +144,29 @@ final class JudgingBoardTests: XCTestCase {
             let a = try f.car(21)
             let b = try f.car(12)
             let panel = try f.judges(3)
-            func row(_ key: AwardKey) throws -> JudgingBoard.Row {
+            @MainActor func expect(_ key: AwardKey, _ text: String, line: UInt = #line) throws {
                 let group = try XCTUnwrap(
                     JudgingBoard(f.engine.snapshot).group(level: .only(LevelID(1)), body: .only(.wood)))
-                return try XCTUnwrap(group.rows.first { $0.key == key })
+                let row = try XCTUnwrap(group.rows.first { $0.key == key })
+                XCTAssertEqual(row.result, text, line: line)
             }
-            XCTAssertEqual(try row(creativeWoodL1).result, "3 votes missing")
+            try expect(creativeWoodL1, "3 votes missing")
             try f.engine.castVote(judge: panel[0], key: creativeWoodL1, entry: a)
-            XCTAssertEqual(try row(creativeWoodL1).result, "2 votes missing")
+            try expect(creativeWoodL1, "2 votes missing")
             try f.engine.castVote(judge: panel[1], key: creativeWoodL1, entry: a)
             try f.engine.castVote(judge: panel[2], key: creativeWoodL1, entry: a)
-            XCTAssertEqual(try row(creativeWoodL1).result, "#21 Racer 21 · 3 votes")
+            try expect(creativeWoodL1, "#21 Racer 21 · 3 votes")
 
             try f.engine.castVote(judge: panel[0], key: patrioticWoodL1, entry: a)
             try f.engine.castVote(judge: panel[1], key: patrioticWoodL1, entry: b)
-            XCTAssertEqual(try row(patrioticWoodL1).result, "1 vote missing")
+            try expect(patrioticWoodL1, "1 vote missing")
             try f.engine.castVote(judge: panel[2], key: patrioticWoodL1, entry: b)
-            XCTAssertEqual(try row(patrioticWoodL1).result, "#12 Racer 12 · 2 votes")
+            try expect(patrioticWoodL1, "#12 Racer 12 · 2 votes")
             try f.engine.castVote(judge: panel[2], key: patrioticWoodL1, entry: a)
             try f.engine.castVote(judge: panel[1], key: patrioticWoodL1, entry: a)
             try f.engine.clearVote(judge: panel[1], key: patrioticWoodL1)
             try f.engine.setRuling(key: patrioticWoodL1, entry: b)
-            XCTAssertEqual(try row(patrioticWoodL1).result, "#12 Racer 12 · Race Judge ruling")
+            try expect(patrioticWoodL1, "#12 Racer 12 · Race Judge ruling")
         }
     }
 
