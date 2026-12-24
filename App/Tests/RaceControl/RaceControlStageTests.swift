@@ -17,6 +17,26 @@ final class RaceControlStageTests: XCTestCase {
         }
     }
 
+    func testTheUpNextCardListsWhoRunsInEachLaneOfTheNextHeat() async throws {
+        try await withSettingsFixture { f in
+            let m = try f.raceModel()
+            let next = try XCTUnwrap(m.next)
+            XCTAssertEqual(m.nextLanes.map(\.entry), next.lanes)
+            XCTAssertEqual(m.nextLanes.map(\.lane), [1, 2, 3, 4])
+            let numbers = m.nextLanes.compactMap { lane -> String? in
+                if case .car(let number, _) = lane.occupant { number } else { nil }
+            }
+            XCTAssertEqual(numbers.count, 4)
+        }
+    }
+
+    func testNoNextHeatMeansNoUpNextLanes() async throws {
+        try await withSettingsFixture { f in
+            let m = RaceControlModel(engine: f.engine)
+            XCTAssertTrue(m.nextLanes.isEmpty)
+        }
+    }
+
     func testStagingPlacesTheHeatAndTheNextOneMovesUp() async throws {
         try await withSettingsFixture { f in
             let m = try f.raceModel()
