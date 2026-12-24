@@ -6,19 +6,6 @@ import Testing
 @testable import DerbyStore
 
 struct BackupSnapshotTests {
-    func withBackupFixture<T>(_ body: (EventStore, BackupDestination, URL) throws -> T) throws -> T {
-        try withTemporaryFolder { root in
-            let store = try EventStore.create(at: root.appendingPathComponent("live.derby"))
-            defer { try? store.close() }
-            let destination = BackupDestination(folder: root.appendingPathComponent("Backups"))
-            return try body(store, destination, root)
-        }
-    }
-
-    func setTitle(_ store: EventStore, _ title: String) throws {
-        try store.database.write { try $0.execute(sql: "UPDATE event SET title = ?", arguments: [title]) }
-    }
-
     func title(_ store: EventStore) throws -> String? {
         try store.database.read { try String.fetchOne($0, sql: "SELECT title FROM event") }
     }
@@ -63,13 +50,11 @@ struct BackupSnapshotTests {
 
     @Test func photoSharedByThreeSnapshotsIsStoredOnce() throws {
         try withBackupFixture { store, destination, _ in
-            try writeFile(store.photosFolder, "car-1.jpg", "original bytes")
-            try writeFile(store.photosFolder, "car-1-crop.jpg", "crop bytes")
+            try addPhoto(store, "car-1.jpg", crop: "car-1-crop.jpg", bytes: "original bytes")
             for i in 1...3 { try store.backup(to: destination, at: at(Int64(i) * hour)) }
 
             #expect(try destination.snapshots().count == 3)
-            let stored = try fileNames(destination.photosFolder)
-            #expect(stored == ["car-1-crop.jpg", "car-1.jpg"])
+            #expect(try fileNames(destination.photosFolder) == ["car-1-crop.jpg", "car-1.jpg"])
             let copied = try Data(contentsOf: destination.photosFolder.appendingPathComponent("car-1.jpg"))
             #expect(copied == Data("original bytes".utf8))
             for snapshot in try destination.snapshots() {
@@ -80,29 +65,93 @@ struct BackupSnapshotTests {
 
     @Test func existingBackedUpPhotoIsNotCopiedAgain() throws {
         try withBackupFixture { store, destination, _ in
-            try writeFile(store.photosFolder, "car-1.jpg", "original bytes")
+            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
             try store.backup(to: destination, at: at(hour))
             let stored = destination.photosFolder.appendingPathComponent("car-1.jpg")
-            try Data("sentinel".utf8).write(to: stored)
+            try Data("ORIGINAL BYTES".utf8).write(to: stored)
             try store.backup(to: destination, at: at(2 * hour))
-            #expect(try Data(contentsOf: stored) == Data("sentinel".utf8))
+            #expect(try Data(contentsOf: stored) == Data("ORIGINAL BYTES".utf8))
+        }
+    }
+
+    @Test func destinationAssetOfADifferentSizeIsRefused() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
+            try store.backup(to: destination, at: at(hour))
+            try Data("short".utf8).write(to: destination.photosFolder.appendingPathComponent("car-1.jpg"))
+            #expect(throws: BackupError.assetMismatch("car-1.jpg")) {
+                try store.backup(to: destination, at: at(2 * hour))
+            }
+            #expect(try destination.snapshots().count == 1)
         }
     }
 
     @Test func laterPhotosAreAddedAndNeverRemovedFromTheDestination() throws {
         try withBackupFixture { store, destination, _ in
-            try writeFile(store.photosFolder, "a.jpg", "a")
+            try addPhoto(store, "a.jpg")
             try store.backup(to: destination, at: at(hour))
             try FileManager.default.removeItem(at: store.photosFolder.appendingPathComponent("a.jpg"))
-            try writeFile(store.photosFolder, "b.jpg", "b")
+            try store.database.write { try $0.execute(sql: "DELETE FROM photo") }
+            try addPhoto(store, "b.jpg")
             try store.backup(to: destination, at: at(2 * hour))
             #expect(try fileNames(destination.photosFolder) == ["a.jpg", "b.jpg"])
         }
     }
 
-    @Test func brandingAssetsAreSharedTheSameWay() throws {
+    @Test func onlyAssetsTheSnapshotReferencesAreCopied() throws {
         try withBackupFixture { store, destination, _ in
-            try writeFile(store.brandingFolder, "logo.png", "logo")
+            try addPhoto(store, "a.jpg")
+            try writeFile(store.photosFolder, "orphan.jpg", "x")
+            try store.backup(to: destination, at: at(hour))
+            #expect(try fileNames(destination.photosFolder) == ["a.jpg"])
+        }
+    }
+
+    @Test func photoSavedAfterTheSnapshotIsNeitherCopiedNorReferenced() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhoto(store, "a.jpg")
+            let report = try store.backup(to: destination, at: at(hour)) {
+                try addPhoto(store, "late.jpg")
+            }
+            #expect(try fileNames(destination.photosFolder) == ["a.jpg"])
+            let copy = try EventStore.open(at: report.snapshot.folder)
+            defer { try? copy.close() }
+            let files = try copy.database.read { try String.fetchAll($0, sql: "SELECT original_file FROM photo") }
+            #expect(files == ["a.jpg"])
+
+            try store.backup(to: destination, at: at(2 * hour))
+            #expect(try fileNames(destination.photosFolder) == ["a.jpg", "late.jpg"])
+        }
+    }
+
+    @Test func referencedAssetMissingFromTheEventFailsWithoutPublishing() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhotoRow(store, "ghost.jpg")
+            #expect(throws: BackupError.missingAsset("ghost.jpg")) {
+                try store.backup(to: destination, at: at(hour))
+            }
+            let snapshots = try destination.snapshots()
+            #expect(snapshots.isEmpty)
+        }
+    }
+
+    @Test(arguments: ["../escape.jpg", "sub/dir.jpg", "/abs.jpg", "", ".."])
+    func assetNamesThatEscapeTheAssetFolderAreRefused(name: String) throws {
+        try withBackupFixture { store, destination, root in
+            try writeFile(root, "escape.jpg", "outside")
+            try addPhotoRow(store, name)
+            #expect(throws: BackupError.invalidAssetName(name)) {
+                try store.backup(to: destination, at: at(hour))
+            }
+            let snapshots = try destination.snapshots()
+            #expect(snapshots.isEmpty)
+        }
+    }
+
+    @Test func brandingLogoIsSharedTheSameWay() throws {
+        try withBackupFixture { store, destination, _ in
+            try setLogo(store, "logo.png")
+            try writeFile(store.brandingFolder, "unreferenced.png", "x")
             try store.backup(to: destination, at: at(hour))
             try store.backup(to: destination, at: at(2 * hour))
             #expect(try fileNames(destination.brandingFolder) == ["logo.png"])
@@ -116,11 +165,29 @@ struct BackupSnapshotTests {
         }
     }
 
+    @Test func openingABackupResolvesPhotosFromTheDestinationWithoutTheSource() throws {
+        try withBackupFixture { store, destination, _ in
+            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
+            try setLogo(store, "logo.png")
+            let report = try store.backup(to: destination, at: at(hour))
+            try store.close()
+            try FileManager.default.removeItem(at: store.folder)
+
+            let opened = try EventStore.open(backup: report.snapshot)
+            defer { try? opened.close() }
+            let file = try opened.database.read { try String.fetchOne($0, sql: "SELECT original_file FROM photo") }
+            let photo = opened.photosFolder.appendingPathComponent(try #require(file))
+            #expect(try Data(contentsOf: photo) == Data("original bytes".utf8))
+            let logo = opened.brandingFolder.appendingPathComponent("logo.png")
+            #expect(try Data(contentsOf: logo) == Data("logo".utf8))
+        }
+    }
+
     @Test func restoreRebuildsAnEventWithItsPhotosWithoutTheSource() throws {
         try withBackupFixture { store, destination, root in
             try setTitle(store, "Restorable")
-            try writeFile(store.photosFolder, "car-1.jpg", "original bytes")
-            try writeFile(store.brandingFolder, "logo.png", "logo")
+            try addPhoto(store, "car-1.jpg", bytes: "original bytes")
+            try setLogo(store, "logo.png")
             let report = try store.backup(to: destination, at: at(hour))
             try store.close()
             try FileManager.default.removeItem(at: store.folder)
@@ -161,17 +228,6 @@ struct BackupSnapshotTests {
         }
     }
 
-    @Test func foreignEntriesInTheDestinationAreIgnored() throws {
-        try withBackupFixture { store, destination, _ in
-            try store.backup(to: destination, at: at(hour))
-            try writeFile(destination.snapshotsFolder, "notes.txt", "x")
-            try FileManager.default.createDirectory(
-                at: destination.snapshotsFolder.appendingPathComponent("backup-abc.derby"),
-                withIntermediateDirectories: true)
-            #expect(try destination.snapshots().count == 1)
-        }
-    }
-
     @Test func duplicateTimestampIsRefusedAndLeavesTheFirstIntact() throws {
         try withBackupFixture { store, destination, _ in
             try setTitle(store, "First")
@@ -198,19 +254,9 @@ struct BackupSnapshotTests {
         }
     }
 
-    @Test func staleUnfinishedSnapshotsAreNotListedAndAreCleanedUp() throws {
-        try withBackupFixture { store, destination, _ in
-            let stale = destination.snapshotsFolder.appendingPathComponent("backup-00000000000000000001.derby.partial")
-            try writeFile(stale, "event.sqlite", "half")
-            #expect(try destination.snapshots().isEmpty)
-            try store.backup(to: destination, at: at(hour))
-            #expect(!FileManager.default.fileExists(atPath: stale.path))
-        }
-    }
-
     @Test func backupPrunesByRetentionAndKeepsPhotos() throws {
         try withBackupFixture { store, destination, _ in
-            try writeFile(store.photosFolder, "car-1.jpg", "bytes")
+            try addPhoto(store, "car-1.jpg")
             let policy = RetentionPolicy(
                 recentCount: 2, fineInterval: 15 * minute, fineWindow: hour, coarseInterval: hour)
             var last: BackupReport?

@@ -64,6 +64,24 @@ struct RetentionPolicyTests {
         #expect(kept(recent2 + [atEdge, sameHourOlder], now: pastEdgeNow) == Set(recent2).union([sameHourOlder]))
     }
 
+    @Test func sixHourEventWithABackupEveryFiveMinutes() {
+        let start = 100 * hour
+        let timeline = stride(from: 0, through: 360, by: 5).map { at(start + Int64($0) * minute) }
+        let expectedMinutes =
+            [0, 60, 120, 180] + [240, 255, 270, 285, 300] + Array(stride(from: 315, through: 360, by: 5))
+        let expected = Set(expectedMinutes.map { at(start + Int64($0) * minute) })
+        #expect(kept(timeline, now: at(start + 360 * minute)) == expected)
+        #expect(expected.count == 19)
+    }
+
+    @Test func eventRunningSixHoursWithHeatBackupsOnlyAlsoThinsByTier() {
+        let start = 100 * hour
+        let timeline = stride(from: 0, through: 360, by: 1).map { at(start + Int64($0) * minute) }
+        let result = kept(timeline, now: at(start + 360 * minute))
+        let minutes = result.map { ($0.microsecondsSinceEpoch - start) / minute }.sorted()
+        #expect(minutes == [0, 60, 120, 180, 240, 255, 270, 285, 300, 315, 330, 345] + Array(351...360))
+    }
+
     @Test func inputOrderDoesNotMatter() {
         let stamps = (0..<80).map { at(now.microsecondsSinceEpoch - Int64($0) * 7 * minute) }
         #expect(kept(stamps) == kept(stamps.reversed()))
