@@ -54,4 +54,10 @@ final class HitTargetProbeTests: XCTestCase {
             })
         XCTAssertEqual(found.count, 2, "\(found)")
     }
+
+    func testGuardIgnoresThePartsOfASystemScrollBar() async {
+        let rows = VStack(spacing: 0) { ForEach(0..<60) { Text("Row \($0)").frame(height: 44) } }
+        let found = await controls(ScrollView { rows }.scrollIndicators(.visible))
+        XCTAssertEqual(found.filter { $0.kind == "AXButton" }.map(\.description), [])
+    }
 }

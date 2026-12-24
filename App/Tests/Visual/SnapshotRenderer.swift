@@ -185,7 +185,8 @@ struct NativeControl: CustomStringConvertible {
     ]
 
     /// SwiftUI draws plain-style buttons, disclosures and editors without an NSControl; their accessibility
-    /// elements carry the hit frames (zero-area ones are not on screen). Elements standing in for an NSControl already collected are skipped.
+    /// elements carry the hit frames (zero-area ones are not on screen).
+    /// The page-up and page-down areas of a system scroll bar are AXButtons whose size follows the scroll position, so scroll bars are skipped. Elements standing in for an NSControl already collected are skipped.
     @MainActor
     private static func hostedRegions(in root: NSView, excluding native: [NativeControl]) -> [NativeControl] {
         func read(_ element: NSObject, _ key: String) -> Any? {
@@ -194,7 +195,9 @@ struct NativeControl: CustomStringConvertible {
         let covered = native.map(\.screenFrame)
         var found: [NativeControl] = []
         func visit(_ element: NSObject) {
-            if let role = read(element, "accessibilityRole") as? String, interactiveRoles.contains(role),
+            let role = read(element, "accessibilityRole") as? String
+            if role == "AXScrollBar" { return }
+            if let role, interactiveRoles.contains(role),
                 let frame = (read(element, "accessibilityFrame") as? NSValue)?.rectValue,
                 frame.width > 0, frame.height > 0,
                 !covered.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) })
