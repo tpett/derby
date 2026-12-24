@@ -50,7 +50,8 @@ final class RestoreModel {
             return "No backup folder is set. Choose the folder your backups are in."
         }
         guard phase == .loaded, error == nil, summaries.isEmpty else { return nil }
-        return "No backups were found in \(destination.folder.path). Choose the folder that contains the “snapshots” folder."
+        return "No backups were found in \(destination.folder.path)."
+            + " Choose the folder that contains the “snapshots” folder."
     }
 
     var targetURL: URL? { EventFolder.url(in: parent, title: name) }
