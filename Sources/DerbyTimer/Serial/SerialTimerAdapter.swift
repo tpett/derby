@@ -5,6 +5,7 @@ public enum SerialAdapterError: Error, Equatable, Sendable {
     case sendFailed
     case openFailed(code: Int32)
     case connectionInProgress
+    case closeFailed(code: Int32)
 }
 
 public actor SerialTimerAdapter: TimerAdapter {
@@ -16,6 +17,7 @@ public actor SerialTimerAdapter: TimerAdapter {
         case connecting(CheckedContinuation<Void, any Error>)
         case connected
         case closing
+        case closeFailed(Int32)
     }
 
     private let continuation: AsyncStream<TimerEvent>.Continuation
@@ -25,7 +27,7 @@ public actor SerialTimerAdapter: TimerAdapter {
     private let now: @Sendable () -> Date
     private var parser: any TimerParser
     private var state = State.idle
-    private var closeWaiters: [CheckedContinuation<Void, Never>] = []
+    private var closeWaiters: [CheckedContinuation<Void, any Error>] = []
     private var loggedErrorCodes: Set<Int32> = []
     private var pump: Task<Void, Never>?
 
@@ -46,9 +48,10 @@ public actor SerialTimerAdapter: TimerAdapter {
 
     public func connect() async throws {
         if case .closing = state {
-            await withCheckedContinuation { closeWaiters.append($0) }
+            try await withCheckedThrowingContinuation { closeWaiters.append($0) }
         }
         switch state {
+        case .closeFailed(let code): throw SerialAdapterError.closeFailed(code: code)
         case .connected: return
         case .connecting, .closing: throw SerialAdapterError.connectionInProgress
         case .idle: break
@@ -65,7 +68,7 @@ public actor SerialTimerAdapter: TimerAdapter {
         switch state {
         case .connected: drop(reason: nil)
         case .connecting: failOpen(code: ECANCELED)
-        case .idle, .closing: break
+        case .idle, .closing, .closeFailed: break
         }
     }
 
@@ -115,7 +118,16 @@ public actor SerialTimerAdapter: TimerAdapter {
             let waiters = closeWaiters
             closeWaiters = []
             for waiter in waiters { waiter.resume() }
-        case (.closing, _), (.idle, _):
+        case (.closing, .closeFailed(let code)):
+            state = .closeFailed(code)
+            logEvent("close failed errno=\(code)")
+            let waiters = closeWaiters
+            closeWaiters = []
+            for waiter in waiters { waiter.resume(throwing: SerialAdapterError.closeFailed(code: code)) }
+        case (.closeFailed, .closed):
+            state = .idle
+            logEvent("closed")
+        case (.closing, _), (.idle, _), (.closeFailed, _):
             return
         case (.connecting(let pending), .opened):
             state = .connected
@@ -136,7 +148,7 @@ public actor SerialTimerAdapter: TimerAdapter {
                 logErrorOnce(code)
             }
         case (.connected, .opened), (.connecting, .closed), (.connected, .closed),
-            (_, .received):
+            (.connecting, .closeFailed), (.connected, .closeFailed), (_, .received):
             return
         }
     }

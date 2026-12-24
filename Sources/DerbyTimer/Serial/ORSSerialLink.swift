@@ -7,7 +7,7 @@ public final class ORSSerialLink: NSObject, SerialLink, ORSSerialPortDelegate, @
     private let continuation: AsyncStream<SerialLinkEvent>.Continuation
     private let port: ORSSerialPort
     private let lock = NSLock()
-    private var closing = false
+    private var lifecycle = LinkLifecycle()
 
     public init?(path: String) {
         guard let port = ORSSerialPort(path: path) else { return nil }
@@ -31,58 +31,55 @@ public final class ORSSerialLink: NSObject, SerialLink, ORSSerialPortDelegate, @
 
     public func open(baudRate: Int) {
         port.baudRate = NSNumber(value: baudRate)
-        port.open()
+        apply { $0.requestOpen() }
     }
 
-    // ORSSerialPort closes asynchronously: `.closed` waits for its callback, and anything the port
-    // reports in between belongs to the old session and is dropped.
     public func close() {
-        let pending = lock.withLock {
-            closing = port.isOpen
-            return closing
-        }
-        if pending {
-            port.close()
-        } else {
-            continuation.yield(.closed)
-        }
+        apply { $0.requestClose() }
     }
 
     public func send(_ data: Data) -> Bool { port.send(data) }
 
-    public func serialPortWasOpened(_ serialPort: ORSSerialPort) { continuation.yield(.opened) }
+    public func serialPortWasOpened(_ serialPort: ORSSerialPort) {
+        apply { $0.portOpened() }
+    }
 
     public func serialPortWasClosed(_ serialPort: ORSSerialPort) {
-        let requested = lock.withLock {
-            defer { closing = false }
-            return closing
-        }
-        continuation.yield(requested ? .closed : .removed)
+        apply { $0.portClosed() }
     }
 
     public func serialPortWasRemovedFromSystem(_ serialPort: ORSSerialPort) {
-        yieldUnlessClosing(.removed)
+        apply { $0.portRemoved() }
     }
 
     public func serialPort(_ serialPort: ORSSerialPort, didReceive data: Data) {
-        yieldUnlessClosing(.received(data))
+        apply { $0.portReceived(data) }
     }
 
     public func serialPort(_ serialPort: ORSSerialPort, didEncounterError error: any Error) {
         let nsError = error as NSError
-        if nsError.domain == NSPOSIXErrorDomain {
-            yieldUnlessClosing(.error(code: Int32(truncatingIfNeeded: nsError.code)))
-        }
+        guard nsError.domain == NSPOSIXErrorDomain else { return }
+        let code = Int32(truncatingIfNeeded: nsError.code)
+        apply { $0.portError(code: code) }
     }
 
-    private func yieldUnlessClosing(_ event: SerialLinkEvent) {
-        if !lock.withLock({ closing }) { continuation.yield(event) }
+    /// The lifecycle steps under the lock; port calls run outside it because `open()` blocks on
+    /// delegate callbacks delivered on the main thread.
+    private func apply(_ step: (inout LinkLifecycle) -> [LinkLifecycle.Effect]) {
+        let effects = lock.withLock { step(&lifecycle) }
+        for effect in effects {
+            switch effect {
+            case .openPort: port.open()
+            case .closePort: port.close()
+            case .emit(let event): continuation.yield(event)
+            }
+        }
     }
 
     @objc private func portsWereDisconnected(_ notification: Notification) {
         let ports = notification.userInfo?[ORSDisconnectedSerialPortsKey] as? [ORSSerialPort]
         if ports?.contains(where: { $0.path == port.path }) == true {
-            yieldUnlessClosing(.removed)
+            apply { $0.portRemoved() }
         }
     }
 }

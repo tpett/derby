@@ -7,6 +7,8 @@ public enum SerialLinkEvent: Sendable, Hashable {
     case received(Data)
     case removed
     case error(code: Int32)
+    /// The system close failed; no `.closed` will follow and the port may still be open.
+    case closeFailed(code: Int32)
 }
 
 extension SerialLinkEvent {
@@ -15,7 +17,7 @@ extension SerialLinkEvent {
         switch self {
         case .removed: true
         case .error(let code): code == EIO || code == ENXIO
-        case .opened, .closed, .received: false
+        case .opened, .closed, .closeFailed, .received: false
         }
     }
 }

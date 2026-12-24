@@ -29,7 +29,8 @@ final class FakeSerialLink: SerialLink, @unchecked Sendable {
             defer { _heldCloses = 0 }
             return _heldCloses
         }
-        for _ in 0..<held { continuation.yield(code.map { .closeFailed(code: $0) } ?? .closed) }
+        let event: SerialLinkEvent = code.map { .closeFailed(code: $0) } ?? .closed
+        for _ in 0..<held { continuation.yield(event) }
     }
 
     func succeedOpen() { lock.withLock { _openOutcome = .opened } }

@@ -39,7 +39,8 @@ private func openLifecycle() -> LinkLifecycle {
     var lifecycle = openLifecycle()
     _ = lifecycle.requestClose()
     #expect(lifecycle.portReceived(Data([1])).isEmpty)
-    #expect(lifecycle.portError(code: 5).isEmpty)
+    #expect(lifecycle.portError(code: ENOTTY).isEmpty)
+    #expect(lifecycle.portError(code: EIO).isEmpty)
     #expect(lifecycle.portRemoved().isEmpty)
     #expect(lifecycle.portOpened().isEmpty)
     #expect(lifecycle.requestOpen().isEmpty)
@@ -102,4 +103,18 @@ private func openLifecycle() -> LinkLifecycle {
     #expect(lifecycle.portClosed().isEmpty)
     #expect(lifecycle.portOpened().isEmpty)
     #expect(lifecycle.requestClose() == [.emit(.closed)])
+}
+
+@Test func errorWhileClosingOtherThanDeviceGoneIsACloseFailure() {
+    var lifecycle = openLifecycle()
+    _ = lifecycle.requestClose()
+    #expect(lifecycle.portError(code: EBADF) == [.emit(.closeFailed(code: EBADF))])
+}
+
+@Test func lateCloseCallbackRecoversAFailedClose() {
+    var lifecycle = openLifecycle()
+    _ = lifecycle.requestClose()
+    _ = lifecycle.portCloseFailed(code: EBADF)
+    #expect(lifecycle.portClosed() == [.emit(.closed)])
+    #expect(lifecycle.requestOpen() == [.openPort])
 }
