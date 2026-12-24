@@ -49,7 +49,9 @@ func failingHooks() -> ExportHooks {
     return hooks
 }
 
-func addRunOff(_ store: EventStore, cars: [(entry: Int64, time: Int)]) throws {
+func addRunOff(
+    _ store: EventStore, cars: [(entry: Int64, time: Int)], storedAsRound: Bool = true
+) throws {
     try store.database.write { db in
         try db.execute(
             sql: """
@@ -67,6 +69,18 @@ func addRunOff(_ store: EventStore, cars: [(entry: Int64, time: Int)]) throws {
                     VALUES (?, 1, ?, ?, ?, 'finished', 'timer', 90000)
                     """,
                 arguments: [heat, index + 1, car.entry, car.time])
+        }
+        guard storedAsRound else { return }
+        try db.execute(
+            sql: "INSERT INTO run_off_round (method, seed, created_at) VALUES ('judgeChoice', NULL, 1)")
+        let round = db.lastInsertedRowID
+        try db.execute(
+            sql: "INSERT INTO run_off_round_heat (round_id, heat_id) VALUES (?, ?)",
+            arguments: [round, heat])
+        for car in cars {
+            try db.execute(
+                sql: "INSERT INTO run_off_round_entry (round_id, entry_id) VALUES (?, ?)",
+                arguments: [round, car.entry])
         }
     }
 }

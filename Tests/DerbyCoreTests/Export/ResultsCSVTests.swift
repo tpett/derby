@@ -45,6 +45,9 @@ private struct RunOffHeat {
     var cars: [Int64]
     var times: [Int?]
     var status: HeatStatus = .done
+    /// The id of the first heat of the run-off round this heat belongs to; its own id when nil.
+    var round: Int?
+    var acceptedAt: Int64?
 }
 
 private struct Event {
@@ -64,15 +67,17 @@ private struct Event {
                 Run(
                     heatID: heat.id, attempt: 1, lane: lane + 1, entryID: EntryID(pair.0),
                     timeUs: pair.1, outcome: pair.1 == nil ? .dnf : .finished,
-                    acceptedAt: 5_000 + Int64(heat.id))
+                    acceptedAt: heat.acceptedAt ?? 5_000 + Int64(heat.id))
             }
         }
-        let lineups = Dictionary(
-            uniqueKeysWithValues: runOffs.map { ($0.id, $0.cars.map(EntryID.init)) })
+        let rounds = Dictionary(grouping: runOffs, by: { $0.round ?? $0.id }).values.map { heats in
+            RunOffRound(
+                tied: Set(heats.flatMap(\.cars).map(EntryID.init)), heatIDs: Set(heats.map(\.id)))
+        }
         return ResultsCSV.rows(
             title: title, levels: levels, entries: entries,
             runs: parts.flatMap(\.runs) + runOffRuns, heats: parts.flatMap(\.heats) + runOffHeats,
-            runOffLineups: lineups, settings: settings)
+            runOffs: rounds, settings: settings)
     }
 }
 
@@ -247,11 +252,19 @@ struct ExportResultsCSVTests {
         #expect(places(event) == [["1", "2"], ["2", "1"]])
     }
 
+    @Test func aRerunOfARunOffHeatCountsAsTheRoundsLatestResult() {
+        let event = tiedPair(runOffs: [
+            RunOffHeat(id: 900, cars: [1, 2], times: [3_300_000, 3_200_000], acceptedAt: 5_000),
+            RunOffHeat(id: 902, cars: [1], times: [3_100_000], round: 900, acceptedAt: 6_000),
+        ])
+        #expect(places(event) == [["1", "1"], ["2", "2"]])
+    }
+
     @Test func aRunOffSplitOverSeveralHeatsOrdersByRunOffTime() {
         var event = tiedPair(
             runOffs: [
-                RunOffHeat(id: 900, cars: [1, 2], times: [3_300_000, 3_200_000]),
-                RunOffHeat(id: 901, cars: [3], times: [3_100_000]),
+                RunOffHeat(id: 900, cars: [1, 2], times: [3_300_000, 3_200_000], round: 900),
+                RunOffHeat(id: 901, cars: [3], times: [3_100_000], round: 900),
             ], extra: [entry(3)], extraTimes: [3: [3_000_000, 3_000_000]])
         event.settings = makeSettings(lanes: 2)
         #expect(places(event) == [["1", "3"], ["2", "2"], ["3", "1"]])

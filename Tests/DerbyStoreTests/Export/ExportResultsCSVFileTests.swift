@@ -136,6 +136,21 @@ struct ExportResultsCSVFileTests {
         }
     }
 
+    @Test func aRunOffHeatThatIsNoStoredRoundIsNotApplied() throws {
+        try withStore { store in
+            try setLaneCount(store, 2)
+            try setTitle(store, "T")
+            let first = try addRacedCar(store, number: 1, name: "Ada", times: [3_000_000, 3_000_000])
+            let second = try addRacedCar(store, number: 2, name: "Bo", times: [3_000_000, 3_000_000])
+            try addRunOff(store, cars: [(first, 3_200_000), (second, 3_100_000)], storedAsRound: false)
+            let file = store.folder.deletingLastPathComponent().appendingPathComponent("r.csv")
+            try store.exportResultsCSV(to: file)
+            let lines = try read(file).components(separatedBy: "\r\n")
+            #expect(lines[1].hasPrefix("T,Foxes,1,1,"))
+            #expect(lines[2].hasPrefix("T,Foxes,1,2,"))
+        }
+    }
+
     @Test func theFileParsesOnceTheByteOrderMarkIsStripped() throws {
         try withStore { store in
             try setTitle(store, "=Spring, \"2027\"\nÜ 日本語")
