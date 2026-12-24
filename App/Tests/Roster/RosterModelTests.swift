@@ -434,20 +434,123 @@ final class RosterModelTests: XCTestCase {
         }
     }
 
-    func testAPhotoFinishingAfterAnotherRacerWasLoadedStillAttachesToTheOriginalCar() async throws {
+    func testAPhotoInFlightBlocksSwitchingRacersAndSavingUntilItFinishes() async throws {
         try await withSettingsFixture { f in
             let first = try f.engine.addEntry(details("First"), carNumber: 1)
             let second = try f.engine.addEntry(details("Second"), carNumber: 2)
             let source = try f.writeFile("car.png", try f.pngData(width: 40, height: 30))
-            let m = RosterModel(engine: f.engine)
+            let started = RosterGate()
+            let release = RosterGate()
+            let m = RosterModel(
+                engine: f.engine,
+                setPhoto: { id, url in
+                    await started.open()
+                    await release.wait()
+                    try await f.engine.setPhoto(id, from: url)
+                })
             m.edit(first)
+            XCTAssertNil(m.busyReason)
             let task = Task { await m.attachPhoto(from: source) }
-            await Task.yield()
+            await started.wait()
+            XCTAssertNotNil(m.busyReason)
+
             m.edit(second)
+            XCTAssertEqual(m.draft.entryID, first)
+            m.newRacer()
+            XCTAssertEqual(m.draft.entryID, first)
+            let saved = await m.save()
+            XCTAssertFalse(saved)
+            m.withdraw()
+            XCTAssertFalse(f.engine.snapshot.roster.contains { $0.isWithdrawn })
+
+            await release.open()
             await task.value
+            XCTAssertNil(m.busyReason)
             XCTAssertNotNil(f.engine.snapshot.photoURLs[first])
             XCTAssertNil(f.engine.snapshot.photoURLs[second])
+            XCTAssertEqual(m.message, RosterModel.Message(text: "Photo saved.", isError: false))
+            m.edit(second)
             XCTAssertEqual(m.draft.entryID, second)
+        }
+    }
+
+    func testAFailedPhotoReportsItsErrorAndReleasesTheForm() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 1)
+            let m = RosterModel(engine: f.engine, setPhoto: { _, _ in throw EngineError.photoUnreadable })
+            m.edit(id)
+            await m.attachPhoto(from: f.scratch)
+            XCTAssertNil(m.busyReason)
+            XCTAssertEqual(m.message?.isError, true)
+        }
+    }
+
+    func testEachSaveIsOneAuditGroup() async throws {
+        try await withSettingsFixture { f in
+            let m = RosterModel(engine: f.engine)
+            fill(m, number: "3")
+            m.draft.weight = "4.90"
+            m.draft.inspection = .passed
+            let saved = await m.save()
+            XCTAssertTrue(saved)
+            let groups = Set(try f.store.auditEntries().map(\.groupID))
+            XCTAssertEqual(groups.count, 1)
+        }
+    }
+
+    func testClearingTheWeightOfASavedCarPersistsTheClear() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 3)
+            try f.engine.weigh(id, text: "4.90")
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            m.draft.weight = ""
+            let saved = await m.save()
+            XCTAssertTrue(saved)
+            XCTAssertNil(entry(f, number: 3).weight)
+        }
+    }
+
+    func testClearingAnExistingCarNumberIsRefusedWithAReasonAndNothingChanges() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details("Old"), carNumber: 3)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            m.draft.carNumber = ""
+            m.draft.racerName = "New"
+            let before = try f.auditCount()
+            let saved = await m.save()
+            XCTAssertFalse(saved)
+            XCTAssertEqual(m.message?.isError, true)
+            XCTAssertEqual(entry(f, number: 3).racerName, "Old")
+            XCTAssertEqual(try f.auditCount(), before)
+        }
+    }
+
+    func testSavingAChangedWeightOrInspectionDoesNotCheckInAWithdrawnAbsentCar() async throws {
+        try await withSettingsFixture { f in
+            let id = try f.engine.addEntry(details(), carNumber: 3)
+            try f.engine.withdraw(id)
+            let m = RosterModel(engine: f.engine)
+            m.edit(id)
+            m.draft.weight = "4.90"
+            m.draft.inspection = .passed
+            let saved = await m.save()
+            XCTAssertTrue(saved)
+            let car = entry(f, number: 3)
+            XCTAssertEqual(car.weight, Weight(hundredths: 490))
+            XCTAssertEqual(car.inspection, .passed)
+            XCTAssertFalse(car.checkedIn)
+        }
+    }
+
+    func testMovingToOpenIsOneAuditGroupWithTheSave() async throws {
+        try await withSettingsFixture { f in
+            let m = RosterModel(engine: f.engine)
+            fill(m, number: "9")
+            m.draft.inspection = .failed
+            await m.moveToOpen()
+            XCTAssertEqual(Set(try f.store.auditEntries().map(\.groupID)).count, 1)
         }
     }
 
